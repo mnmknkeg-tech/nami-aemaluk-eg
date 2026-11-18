@@ -354,11 +354,20 @@ func (r *Repository) ConsumeRecoveryCode(ctx context.Context, id string) error {
 }
 
 // RecordAuthEvent inserts an authentication audit event.
+// user_id/email are NULLable: failed logins (unknown user) must still be
+// audited, so empty strings are converted to SQL NULL to satisfy the FK.
 func (r *Repository) RecordAuthEvent(ctx context.Context, userID, email, action, status string, ip, userAgent string, meta map[string]any) error {
+	var uid, mail any
+	if userID != "" {
+		uid = userID
+	}
+	if email != "" {
+		mail = email
+	}
 	_, err := r.pool.Exec(ctx,
 		`INSERT INTO auth_events (id, user_id, email, action, status, ip, user_agent, metadata, created_at)
 		 VALUES (gen_random_uuid(), $1, $2, $3, $4, $5, $6, $7, NOW())`,
-		userID, email, action, status, ip, userAgent, meta,
+		uid, mail, action, status, ip, userAgent, meta,
 	)
 	return err
 }
