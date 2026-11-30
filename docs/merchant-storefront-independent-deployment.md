@@ -41,11 +41,12 @@ The Storefront enforces these build-time values in `apps/merchant-storefront/nex
 Optional overrides for Dashboard and Marketplace:
 
 - `NEXT_PUBLIC_MERCHANT_STOREFRONT_URL`: storefront origin, without a trailing slash.
-- `NEXT_PUBLIC_MERCHANT_SITE_URL_TEMPLATE`: URL template containing `{slug}`; takes priority over `NEXT_PUBLIC_MERCHANT_STOREFRONT_URL`. The built-in default is the live Marketplace route `https://nami-aemaluk-marketplace-eg.vercel.app/site/{slug}`.
+- `NEXT_PUBLIC_MERCHANT_SITE_URL_TEMPLATE`: verified URL template containing `{slug}`, e.g. `https://{slug}.mnmknk.com`.
+- `NEXT_PUBLIC_MERCHANT_ALLOW_LEGACY_SITE_URL=true`: emergency rollback only; permits the old `NEXT_PUBLIC_MERCHANT_BASE_URL` / `/site/{slug}` destination.
 - `BACKEND_URL`: Go API origin.
 - `NEXT_PUBLIC_MERCHANT_ROOT_DOMAINS`: optional platform root domains for verified tenant subdomains.
 
-The default (non-standalone) storefront URL is the live Marketplace `/site/{slug}` route — the URL merchants and customers actually open. Custom domains still require verified domain-to-shop resolution and ownership checks; never infer a shop from an arbitrary custom hostname.
+Do not use an old Marketplace `/site/{slug}` URL as the normal storefront template. Custom domains still require verified domain-to-shop resolution and ownership checks; never infer a shop from an arbitrary custom hostname.
 
 ## Validation
 

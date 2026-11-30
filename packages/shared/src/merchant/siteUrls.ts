@@ -1,49 +1,42 @@
 /**
  * Canonical URL and route contract shared by Dashboard, Marketplace and the
  * independent Merchant Storefront app.
- *
- * The LIVE merchant storefront is the `/site/{slug}` route of the Marketplace
- * app — e.g. https://nami-aemaluk-marketplace-eg.vercel.app/site/al-islam.
- * The standalone storefront deployment (apps/merchant-storefront) is only
- * used when NEXT_PUBLIC_MERCHANT_STOREFRONT_MODE === 'standalone'.
  */
-const DEFAULT_MARKETPLACE_STOREFRONT_ORIGIN =
-  'https://nami-aemaluk-marketplace-eg.vercel.app';
-const DEFAULT_STANDALONE_STOREFRONT_ORIGIN = 'https://nami-aemaluk-eg-fib3.vercel.app';
-const DEFAULT_LOCAL_MARKETPLACE_ORIGIN = 'http://localhost:5174';
-const DEFAULT_LOCAL_STANDALONE_ORIGIN = 'http://localhost:5180';
+const DEFAULT_STOREFRONT_ORIGIN = 'https://nami-aemaluk-eg-fib3.vercel.app';
+const DEFAULT_LOCAL_STOREFRONT_ORIGIN = 'http://localhost:5180';
 
-function isStandaloneMode(): boolean {
-  return process.env.NEXT_PUBLIC_MERCHANT_STOREFRONT_MODE === 'standalone';
+function legacyUrlAllowed(): boolean {
+  return process.env.NEXT_PUBLIC_MERCHANT_ALLOW_LEGACY_SITE_URL === 'true';
 }
 
-function defaultStorefrontOrigin(): string {
-  if (process.env.NODE_ENV === 'development') {
-    return isStandaloneMode()
-      ? DEFAULT_LOCAL_STANDALONE_ORIGIN
-      : DEFAULT_LOCAL_MARKETPLACE_ORIGIN;
-  }
-  return isStandaloneMode()
-    ? DEFAULT_STANDALONE_STOREFRONT_ORIGIN
-    : DEFAULT_MARKETPLACE_STOREFRONT_ORIGIN;
+function isLegacySiteTemplate(template: string): boolean {
+  return /\/site\/\{slug\}(?:\/|$)/i.test(template);
 }
 
 export function getMerchantStorefrontUrl(slug: string): string {
   const safeSlug = encodeURIComponent(slug);
+  const configuredTemplate = process.env.NEXT_PUBLIC_MERCHANT_SITE_URL_TEMPLATE?.trim();
 
-  // An explicit URL template always wins — including the live Marketplace
-  // `/site/{slug}` template (previously mis-labelled as "legacy").
-  const configuredTemplate =
-    process.env.NEXT_PUBLIC_MERCHANT_SITE_URL_TEMPLATE?.trim() ||
-    process.env.NEXT_PUBLIC_MERCHANT_BASE_URL?.trim();
-  if (configuredTemplate && configuredTemplate.includes('{slug}')) {
-    return configuredTemplate.replace(/\{slug\}/g, safeSlug).replace(/\/+$/, '');
+  if (
+    configuredTemplate &&
+    configuredTemplate.includes('{slug}') &&
+    (legacyUrlAllowed() || !isLegacySiteTemplate(configuredTemplate))
+  ) {
+    return configuredTemplate.replace(/\{slug\}/g, safeSlug).replace(/\/$/, '');
   }
 
-  const origin = (
-    process.env.NEXT_PUBLIC_MERCHANT_STOREFRONT_URL?.trim() || defaultStorefrontOrigin()
-  ).replace(/\/+$/, '');
-  return isStandaloneMode() ? `${origin}/${safeSlug}` : `${origin}/site/${safeSlug}`;
+  const legacyTemplate = process.env.NEXT_PUBLIC_MERCHANT_BASE_URL?.trim();
+  if (legacyUrlAllowed() && legacyTemplate?.includes('{slug}')) {
+    return legacyTemplate.replace(/\{slug\}/g, safeSlug).replace(/\/$/, '');
+  }
+
+  const configuredOrigin = process.env.NEXT_PUBLIC_MERCHANT_STOREFRONT_URL?.trim();
+  const fallbackOrigin =
+    process.env.NODE_ENV === 'development'
+      ? DEFAULT_LOCAL_STOREFRONT_ORIGIN
+      : DEFAULT_STOREFRONT_ORIGIN;
+  const origin = (configuredOrigin || fallbackOrigin).replace(/\/+$/, '');
+  return `${origin}/${safeSlug}`;
 }
 
 export function getPublishedSitePath(slug: string, suffix = ''): string {
