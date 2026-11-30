@@ -232,8 +232,9 @@ export default function GiftCardAddProductPage() {
       setImageUrl(url);
       return;
     }
-    // الحقل ما بقاش رابط صورة — نشيل المعاينة لو كانت جاية من الرابط نفسه
-    if (linkAppliedImageUrlRef.current && imageUrl === linkAppliedImageUrlRef.current) {
+    // مسح الحقل بالكامل هو الوحيد اللي بيشيل معاينة الرابط — الكتابة الجزئية
+    // أثناء تعديل الرابط ما تمسحش الصورة عشان الحفظ في نص الكتابة ميفاجئهاش
+    if (kind === 'empty' && linkAppliedImageUrlRef.current && imageUrl === linkAppliedImageUrlRef.current) {
       linkAppliedImageUrlRef.current = '';
       setImageUrl('');
     }
