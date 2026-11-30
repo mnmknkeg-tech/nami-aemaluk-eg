@@ -1,5 +1,6 @@
 'use client';
 
+import { useEffect, useState } from 'react';
 import { Image as ImageIcon, Info, ChevronDown, Plus, X } from 'lucide-react';
 import { RichDescriptionEditor } from '@/components/products/RichDescriptionEditor';
 import { GOOGLE_PRODUCT_CATEGORIES } from './types';
@@ -79,6 +80,12 @@ export default function ClothingBasicInfoCard({
   extraImagePreviews,
   onQuickAddCategory,
 }: Props) {
+  // روابط الصور الخارجية ممكن تكون مؤقتة مكسورة أثناء الكتابة — نرجع للأيقونة بدل الصورة المكسورة
+  const [imgFailed, setImgFailed] = useState(false);
+  useEffect(() => {
+    setImgFailed(false);
+  }, [imageUrl]);
+
   return (
     <div className="bg-white rounded-2xl border border-slate-200 p-5 sm:p-6 space-y-4 shadow-xs">
       <h2 className="text-base font-bold text-slate-900 pb-2 border-b border-slate-100">
@@ -105,8 +112,13 @@ export default function ClothingBasicInfoCard({
       >
         <div className="flex items-center justify-center gap-4">
           <div className="w-16 h-16 rounded-xl border-2 border-slate-200 bg-white flex items-center justify-center text-slate-300 overflow-hidden shrink-0">
-            {imageUrl ? (
-              <img src={imageUrl} alt="" className="w-full h-full object-cover" />
+            {imageUrl && !imgFailed ? (
+              <img
+                src={imageUrl}
+                alt=""
+                className="w-full h-full object-cover"
+                onError={() => setImgFailed(true)}
+              />
             ) : (
               <ImageIcon size={26} />
             )}
@@ -131,7 +143,7 @@ export default function ClothingBasicInfoCard({
             type="url"
             value={youtubeUrl}
             onChange={(e) => setYoutubeUrl(e.target.value)}
-            placeholder="أو أضف رابط يوتيوب"
+            placeholder="أو الصق رابط صورة أو يوتيوب"
             className="w-full max-w-sm text-xs px-2 py-1.5 rounded-lg border border-transparent hover:border-slate-200 focus:border-teal-400 outline-none bg-transparent text-teal-600 underline placeholder:text-slate-400 placeholder:no-underline font-semibold"
           />
         </div>

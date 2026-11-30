@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { Loader2, Save } from 'lucide-react';
 import { useShop } from '@/hooks/useShop';
 import ExtendedProductSections, {
@@ -12,6 +12,7 @@ import { apiRequest } from '@/lib/auth';
 import { useRouter } from 'next/navigation';
 import { compressForUpload } from '@/lib/upload-image';
 import { uploadMediaFile } from '@/lib/api/upload';
+import { classifyMediaLink, isYouTubeLink } from '@/lib/mediaLink';
 import {
   parseNumberInput,
   type AddonItem,
@@ -199,6 +200,25 @@ export default function ClothingAddProductPage() {
         setImageUrl(reader.result as string);
       };
       reader.readAsDataURL(file);
+    }
+  };
+
+  // رابط الصورة/يوتيوب: صورة → معاينة فورية واستخدامها كصورة المنتج، يوتيوب → فيديو المنتج
+  const linkAppliedImageUrlRef = useRef('');
+  const handleMediaLinkChange = (value: string) => {
+    setYoutubeUrl(value);
+    const kind = classifyMediaLink(value);
+    if (kind === 'image') {
+      const url = value.trim();
+      linkAppliedImageUrlRef.current = url;
+      setImageFile(null);
+      setImageUrl(url);
+      return;
+    }
+    // الحقل ما بقاش رابط صورة — نشيل المعاينة لو كانت جاية من الرابط نفسه
+    if (linkAppliedImageUrlRef.current && imageUrl === linkAppliedImageUrlRef.current) {
+      linkAppliedImageUrlRef.current = '';
+      setImageUrl('');
     }
   };
 
@@ -399,7 +419,7 @@ export default function ClothingAddProductPage() {
           costPrice: costPrice ? Number(costPrice) : null,
           googleCategory: googleCategory || undefined,
           localCategory: localCategory || undefined,
-          youtubeUrl: youtubeUrl || undefined,
+          youtubeUrl: isYouTubeLink(youtubeUrl) ? youtubeUrl.trim() : undefined,
         },
         ...(addonsPayload ? { addons: addonsPayload } : {}),
       };
@@ -483,7 +503,7 @@ export default function ClothingAddProductPage() {
             setIsActive={setIsActive}
             imageUrl={imageUrl}
             youtubeUrl={youtubeUrl}
-            setYoutubeUrl={setYoutubeUrl}
+            setYoutubeUrl={handleMediaLinkChange}
             dragOver={dragOver}
             setDragOver={setDragOver}
             handleImageUpload={handleImageUpload}

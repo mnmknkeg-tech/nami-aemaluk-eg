@@ -16,6 +16,7 @@ import {
 import { useShop } from '@/hooks/useShop';
 import { apiRequest } from '@/lib/auth';
 import { useRouter } from 'next/navigation';
+import { classifyMediaLink, isYouTubeLink } from '@/lib/mediaLink';
 import ExtendedProductSections, {
   type ProductExtraData,
   defaultExtraData,
@@ -143,6 +144,25 @@ export default function ServiceAddProductPage() {
     }
   };
 
+  // رابط الصورة/يوتيوب: صورة → معاينة فورية واستخدامها كصورة المنتج، يوتيوب → فيديو المنتج
+  const linkAppliedImageUrlRef = React.useRef('');
+  const handleMediaLinkChange = (value: string) => {
+    setYoutubeUrl(value);
+    const kind = classifyMediaLink(value);
+    if (kind === 'image') {
+      const url = value.trim();
+      linkAppliedImageUrlRef.current = url;
+      setImageFile(null);
+      setImageUrl(url);
+      return;
+    }
+    // الحقل ما بقاش رابط صورة — نشيل المعاينة لو كانت جاية من الرابط نفسه
+    if (linkAppliedImageUrlRef.current && imageUrl === linkAppliedImageUrlRef.current) {
+      linkAppliedImageUrlRef.current = '';
+      setImageUrl('');
+    }
+  };
+
   const handleSave = async () => {
     if (!name.trim()) {
       alert('يرجى إدخال اسم المنتج أو الخدمة');
@@ -187,7 +207,7 @@ export default function ServiceAddProductPage() {
           brand: brand || undefined,
           googleCategory: googleCategory || undefined,
           localCategory: localCategory || undefined,
-          youtubeUrl: youtubeUrl || undefined,
+          youtubeUrl: isYouTubeLink(youtubeUrl) ? youtubeUrl.trim() : undefined,
         },
       };
 
@@ -350,8 +370,8 @@ export default function ServiceAddProductPage() {
                 <input
                   type="url"
                   value={youtubeUrl}
-                  onChange={(e) => setYoutubeUrl(e.target.value)}
-                  placeholder="أو أضف رابط يوتيوب"
+                  onChange={(e) => handleMediaLinkChange(e.target.value)}
+                  placeholder="أو الصق رابط صورة أو يوتيوب"
                   className="w-full max-w-sm text-xs px-2 py-1.5 rounded-lg border border-transparent hover:border-slate-200 focus:border-teal-400 outline-none bg-transparent text-teal-600 underline placeholder:text-slate-400 placeholder:no-underline font-semibold"
                 />
               </div>

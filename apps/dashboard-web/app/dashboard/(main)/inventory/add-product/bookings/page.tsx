@@ -17,6 +17,7 @@ import QuickCategoryModal from '../_bookings/QuickCategoryModal';
 
 import { compressForUpload } from '@/lib/upload-image';
 import { uploadMediaFile } from '@/lib/api/upload';
+import { classifyMediaLink, isYouTubeLink } from '@/lib/mediaLink';
 export default function AddBookingsProductPage() {
   const router = useRouter();
 
@@ -171,6 +172,25 @@ export default function AddBookingsProductPage() {
     }
   };
 
+  // رابط الصورة/يوتيوب: صورة → معاينة فورية واستخدامها كصورة المنتج، يوتيوب → فيديو المنتج
+  const linkAppliedImageUrlRef = useRef('');
+  const handleMediaLinkChange = (value: string) => {
+    setYoutubeUrl(value);
+    const kind = classifyMediaLink(value);
+    if (kind === 'image') {
+      const url = value.trim();
+      linkAppliedImageUrlRef.current = url;
+      setImageFile(null);
+      setImageUrl(url);
+      return;
+    }
+    // الحقل ما بقاش رابط صورة — نشيل المعاينة لو كانت جاية من الرابط نفسه
+    if (linkAppliedImageUrlRef.current && imageUrl === linkAppliedImageUrlRef.current) {
+      linkAppliedImageUrlRef.current = '';
+      setImageUrl('');
+    }
+  };
+
   const handleToggleDay = (dayKey: string) => {
     setWorkingDays((prev) =>
       prev.map((d) => (d.dayKey === dayKey ? { ...d, enabled: !d.enabled } : d))
@@ -258,7 +278,7 @@ export default function AddBookingsProductPage() {
           brand: brand || undefined,
           googleCategory: googleCategory || undefined,
           localCategory: localCategory || undefined,
-          youtubeUrl: youtubeUrl || undefined,
+          youtubeUrl: isYouTubeLink(youtubeUrl) ? youtubeUrl.trim() : undefined,
           requiresShipping: false,
           isBooking: true,
           bookingSettings,
@@ -332,7 +352,7 @@ export default function AddBookingsProductPage() {
               imageUrl={imageUrl}
               onImageUpload={handleImageUpload}
               youtubeUrl={youtubeUrl}
-              onYoutubeUrlChange={setYoutubeUrl}
+              onYoutubeUrlChange={handleMediaLinkChange}
               name={name}
               onNameChange={setName}
               price={price}

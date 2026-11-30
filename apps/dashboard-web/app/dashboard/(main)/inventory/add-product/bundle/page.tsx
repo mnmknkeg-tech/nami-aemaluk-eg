@@ -30,6 +30,7 @@ import type { AvailableProduct, BundleItem, CustomBundleSection } from '../_bund
 
 import { compressForUpload } from '@/lib/upload-image';
 import { uploadMediaFile } from '@/lib/api/upload';
+import { classifyMediaLink, isYouTubeLink } from '@/lib/mediaLink';
 export default function AddBundleProductPage() {
   const router = useRouter();
 
@@ -207,6 +208,25 @@ export default function AddBundleProductPage() {
         setImageUrl(reader.result as string);
       };
       reader.readAsDataURL(file);
+    }
+  };
+
+  // رابط الصورة/يوتيوب: صورة → معاينة فورية واستخدامها كصورة المنتج، يوتيوب → فيديو المنتج
+  const linkAppliedImageUrlRef = useRef('');
+  const handleMediaLinkChange = (value: string) => {
+    setYoutubeUrl(value);
+    const kind = classifyMediaLink(value);
+    if (kind === 'image') {
+      const url = value.trim();
+      linkAppliedImageUrlRef.current = url;
+      setImageFile(null);
+      setImageUrl(url);
+      return;
+    }
+    // الحقل ما بقاش رابط صورة — نشيل المعاينة لو كانت جاية من الرابط نفسه
+    if (linkAppliedImageUrlRef.current && imageUrl === linkAppliedImageUrlRef.current) {
+      linkAppliedImageUrlRef.current = '';
+      setImageUrl('');
     }
   };
 
@@ -407,7 +427,7 @@ export default function AddBundleProductPage() {
           brand: brand || undefined,
           googleCategory: googleCategory || undefined,
           localCategory: localCategory || undefined,
-          youtubeUrl: youtubeUrl || undefined,
+          youtubeUrl: isYouTubeLink(youtubeUrl) ? youtubeUrl.trim() : undefined,
           isBundle: true,
           bundleType,
           bundleItems: bundleType === 'fixed' ? bundleItems : [],
@@ -622,18 +642,18 @@ export default function AddBundleProductPage() {
                   <div className="flex flex-col justify-center gap-2 p-4 rounded-xl border border-slate-200 bg-slate-50/30">
                     <label className="text-xs font-bold text-slate-700 flex items-center gap-1.5">
                       <Youtube size={16} className="text-red-500" />
-                      <span>رابط فيديو يوتيوب (اختياري)</span>
+                      <span>رابط فيديو يوتيوب أو رابط صورة (اختياري)</span>
                     </label>
                     <input
                       type="url"
                       placeholder="https://www.youtube.com/watch?v=..."
                       value={youtubeUrl}
-                      onChange={(e) => setYoutubeUrl(e.target.value)}
+                      onChange={(e) => handleMediaLinkChange(e.target.value)}
                       className="w-full px-3 py-2 text-xs border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-500/20 focus:border-teal-500 bg-white"
                       dir="ltr"
                     />
                     <p className="text-[10px] text-slate-400">
-                      يمكنك وضع رابط فيديو توضيحي لمحتويات الباقة والعرض
+                      يمكنك وضع رابط فيديو توضيحي لمحتويات الباقة والعرض، أو رابط صورة ليظهر في مربع الصورة
                     </p>
                   </div>
                 </div>
