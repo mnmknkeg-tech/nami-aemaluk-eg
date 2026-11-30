@@ -59,8 +59,15 @@ async function getWebsite(slug: string): Promise<PublicWebsite | null> {
     if (data?.data?.shop) {
       return data.data;
     }
-  } catch {
+  } catch (error) {
     // API offline or unknown slug — render an honest 404, never a fake shop.
+    // Distinguish the two in the server logs: a misconfigured backend host
+    // (wrong BACKEND_URL env, e.g. a Railway env without the shop data) must
+    // not be mistaken for a deleted shop when every merchant site 404s.
+    console.error(
+      `[published-site] /shops/${slug}/website fetch failed:`,
+      error instanceof Error ? error.message : error
+    );
   }
   return null;
 }
