@@ -10,7 +10,6 @@ const ENV_KEYS = [
   'NEXT_PUBLIC_MERCHANT_SITE_URL_TEMPLATE',
   'NEXT_PUBLIC_MERCHANT_STOREFRONT_URL',
   'NEXT_PUBLIC_MERCHANT_BASE_URL',
-  'NEXT_PUBLIC_MERCHANT_ALLOW_LEGACY_SITE_URL',
   'NEXT_PUBLIC_MERCHANT_STOREFRONT_MODE',
 ] as const;
 
@@ -35,34 +34,44 @@ describe('merchant storefront URL contract', () => {
     else process.env.NODE_ENV = originalNodeEnv;
   });
 
-  it('defaults to the independent Vercel storefront, never the Marketplace /site route', () => {
-    expect(getMerchantStorefrontUrl('al-islam')).toBe(
-      'https://nami-aemaluk-eg-fib3.vercel.app/al-islam'
-    );
-  });
-
-  it('uses a configured verified tenant template', () => {
-    process.env.NEXT_PUBLIC_MERCHANT_SITE_URL_TEMPLATE = 'https://{slug}.mnmknk.com';
-    expect(getMerchantStorefrontUrl('al-islam')).toBe('https://al-islam.mnmknk.com');
-  });
-
-  it('ignores stale legacy /site templates unless rollback is explicitly enabled', () => {
-    process.env.NEXT_PUBLIC_MERCHANT_SITE_URL_TEMPLATE =
-      'https://nami-aemaluk-marketplace-eg.vercel.app/site/{slug}';
-    process.env.NEXT_PUBLIC_MERCHANT_BASE_URL =
-      'https://nami-aemaluk-marketplace-eg.vercel.app/site/{slug}';
-    expect(getMerchantStorefrontUrl('al-islam')).toBe(
-      'https://nami-aemaluk-eg-fib3.vercel.app/al-islam'
-    );
-
-    process.env.NEXT_PUBLIC_MERCHANT_ALLOW_LEGACY_SITE_URL = 'true';
+  it('defaults to the live Marketplace /site route — the real merchant site URL', () => {
     expect(getMerchantStorefrontUrl('al-islam')).toBe(
       'https://nami-aemaluk-marketplace-eg.vercel.app/site/al-islam'
     );
   });
 
-  it('uses the local standalone app port during development', () => {
+  it('uses a configured verified tenant template', () => {
+    process.env.NEXT_PUBLIC_MERCHANT_SITE_URL_TEMPLATE = 'https://{slug}.merchants.example.com';
+    expect(getMerchantStorefrontUrl('al-islam')).toBe('https://al-islam.merchants.example.com');
+  });
+
+  it('honours a configured Marketplace /site/{slug} template and the BASE_URL alias', () => {
+    process.env.NEXT_PUBLIC_MERCHANT_SITE_URL_TEMPLATE =
+      'https://nami-aemaluk-marketplace-eg.vercel.app/site/{slug}';
+    expect(getMerchantStorefrontUrl('al-islam')).toBe(
+      'https://nami-aemaluk-marketplace-eg.vercel.app/site/al-islam'
+    );
+
+    delete process.env.NEXT_PUBLIC_MERCHANT_SITE_URL_TEMPLATE;
+    process.env.NEXT_PUBLIC_MERCHANT_BASE_URL =
+      'https://nami-aemaluk-marketplace-eg.vercel.app/site/{slug}';
+    expect(getMerchantStorefrontUrl('al-islam')).toBe(
+      'https://nami-aemaluk-marketplace-eg.vercel.app/site/al-islam'
+    );
+  });
+
+  it('falls back to the standalone app origin in standalone mode', () => {
+    process.env.NEXT_PUBLIC_MERCHANT_STOREFRONT_MODE = 'standalone';
+    expect(getMerchantStorefrontUrl('al-islam')).toBe(
+      'https://nami-aemaluk-eg-fib3.vercel.app/al-islam'
+    );
+  });
+
+  it('uses the marketplace dev port during development', () => {
     process.env.NODE_ENV = 'development';
+    expect(getMerchantStorefrontUrl('al-islam')).toBe('http://localhost:5174/site/al-islam');
+
+    process.env.NEXT_PUBLIC_MERCHANT_STOREFRONT_MODE = 'standalone';
     expect(getMerchantStorefrontUrl('al-islam')).toBe('http://localhost:5180/al-islam');
   });
 
