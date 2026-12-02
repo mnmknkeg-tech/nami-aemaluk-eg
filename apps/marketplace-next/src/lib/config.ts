@@ -19,7 +19,8 @@ export const siteConfig = {
   // vercel.com/sso-api) — verified live 2026-11-14, returns «نمّي أعمالك».
   businessUrl: process.env.NEXT_PUBLIC_BUSINESS_URL || 'https://nami-aemaluk-eg.vercel.app',
   dashboardUrl:
-    process.env.NEXT_PUBLIC_DASHBOARD_URL || 'https://nami-aemaluk-eg-dashboard-web.vercel.app',
+    process.env.NEXT_PUBLIC_DASHBOARD_URL ||
+    'https://nami-aemaluk-eg-dashboard-web.mnmknk-eg.workers.dev',
 };
 
 export const navLinks = [

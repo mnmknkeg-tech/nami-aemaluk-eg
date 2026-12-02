@@ -29,7 +29,7 @@ const BUSINESS =
 const DASHBOARD =
   String(process.env.DASHBOARD_URL || '')
     .trim()
-    .replace(/\/+$/, '') || 'https://nami-aemaluk-eg-dashboard-web.vercel.app';
+    .replace(/\/+$/, '') || 'https://nami-aemaluk-eg-dashboard-web.mnmknk-eg.workers.dev';
 
 const stamp = Date.now();
 const EMAIL = `e2e.merchant.${stamp}@rayeg.test`;
