@@ -165,3 +165,7 @@ testsprite_tests/tmp/config.json
 /test-results/
 .vercel
 .env*
+
+# --- Cloudflare Workers (OpenNext) build artifacts ---
+.open-next/
+.wrangler/

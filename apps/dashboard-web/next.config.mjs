@@ -8,6 +8,11 @@ const nextConfig = {
     ignoreBuildErrors: false,
   },
   images: {
+    // Cloudflare Workers have no built-in next/image optimizer service; the
+    // OpenNext adapter expects the Cloudflare Images binding. Until that is
+    // provisioned, the CF build ships unoptimized images. Vercel builds stay
+    // optimized.
+    unoptimized: process.env.BUILD_TARGET === 'cloudflare',
     formats: ['image/avif', 'image/webp'],
     remotePatterns: [{ protocol: 'https', hostname: '**' }],
     deviceSizes: [640, 750, 828, 1080, 1200, 1920, 2048, 3840],

@@ -7,3 +7,12 @@ linkWorkspacePackages: true
 minimumReleaseAgeExclude:
   - '@next/*'
   - next
+
+# Allow native/worker postinstall scripts required by wrangler + OpenNext builds.
+onlyBuiltDependencies:
+  - esbuild
+  - workerd
+  - sharp
+  - '@opennextjs/aws'
+  - unrs-resolver
+  - simple-git-hooks

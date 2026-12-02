@@ -1,0 +1,29 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  // Merchant Storefront on Cloudflare Workers (temporary platform split
+  // until the VPS migration; Vercel keeps dashboard/marketplace/landing).
+  "name": "merchant-storefront",
+  "main": ".open-next/worker.js",
+  "compatibility_date": "2026-11-18",
+  "compatibility_flags": ["nodejs_compat", "global_fetch_strictly_public"],
+  "assets": {
+    "directory": ".open-next/assets",
+    "binding": "ASSETS"
+  },
+  "services": [
+    {
+      "binding": "WORKER_SELF_REFERENCE",
+      "service": "merchant-storefront"
+    }
+  ],
+  "workers_dev": true,
+  "observability": {
+    "enabled": true
+  },
+  // Runtime env for server-side fetches (OpenNext maps worker env to process.env).
+  // NEXT_PUBLIC_* must ALSO be present at build time for client bundles.
+  "vars": {
+    "BACKEND_URL": "https://nami-aemaluk-eg-production-f2a03c60.up.railway.app",
+    "NEXT_PUBLIC_BACKEND_URL": "https://nami-aemaluk-eg-production-f2a03c60.up.railway.app"
+  }
+}

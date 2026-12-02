@@ -22,6 +22,12 @@ const nextConfig = {
   compress: true,
   typescript: { ignoreBuildErrors: false },
   productionBrowserSourceMaps: false,
+  // The Marketplace hosts merchant sites under /site/{slug}. The shared URL
+  // helpers default to the independent storefront (/{slug} paths), so the
+  // Marketplace must opt in to the marketplace route shape explicitly.
+  env: {
+    NEXT_PUBLIC_MERCHANT_STOREFRONT_MODE: 'marketplace',
+  },
   images: {
     // Image optimization is enabled: AVIF/WebP conversion + responsive sizes.
     // Hosts serving remote images come from NEXT_PUBLIC_IMAGE_HOSTS.
