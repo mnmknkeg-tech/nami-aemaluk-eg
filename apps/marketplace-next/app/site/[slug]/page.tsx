@@ -13,6 +13,7 @@ import {
   type SiteSubscriptionPlan,
   type SiteBookingService,
   type Website,
+  type BuilderPage,
   normalizeWebsiteTree,
   splitHeadCode,
   readPageInjectionCode,
@@ -126,43 +127,80 @@ async function getRealBookingServices(slug: string): Promise<SiteBookingService[
   return [];
 }
 
+/**
+ * Resolves a published sub-URL segment (/{slug}/{pageSlug}) to a builder page.
+ * Matching mirrors the renderer's slug/id resolution so links shared by the
+ * merchant always land on the exact page they published.
+ */
+function resolvePageFromPath(
+  website: Website | undefined,
+  segment: string | undefined
+): BuilderPage | undefined {
+  if (!website?.pages?.length || !segment) return undefined;
+  let candidate = '';
+  try {
+    candidate = decodeURIComponent(segment).trim().toLowerCase();
+  } catch {
+    return undefined;
+  }
+  if (!candidate) return undefined;
+  return (
+    website.pages.find((p) => (p.slug || '').toLowerCase() === candidate) ||
+    website.pages.find((p) => p.id.toLowerCase() === candidate) ||
+    website.pages.find((p) => p.id.toLowerCase() === `page_${candidate}`)
+  );
+}
+
 interface Props {
-  params: Promise<{ slug: string }>;
+  params: Promise<{ slug: string; path?: string[] }>;
 }
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
-  const { slug } = await params;
+  const { slug, path } = await params;
   const site = await getWebsite(slug);
   if (!site) return { title: 'الموقع غير موجود', robots: { index: false } };
 
   const c = site.config || {};
   const website: Website | undefined = c.website;
-  const homeMeta =
+  const homePageMeta =
     website?.pages?.find((p) => p.metadata?.isHomePage)?.metadata || website?.pages?.[0]?.metadata;
+
+  // Every builder page is a real URL (/{slug}/{pageSlug}) with its own SEO.
+  // Unknown sub-URLs are honest 404s, never a silent home-page swap.
+  const requestedPage = resolvePageFromPath(website, path?.[0]);
+  if (path?.[0] && !requestedPage) {
+    return { title: 'الصفحة غير موجودة', robots: { index: false } };
+  }
+  const pageMeta = requestedPage?.metadata || homePageMeta;
 
   // The browser tab should identify the merchant, not a copied starter-template title.
   const title =
-    String(site.shop.name || '').trim() || homeMeta?.ogTitle || homeMeta?.title || 'المتجر';
+    requestedPage?.metadata?.title
+      ? `${requestedPage.metadata.title} | ${site.shop.name}`
+      : String(site.shop.name || '').trim() || pageMeta?.ogTitle || pageMeta?.title || 'المتجر';
   const description =
-    homeMeta?.ogDescription ||
-    homeMeta?.description ||
+    pageMeta?.ogDescription ||
+    pageMeta?.description ||
     c.homeIntroText ||
     c.bannerSubtitle ||
     `${site.shop.name} - الموقع الرسمي`;
-  const image = homeMeta?.ogImage || c.bannerUrl || site.shop.logoUrl;
+  const image = pageMeta?.ogImage || c.bannerUrl || site.shop.logoUrl;
 
   // Editor parity: a page the merchant marked noindex/nofollow (or gave a
   // canonical URL to) must not be published as fully indexable.
-  const robotsDirective = typeof homeMeta?.robots === 'string' ? homeMeta.robots : '';
+  const robotsDirective = typeof pageMeta?.robots === 'string' ? pageMeta.robots : '';
   const noIndex = /noindex/i.test(robotsDirective);
   const noFollow = /nofollow/i.test(robotsDirective);
 
   // Merchant-authored <head> code (builder page "كود Head"): verification meta
   // tags are hoisted into real <head> via metadata.other; scripts/styles are
   // injected in the page body below.
-  const homePage = website?.pages?.find((p) => p.metadata?.isHomePage) || website?.pages?.[0];
-  const headMeta = homePage
-    ? splitHeadCode(readPageInjectionCode(website!, homePage.id, 'head')).meta
+  const effectivePage =
+    requestedPage ||
+    website?.pages?.find((p) => p.metadata?.isHomePage) ||
+    website?.pages?.[0];
+  const headMeta = effectivePage
+    ? splitHeadCode(readPageInjectionCode(website!, effectivePage.id, 'head')).meta
     : {};
 
   return {
@@ -181,7 +219,14 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
           },
         }
       : {}),
-    alternates: { canonical: homeMeta?.canonicalUrl || publishedSiteUrl(site.shop.slug) },
+    alternates: {
+      canonical:
+        requestedPage && !requestedPage.metadata?.isHomePage
+          ? `${publishedSiteUrl(site.shop.slug)}/${encodeURIComponent(
+              requestedPage.slug || requestedPage.id
+            )}`
+          : pageMeta?.canonicalUrl || publishedSiteUrl(site.shop.slug),
+    },
     openGraph: {
       title,
       description,
@@ -200,7 +245,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 }
 
 export default async function PublishedSitePage({ params }: Props) {
-  const { slug } = await params;
+  const { slug, path } = await params;
   const site = await getWebsite(slug);
   if (!site) notFound();
 
@@ -243,13 +288,19 @@ export default async function PublishedSitePage({ params }: Props) {
 
   // New-generation sites: render the exact builder component tree.
   if (website?.pages?.length && website?.components && Object.keys(website.components).length > 0) {
-    // Merchant head-code remainder (pixels/scripts/links that are not <meta>)
-    // plus the end-of-body code, authored in the builder code environment.
+    // Every builder page is served at its own URL (/{slug}/{pageSlug}); the bare
+    // /{slug} always renders the home page. Unknown sub-URLs 404 honestly.
     const homePage = website.pages.find((p) => p.metadata?.isHomePage) || website.pages[0];
-    const headRest = homePage
-      ? splitHeadCode(readPageInjectionCode(website, homePage.id, 'head')).rest
+    const requestedPage = resolvePageFromPath(website, path?.[0]);
+    if (path?.[0] && !requestedPage) notFound();
+    const effectivePage = requestedPage || homePage;
+    // Merchant head-code remainder (pixels/scripts/links that are not <meta>)
+    // plus the end-of-body code, authored in the builder code environment —
+    // taken from the page being rendered, not always the home page.
+    const headRest = effectivePage
+      ? splitHeadCode(readPageInjectionCode(website, effectivePage.id, 'head')).rest
       : '';
-    const bodyCode = homePage ? readPageInjectionCode(website, homePage.id, 'body') : '';
+    const bodyCode = effectivePage ? readPageInjectionCode(website, effectivePage.id, 'body') : '';
     return (
       <>
         {headRest && (
@@ -261,6 +312,10 @@ export default async function PublishedSitePage({ params }: Props) {
           products={siteProducts}
           subscriptionPlans={subscriptionPlans}
           realServices={realServices}
+          initialPageId={
+            requestedPage && !requestedPage.metadata?.isHomePage ? requestedPage.id : undefined
+          }
+          pageHrefBase={getPublishedSitePath(site.shop.slug)}
         />
         {bodyCode && <div dangerouslySetInnerHTML={{ __html: bodyCode }} />}
       </>

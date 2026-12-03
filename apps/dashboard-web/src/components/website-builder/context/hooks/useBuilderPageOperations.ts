@@ -16,6 +16,29 @@ import {
 import { loadSectionTemplate } from '../../data/registry';
 import { createTemplateMobileStyles, createUniqueBuilderId } from '../builderUtils';
 
+/**
+ * Builder pages become real URLs (/{slug}/{pageSlug}) on the published
+ * storefront. These path segments are owned by dedicated storefront routes
+ * (checkout, booking, tracking, platform internals) and must never be taken
+ * by a page slug — otherwise the merchant's page URL silently opens the
+ * wrong screen.
+ */
+const RESERVED_PAGE_SLUGS = new Set([
+  'checkout',
+  'book',
+  'bookings',
+  'track',
+  'product',
+  'api',
+  'site',
+  'admin',
+  'assets',
+  '_next',
+  'favicon.ico',
+  'robots.txt',
+  'sitemap.xml',
+]);
+
 export interface UseBuilderPageOperationsProps {
   website: Website;
   websiteRef?: { current: Website };
@@ -287,7 +310,10 @@ export const useBuilderPageOperations = ({
       const cleanSlug = (() => {
         let candidate = baseSlug;
         let suffix = 2;
-        while (currentWebsite.pages.some((page) => page.slug === candidate)) {
+        while (
+          currentWebsite.pages.some((page) => page.slug === candidate) ||
+          RESERVED_PAGE_SLUGS.has(candidate)
+        ) {
           candidate = `${baseSlug}-${suffix++}`;
         }
         return candidate;

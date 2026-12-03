@@ -22,6 +22,11 @@ interface SiteCartBridgeProps {
   subscriptionPlans?: SiteSubscriptionPlan[];
   /** Real bookable services from the shop's booking catalog (optional). */
   realServices?: SiteBookingService[];
+  /** Builder page to show first (published sub-URL /{slug}/{pageSlug}). */
+  initialPageId?: string;
+  /** Published site base path (/{slug} or /site/{slug}) so page navigation
+      keeps the browser URL in sync — every page gets its own shareable link. */
+  pageHrefBase?: string;
 }
 
 /**
@@ -43,6 +48,8 @@ export function SiteCartBridge({
   products,
   subscriptionPlans = [],
   realServices,
+  initialPageId,
+  pageHrefBase,
 }: SiteCartBridgeProps) {
   const router = useRouter();
   const safeWebsite = useMemo(() => normalizeWebsiteTree(website), [website]);
@@ -77,6 +84,8 @@ export function SiteCartBridge({
         products={products}
         subscriptionPlans={subscriptionPlans}
         realServices={realServices}
+        initialPageId={initialPageId}
+        pageHrefBase={pageHrefBase}
         cartCount={totalItems}
         onAddToCart={(p) => {
           addItem(p, shop);
