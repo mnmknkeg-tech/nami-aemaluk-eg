@@ -282,12 +282,18 @@ func (s *BuilderService) PublishDraft(
 	defer tx.Rollback(ctx)
 	var configJSON []byte
 	var updatedAt time.Time
-	err = tx.QueryRow(ctx, `SELECT builder_config, updated_at FROM shops WHERE id = $1 FOR UPDATE`, shopID).Scan(&configJSON, &updatedAt)
+	var shopStatus string
+	err = tx.QueryRow(ctx, `SELECT builder_config, updated_at, status FROM shops WHERE id = $1 FOR UPDATE`, shopID).Scan(&configJSON, &updatedAt, &shopStatus)
 	if err == pgx.ErrNoRows {
 		return nil, errors.NotFound("config_not_found", "المتجر غير موجود")
 	}
 	if err != nil {
 		return nil, err
+	}
+	// Publish gate: only approved shops may publish. PENDING, REJECTED and
+	// SUSPENDED merchants must not push builder content to their public site.
+	if shopStatus != "APPROVED" {
+		return nil, errors.Forbidden("shop_not_approved", "لا يمكن نشر الموقع إلا بعد اعتماد المتجر من الإدارة")
 	}
 	if len(configJSON) == 0 {
 		return nil, errors.NotFound("config_not_found", "لا توجد مسودة لنشرها")
