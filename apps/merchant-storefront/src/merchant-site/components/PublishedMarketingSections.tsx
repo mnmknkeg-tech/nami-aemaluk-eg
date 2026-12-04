@@ -64,9 +64,13 @@ export function PublishedTestimonialsSection({
                   </p>
                 </div>
                 <div className="pt-2 border-t border-slate-100">
-                  <h4 className="text-xs font-bold text-slate-900">{review.name || review.author}</h4>
+                  <h4 className="text-xs font-bold text-slate-900">
+                    {review.name || review.author}
+                  </h4>
                   {(review.role || review.position) && (
-                    <span className="text-[11px] text-slate-500">{review.role || review.position}</span>
+                    <span className="text-[11px] text-slate-500">
+                      {review.role || review.position}
+                    </span>
                   )}
                 </div>
               </div>
@@ -103,7 +107,10 @@ export function PublishedFeaturesSection({
                 className="p-6 bg-white rounded-2xl border border-slate-200 hover:border-blue-300 hover:shadow-lg transition-all duration-300 space-y-3"
               >
                 <div
-                  style={{ backgroundColor: `${theme.colors.primary}15`, color: theme.colors.primary }}
+                  style={{
+                    backgroundColor: `${theme.colors.primary}15`,
+                    color: theme.colors.primary,
+                  }}
                   className="w-12 h-12 rounded-xl flex items-center justify-center"
                 >
                   {feature.icon === 'ShieldCheck' ? (

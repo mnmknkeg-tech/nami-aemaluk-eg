@@ -96,12 +96,27 @@ export function SiteCartBridge({
           const phone = normalizeEgyptianPhone(payload.phone);
           if (!phone) throw new Error('رقم الموبايل المصري غير صحيح');
           if (payload.challenge) {
-            await jsonRequest('/auth/2fa/login', { method: 'POST', body: JSON.stringify({ challenge: payload.challenge, code: payload.code }) });
+            await jsonRequest('/auth/2fa/login', {
+              method: 'POST',
+              body: JSON.stringify({ challenge: payload.challenge, code: payload.code }),
+            });
           } else if (payload.mode === 'register') {
-            await jsonRequest('/auth/signup', { method: 'POST', body: JSON.stringify({ name: payload.name, phone, password: payload.password, role: 'CUSTOMER' }) });
+            await jsonRequest('/auth/signup', {
+              method: 'POST',
+              body: JSON.stringify({
+                name: payload.name,
+                phone,
+                password: payload.password,
+                role: 'CUSTOMER',
+              }),
+            });
           } else {
-            const result = await jsonRequest<any>('/auth/login', { method: 'POST', body: JSON.stringify({ phone, password: payload.password }) });
-            if (result?.requires2FA && result?.challenge) return { requires2FA: true, challenge: result.challenge };
+            const result = await jsonRequest<any>('/auth/login', {
+              method: 'POST',
+              body: JSON.stringify({ phone, password: payload.password }),
+            });
+            if (result?.requires2FA && result?.challenge)
+              return { requires2FA: true, challenge: result.challenge };
           }
           markSessionActive();
           window.dispatchEvent(new Event('ray-session-changed'));
@@ -124,7 +139,9 @@ export function SiteCartBridge({
           const data = response?.data ?? response ?? {};
           return { bookingNumber: data?.bookingNumber };
         }}
-        bookingTrackHref={(number) => `${getBookingTrackPath(shop.slug)}?number=${encodeURIComponent(number)}`}
+        bookingTrackHref={(number) =>
+          `${getBookingTrackPath(shop.slug)}?number=${encodeURIComponent(number)}`
+        }
       />
       <SiteCartDrawer
         isOpen={isCartOpen}

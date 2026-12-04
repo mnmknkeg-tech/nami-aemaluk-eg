@@ -1,10 +1,6 @@
 import React from 'react';
 import { Home, LayoutGrid, MessageCircle, Phone } from 'lucide-react';
-import {
-  CartIcon,
-  isCartVisible,
-  type WebsiteCartSettings,
-} from '@ray-eg/shared/builder';
+import { CartIcon, isCartVisible, type WebsiteCartSettings } from '@ray-eg/shared/builder';
 
 type MobileFooterNode = {
   id: string;

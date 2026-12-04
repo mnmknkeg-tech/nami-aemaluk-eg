@@ -83,7 +83,9 @@ export function PublishedContactForm({
     setFormError(null);
     try {
       const intentText =
-        String(node.props.title || '') + ' ' + fields.map((field: any) => field.label || '').join(' ');
+        String(node.props.title || '') +
+        ' ' +
+        fields.map((field: any) => field.label || '').join(' ');
       const bookingIntent = /حجز|موعد|استشارة/.test(intentText);
       const response = await api.post<any>('/bookings/guest', {
         shopId: resolvedShopId,
@@ -122,7 +124,9 @@ export function PublishedContactForm({
               <div className="space-y-2">
                 <p className="text-sm font-bold text-slate-600">
                   رقم الطلب:{' '}
-                  <span className="text-emerald-700" dir="ltr">{formBookingNumber}</span>
+                  <span className="text-emerald-700" dir="ltr">
+                    {formBookingNumber}
+                  </span>
                 </p>
                 <a
                   href={`/bookings/track?number=${encodeURIComponent(formBookingNumber)}`}
@@ -156,7 +160,10 @@ export function PublishedContactForm({
           <div className="text-center mb-8 space-y-2">
             {node.props.badge && (
               <span
-                style={{ backgroundColor: `${theme.colors.primary}18`, color: theme.colors.primary }}
+                style={{
+                  backgroundColor: `${theme.colors.primary}18`,
+                  color: theme.colors.primary,
+                }}
                 className="text-xs font-bold px-3 py-1 rounded-full uppercase tracking-wider inline-block"
               >
                 {node.props.badge}
@@ -177,12 +184,16 @@ export function PublishedContactForm({
                   <label className="text-sm font-bold text-slate-700">{field.label}</label>
                   <select
                     value={inputValues[fid] || ''}
-                    onChange={(event) => setInputValues((values) => ({ ...values, [fid]: event.target.value }))}
+                    onChange={(event) =>
+                      setInputValues((values) => ({ ...values, [fid]: event.target.value }))
+                    }
                     className="w-full border border-slate-200 rounded-xl px-4 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-blue-300"
                   >
                     <option value="">اختر...</option>
                     {(field.options || []).map((option: string, optionIndex: number) => (
-                      <option key={optionIndex} value={option}>{option}</option>
+                      <option key={optionIndex} value={option}>
+                        {option}
+                      </option>
                     ))}
                   </select>
                 </div>
@@ -196,7 +207,9 @@ export function PublishedContactForm({
                     placeholder={field.placeholder || ''}
                     rows={3}
                     value={inputValues[fid] || ''}
-                    onChange={(event) => setInputValues((values) => ({ ...values, [fid]: event.target.value }))}
+                    onChange={(event) =>
+                      setInputValues((values) => ({ ...values, [fid]: event.target.value }))
+                    }
                     className="w-full border border-slate-200 rounded-xl px-4 py-2.5 text-sm resize-none focus:outline-none focus:ring-2 focus:ring-blue-300"
                   />
                 </div>
@@ -209,7 +222,9 @@ export function PublishedContactForm({
                   type={field.type || 'text'}
                   placeholder={field.placeholder || ''}
                   value={inputValues[fid] || ''}
-                  onChange={(event) => setInputValues((values) => ({ ...values, [fid]: event.target.value }))}
+                  onChange={(event) =>
+                    setInputValues((values) => ({ ...values, [fid]: event.target.value }))
+                  }
                   className="w-full border border-slate-200 rounded-xl px-4 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-blue-300"
                 />
               </div>

@@ -5,25 +5,21 @@ const backendUrl = (
 ).replace(/\/+$/, '');
 
 const configuredSiteTemplate = process.env.NEXT_PUBLIC_MERCHANT_SITE_URL_TEMPLATE?.trim();
-const allowLegacySiteUrl = process.env.NEXT_PUBLIC_MERCHANT_ALLOW_LEGACY_SITE_URL === 'true';
-// The storefront runs on Cloudflare Workers (temporary split until the VPS
-// migration); Vercel keeps the dashboard, marketplace and landing apps.
+// The storefront on Cloudflare Workers is the ONLY publisher of merchant
+// sites; every merchant lives at /{slug} on its own origin.
 const defaultSiteTemplate =
   process.env.NODE_ENV === 'development'
     ? 'http://localhost:5180/{slug}'
     : 'https://merchant-storefront.mnmknk-eg.workers.dev/{slug}';
 const merchantSiteTemplate =
-  configuredSiteTemplate &&
-  configuredSiteTemplate.includes('{slug}') &&
-  (allowLegacySiteUrl || !/\/site\/\{slug\}(?:\/|$)/i.test(configuredSiteTemplate))
+  configuredSiteTemplate && configuredSiteTemplate.includes('{slug}')
     ? configuredSiteTemplate
     : defaultSiteTemplate;
 
 const nextConfig = {
-  // This app always renders merchant websites at /:slug.
-  // Keep this app-specific so Marketplace retains its own /site/:slug route.
+  // This app always renders merchant websites at /{slug} (pages at
+  // /{slug}/{pageSlug}) — the single publishing surface.
   env: {
-    NEXT_PUBLIC_MERCHANT_STOREFRONT_MODE: 'standalone',
     NEXT_PUBLIC_MERCHANT_SITE_URL_TEMPLATE: merchantSiteTemplate,
   },
   reactStrictMode: true,
