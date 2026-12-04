@@ -148,7 +148,10 @@ interface Props {
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const { slug, path } = await params;
   const site = await getWebsite(slug);
-  if (!site) return { title: 'الموقع غير موجود', robots: { index: false } };
+  // notFound() here (not just a meta-only return) so the 404 status is set
+  // before the document shell streams — a meta-only branch renders the
+  // not-found UI with HTTP 200 (soft 404).
+  if (!site) notFound();
 
   const c = site.config || {};
   const website: Website | undefined = c.website;
@@ -158,9 +161,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   // Every builder page is a real URL (/{slug}/{pageSlug}) with its own SEO.
   // Unknown sub-URLs are honest 404s, never a silent home-page swap.
   const requestedPage = resolvePageFromPath(website, path?.[0]);
-  if (path?.[0] && !requestedPage) {
-    return { title: 'الصفحة غير موجودة', robots: { index: false } };
-  }
+  if (path?.[0] && !requestedPage) notFound();
   const pageMeta = requestedPage?.metadata || homePageMeta;
 
   // The browser tab should identify the merchant, not a copied starter-template title.
