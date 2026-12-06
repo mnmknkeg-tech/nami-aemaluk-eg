@@ -19,6 +19,10 @@ export default function MerchantStorefrontRootLayout({
 }: Readonly<{ children: React.ReactNode }>) {
   return (
     <html lang="ar" dir="rtl">
+      <head>
+        <link rel="preload" href="/fonts/fonts.css" as="style" />
+        <link rel="stylesheet" href="/fonts/fonts.css" />
+      </head>
       <body>{children}</body>
     </html>
   );
