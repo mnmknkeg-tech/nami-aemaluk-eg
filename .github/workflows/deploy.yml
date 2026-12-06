@@ -1,0 +1,65 @@
+name: Deploy Cloudflare Workers
+
+# Deploy only after CI fully passes on main — never deploy a red commit.
+on:
+  workflow_run:
+    workflows: ["CI"]
+    types: [completed]
+    branches: [main]
+
+concurrency:
+  group: deploy
+  cancel-in-progress: true
+
+jobs:
+  storefront:
+    if: github.event.workflow_run.conclusion == 'success'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.workflow_run.head_sha }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Build storefront (OpenNext → Cloudflare)
+        working-directory: apps/merchant-storefront
+        env:
+          BUILD_TARGET: cloudflare
+          NEXT_PUBLIC_BACKEND_URL: https://nami-aemaluk-eg-production-f2a03c60.up.railway.app
+        run: npm run build:cf
+      - name: Deploy storefront to Cloudflare Workers
+        working-directory: apps/merchant-storefront
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: 57e9233bd01740e09900dcc627592000
+        run: npx wrangler deploy
+
+  dashboard:
+    if: github.event.workflow_run.conclusion == 'success'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.workflow_run.head_sha }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Build dashboard (OpenNext → Cloudflare)
+        working-directory: apps/dashboard-web
+        env:
+          BUILD_TARGET: cloudflare
+          NEXT_PUBLIC_BACKEND_URL: https://nami-aemaluk-eg-production-f2a03c60.up.railway.app
+          NEXT_PUBLIC_MARKETPLACE_URL: https://nami-aemaluk-marketplace-eg.vercel.app
+          NEXT_PUBLIC_BUSINESS_URL: https://nami-aemaluk-eg.vercel.app
+        run: npm run build:cf
+      - name: Deploy dashboard to Cloudflare Workers
+        working-directory: apps/dashboard-web
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: 57e9233bd01740e09900dcc627592000
+        run: npx wrangler deploy
