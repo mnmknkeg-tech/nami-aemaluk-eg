@@ -4,7 +4,11 @@ import { EditingModeId } from '../types';
 import { apiRequest } from '../../../../lib/api/client';
 import { localBuilderSiteKey } from '../builderUtils';
 import type { WebsiteReducer } from './useBuilderComponentOperations';
-import { inspectWebsiteTree, normalizeWebsiteTree } from '@ray-eg/shared/builder';
+import {
+  inspectWebsiteTree,
+  normalizeWebsiteTree,
+  validateWebsiteForSave,
+} from '@ray-eg/shared/builder';
 
 type WebsiteUpdate = Website | WebsiteReducer;
 type AutosaveStatus = 'saved' | 'saving' | 'unsaved' | 'error';
@@ -192,6 +196,22 @@ export const useBuilderHistory = (
           websiteId: websiteSnapshot.id,
           ...treeReport,
         });
+      }
+      // عقد المرحلة الثانية: البيانات التالفة تُمنع عند الحفظ لا تُرقّع عند العرض.
+      // الإرسال للخادم يُمنع بالكامل، والمسودة المحلية تُكتب كنسخة استرجاع حتى لا
+      // يفقد التاجر تعديلاته؛ يصلح الحقول المذكورة ويعيد الحفظ.
+      const saveViolations = validateWebsiteForSave(safeSnapshot);
+      if (saveViolations.length > 0) {
+        writeLocalDraft(builderShopId, safeSnapshot);
+        setAutosaveStatus('error');
+        setHistoryLog((prev) => [
+          `تم منع حفظ المسودة: ${saveViolations.length} حقلًا غير صالح — ${saveViolations
+            .slice(0, 2)
+            .map((v) => `${v.message} (${v.nodeType})`)
+            .join('؛ ')}`,
+          ...prev,
+        ]);
+        return Promise.resolve(false);
       }
       setAutosaveStatus('saving');
       const perform = async (): Promise<boolean> => {

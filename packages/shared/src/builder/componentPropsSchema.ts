@@ -1,4 +1,4 @@
-import type { ComponentCategory, ComponentType } from './types';
+import type { ComponentCategory, ComponentType, Website } from './types';
 import { COMPONENT_REGISTRY, resolveComponentType } from './componentRegistry';
 import { isSafeExternalUrl } from './linkDestinations';
 
@@ -277,4 +277,48 @@ export function validatePropsAgainstSchema(
     }
   }
   return issues;
+}
+
+// ─── Save-time validation (contract #3 — تحقق عند الحفظ لا عند العرض) ───────
+
+export interface SaveValidationViolation {
+  nodeId: string;
+  nodeType: string;
+  field: string;
+  code: PropIssueCode;
+  message: string;
+}
+
+/**
+ * Validate every component's props against the schema before a draft-save or
+ * publish payload leaves the editor. Unknown components and legacy aliases
+ * stay permissive (the registry's evidence-not-authority rule): they are
+ * never rejected here. The root container has no schema and passes through.
+ * Intended call site: the save enqueue path, BEFORE the network PUT —
+ * corrupted data is stopped at the persistence boundary instead of being
+ * patched at every render.
+ */
+export function validateWebsiteForSave(
+  website: Pick<Website, 'components'> | null | undefined
+): SaveValidationViolation[] {
+  const components = website?.components;
+  if (!components || typeof components !== 'object' || Array.isArray(components)) return [];
+  const violations: SaveValidationViolation[] = [];
+  for (const [nodeId, node] of Object.entries(components)) {
+    if (!node || typeof node !== 'object' || Array.isArray(node)) continue;
+    const record = node as { type?: unknown; props?: unknown };
+    const type = typeof record.type === 'string' ? record.type : '';
+    if (!type) continue;
+    if (!record.props || typeof record.props !== 'object' || Array.isArray(record.props)) continue;
+    for (const issue of validatePropsAgainstSchema(type, record.props as Record<string, unknown>)) {
+      violations.push({
+        nodeId,
+        nodeType: type,
+        field: issue.key,
+        code: issue.code,
+        message: issue.message,
+      });
+    }
+  }
+  return violations;
 }
