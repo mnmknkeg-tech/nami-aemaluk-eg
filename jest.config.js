@@ -1,4 +1,12 @@
-module.exports = {
+/**
+ * Jest في وضع projects:
+ *  - root:      اختبارات الجذر التاريخية (test/) مع mapper الداشبورد على @/
+ *  - storefront: اختبارات واجهة المتجر المنشورة مع mapper الخاص بها على @/
+ *               (الجذر كان سيوجه '@/lib/site-cart' خطأً إلى الداشبورد).
+ * الخيارات العالمية (التغطية + تجاهل مخرجات البناء) فوق القائمة — لا تُقبل داخل مشروع.
+ */
+const rootProject = {
+  displayName: 'root',
   preset: 'ts-jest',
   testEnvironment: 'node',
   roots: ['<rootDir>/test'],
@@ -21,7 +29,47 @@ module.exports = {
     '!**/*.spec.ts',
     '!**/*.test.ts',
   ],
+  testTimeout: 30000,
+};
+
+const storefrontProject = {
+  displayName: 'storefront',
+  preset: 'ts-jest',
+  testEnvironment: 'node',
+  roots: ['<rootDir>/apps/merchant-storefront'],
+  testMatch: ['**/__tests__/**/*.test.ts'],
+  transform: {
+    '^.+\\.(ts|tsx)$': [
+      'ts-jest',
+      {
+        tsconfig: {
+          esModuleInterop: true,
+          jsx: 'react-jsx',
+          target: 'ES2022',
+          module: 'commonjs',
+          moduleResolution: 'node',
+          strict: false,
+          allowJs: true,
+          skipLibCheck: true,
+          resolveJsonModule: true,
+        },
+      },
+    ],
+  },
+  moduleNameMapper: {
+    '^@ray-eg/shared/(.*)$': '<rootDir>/packages/shared/src/$1',
+    // Storefront web alias mapping
+    '^@/(.*)$': '<rootDir>/apps/merchant-storefront/src/$1',
+  },
+  testTimeout: 30000,
+};
+
+module.exports = {
   coverageDirectory: 'coverage',
   coverageReporters: ['text', 'lcov', 'html'],
-  testTimeout: 30000,
+  modulePathIgnorePatterns: [
+    '<rootDir>/apps/merchant-storefront/.next/',
+    '<rootDir>/apps/dashboard-web/.next/',
+  ],
+  projects: [rootProject, storefrontProject],
 };
