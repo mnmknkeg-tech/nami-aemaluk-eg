@@ -492,3 +492,14 @@ export function stylePropertiesToCss(
     Object.entries(css).filter(([, value]) => value !== undefined)
   ) as CSSProperties;
 }
+
+/**
+ * Hero banner height presets — المصدر الوحيد المشترك بين الكانفس (HeroRenderer)
+ * والمعاينة المنشورة (node-view/hero) وواجهة المتجر (PublishedHeroSection)
+ * حتى لا تتفاوت ارتفاعات البانر بين المحرر والنشر.
+ */
+export const HERO_BANNER_HEIGHTS: Record<string, { desktop: number; mobile: number }> = {
+  small: { desktop: 220, mobile: 180 },
+  medium: { desktop: 340, mobile: 260 },
+  large: { desktop: 520, mobile: 360 },
+};

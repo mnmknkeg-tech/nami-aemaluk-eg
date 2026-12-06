@@ -7,6 +7,7 @@
 import { ArrowRight, Sparkles } from 'lucide-react';
 import { isCompleteChildBasedHero, resolveHeroContent } from '../heroCompatibility';
 import { withAlpha } from '../theme';
+import { HERO_BANNER_HEIGHTS } from '../responsiveStyles';
 import { handlePublishedNodeInteraction as handleInteraction } from '../publishedInteractions';
 import type { NodeViewScope } from './context';
 
@@ -28,11 +29,8 @@ export function renderHero(s: NodeViewScope) {
     heroContent.secondaryCtaText ||
     heroStats.length
   );
-  const bannerHeight = {
-    small: { desktop: 220, mobile: 180 },
-    medium: { desktop: 340, mobile: 260 },
-    large: { desktop: 520, mobile: 360 },
-  }[node.props?.bannerHeight as 'small' | 'medium' | 'large'] || { desktop: 340, mobile: 260 };
+  const bannerHeight =
+    HERO_BANNER_HEIGHTS[node.props?.bannerHeight as string] || HERO_BANNER_HEIGHTS.medium;
   const showMediaOnly = Boolean(mediaUrl && (node.props?.bannerMediaOnly || !hasTextContent));
 
   if (showMediaOnly) {

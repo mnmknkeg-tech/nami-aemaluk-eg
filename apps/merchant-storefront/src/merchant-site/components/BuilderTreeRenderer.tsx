@@ -58,6 +58,7 @@ import {
   resolveBrandLogoUrl,
   resolvePublishedLinkDestination,
   SiteCartDrawer,
+  buildWhatsAppLink,
   type SiteShopContext,
 } from '@ray-eg/shared/builder';
 
@@ -512,9 +513,7 @@ function NodeRenderer({ nodeId, website }: { nodeId: string; website: BuilderWeb
     // the generic card variants so a card placed inside a hero/grid survives
     // publishing with the same renderer and options as the editor preview.
     if (isLegacyProductCardNode(node)) {
-      const waNumber = String(ctxShop?.whatsapp || ctxShop?.phone || '').replace(/\D/g, '');
-      const waLink = (text: string) =>
-        waNumber ? `https://wa.me/${waNumber}?text=${encodeURIComponent(text)}` : null;
+      const waLink = (text: string) => buildWhatsAppLink(ctxShop?.whatsapp || ctxShop?.phone, text);
       return (
         <div id={node.id} style={computed} data-builder-node-id={node.id}>
           <PublishedProductCard
