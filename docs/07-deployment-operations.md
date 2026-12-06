@@ -42,7 +42,7 @@
 - **apps/marketplace-next** (السوق العام، SEO)
 - **apps/dashboard-web** (لوحات التاجر/الإدارة/المندوب + صفحة `/admin/gate` للدخول التجريبي)
 - **apps/business** (موقع الأعمال/الهبوط)
-- الاستضافة: **Vercel** (موصى به لـ Next.js) / Netlify / CloudFront+S3 / Cloudflare Pages
+- الاستضافة الفعلية (مُوثقة بالتحقق الخارجي 2026-12-06): **Cloudflare Workers** لتطبيقَي `dashboard-web` و`merchant-storefront` (نشر آلي بعد نجاح CI)، و**Vercel** لمشروعَي `marketplace` و`business` — مشروعا Vercel السابقان `nami-aemaluk-eg-dashboard-web` و`nami-aemaluk-eg-fib3` حُذفا يوم 2026-12-02 ونُقلا إلى Cloudflare (اللقطة: `vercel-env-snapshot.json`)
 
 **Backend API (Go + Fiber):**
 
@@ -345,12 +345,25 @@ fi
 
 ## 7.9 Platform-Specific Deployments
 
-### 7.9.1 Vercel (الواجهات الثلاث)
+### 7.9.1 Cloudflare Workers (dashboard-web + merchant-storefront)
 
 ```bash
-# انشر كل تطبيق Next.js على حدة:
-# apps/marketplace-next / apps/dashboard-web / apps/business
-# اضبط NEXT_PUBLIC_BACKEND_URL على رابط الـ API المنتج.
+# النشر الآلي: GitHub Actions → "Deploy Cloudflare Workers" بعد نجاح CI على main.
+# النشر اليدوي (بـ CF_TOKEN):
+cd apps/merchant-storefront && npx wrangler deploy   # → https://merchant-storefront.mnmknk-eg.workers.dev/{slug}
+cd apps/dashboard-web && npx wrangler deploy         # → https://nami-aemaluk-eg-dashboard-web.mnmknk-eg.workers.dev (307 إلى /login)
+```
+
+**عقد الروابط لمواقع التجار:** الناشر الوحيد هو وركر الـ storefront — المصدر الرسمي
+`packages/shared/src/merchant/siteUrls.ts` (`/{slug}` و`/{slug}/{pageSlug}`)، وروابط `/site/{slug}`
+القديمة 308-redirect من middleware الـ storefront.
+
+### 7.9.1-bis Vercel (marketplace + business فقط)
+
+```bash
+# ما زال على Vercel (مُتحقَّق: HTTP 200 في 2026-12-06):
+#   https://nami-aemaluk-marketplace-eg.vercel.app   ← apps/marketplace-next (عبر vercel.json الجذري)
+#   https://nami-aemaluk-eg.vercel.app               ← apps/business
 ```
 
 ### 7.9.2 Back4app Containers (باك Go)
