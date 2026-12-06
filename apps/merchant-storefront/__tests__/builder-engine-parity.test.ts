@@ -316,7 +316,7 @@ describe('builder engine parity', () => {
       full = null;
     }
     if (!full) return; // القالب غير متاح في هذه البيئة — الاختبار السابق يغطي الأنواع
-    const sharedHtml = renderShared(full, undefined);
+    const sharedHtml = renderShared(full);
     const legacyHtml = renderLegacy(full);
     expect(sharedHtml.length).toBeGreaterThan(1000);
     expect(legacyHtml.length).toBeGreaterThan(1000);
