@@ -2,20 +2,20 @@
 
 ## Route and renderer map
 
-| Surface                                  | Renderer                                                                            | Input and scope                                                                                                                                                     |
-| ---------------------------------------- | ----------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Builder Canvas and standalone `/preview` | `ComponentRenderer`                                                                 | The current editable Builder website draft. Canvas selection controls are disabled in interactive preview; preview actions are handled without saving.              |
-| Full website template preview            | `PublicSiteRenderer` and shared `NodeView`                                          | A template website in preview mode. It is not connected to the merchant's persisted draft or real catalog actions.                                                  |
-| Section template preview                 | `PreviewNodeRenderer` in `LiveTemplatePreviewModal`                                 | A single section subtree. It is intentionally not a full-site renderer; actions are inert.                                                                          |
-| Modern public `/site/[slug]`             | `SiteCartBridge` → `PublicSiteRenderer` → shared `NodeView`                         | A published Builder snapshot from `/shops/{slug}/website`; the bridge supplies the marketplace cart.                                                                |
-| Modern public `/shop/[slug]`             | `ShopRenderer` → `BuilderTreeRenderer`                                              | A published Builder snapshot, rendered with marketplace-specific product and cart integration.                                                                      |
-| Legacy public website fallback           | `LegacyPublishedSiteView` in `/site/[slug]` or `LegacyShopLayout` in `/shop/[slug]` | The existing flat `pageDesign` / legacy website format when a Builder snapshot is unavailable. These are compatibility paths, not alternate Builder-tree renderers. |
+| Surface                                              | Renderer                                                                            | Input and scope                                                                                                                                                     |
+| ---------------------------------------------------- | ----------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Builder Canvas and standalone `/preview`             | `ComponentRenderer`                                                                 | The current editable Builder website draft. Canvas selection controls are disabled in interactive preview; preview actions are handled without saving.              |
+| Full website template preview                        | `PublicSiteRenderer` and shared `NodeView`                                          | A template website in preview mode. It is not connected to the merchant's persisted draft or real catalog actions.                                                  |
+| Section template preview                             | `PreviewNodeRenderer` in `LiveTemplatePreviewModal`                                 | A single section subtree. It is intentionally not a full-site renderer; actions are inert.                                                                          |
+| Modern public `/site/[slug]`                         | `SiteCartBridge` → `PublicSiteRenderer` → shared `NodeView`                         | A published Builder snapshot from `/shops/{slug}/website`; the bridge supplies the marketplace cart.                                                                |
+| Modern public `/shop/[slug]` (standalone storefront) | `SiteCartBridge` → `PublicSiteRenderer` → shared `NodeView`                         | A published Builder snapshot from `/shops/{slug}/website`; the bridge supplies the merchant's unified site cart, auth, and booking wiring.                          |
+| Legacy public website fallback                       | `LegacyPublishedSiteView` in `/site/[slug]` or `LegacyShopLayout` in `/shop/[slug]` | The existing flat `pageDesign` / legacy website format when a Builder snapshot is unavailable. These are compatibility paths, not alternate Builder-tree renderers. |
 
 ## Shared rendering contract
 
-`computeThemeResponsiveNodeStyles` in `packages/shared/src/builder/responsiveStyles.ts` is the canonical breakpoint and typography style calculation used by the Canvas, shared public `NodeView`, marketplace Builder-tree renderer, and section-template preview. It applies the same saved-style conversion, responsive safeguards, and heading/body font selection. `PublicSiteRenderer` and `BuilderTreeRenderer` also establish the website's theme background, text color, body font, and direction at their respective root.
+`computeThemeResponsiveNodeStyles` in `packages/shared/src/builder/responsiveStyles.ts` is the canonical breakpoint and typography style calculation used by the Canvas, shared public `NodeView`, and section-template preview. It applies the same saved-style conversion, responsive safeguards, and heading/body font selection. `PublicSiteRenderer` establishes the website's theme background, text color, body font, and direction at its root.
 
-The shared contract covers style resolution, not all host markup. `NodeView`, `ComponentRenderer`, and `BuilderTreeRenderer` retain their existing specialized component renderers. The `/shop` tree renderer delegates its published primitives, hero, products, footer, contact form, and marketing sections to focused modules under `apps/marketplace-next/src/merchant-site/components/`; `BuilderTreeRenderer` remains the host adapter that owns recursive traversal, page navigation, viewport context, and the merchant-site cart. This extraction is structural only: it must not redirect `/shop` commerce to the marketplace cart or make the `/shop` and `/site` renderers share host-specific actions. In particular, `/shop` uses the marketplace cart and live product catalog; `/site` uses the published-site cart bridge; the Builder has editing selection behavior; and section preview renders a restricted, non-interactive subtree. These differences are intentional and should not be unified by changing commerce or editing behavior.
+The shared contract covers style resolution, not all host markup. Since the Phase-2 merge, `BuilderTreeRenderer` is removed and `PublicSiteRenderer` (via `SiteCartBridge`) is the single published engine for both surfaces. `/shop` (standalone storefront) and `/site` (marketplace) each keep their own host-specific actions around the shared renderer: `/shop` uses the merchant's unified site cart and live product catalog; `/site` uses the marketplace cart; the Builder has editing selection behavior; and section preview renders a restricted, non-interactive subtree. These differences are intentional and should not be unified by changing commerce or editing behavior.
 
 ## Component tree ownership and compatibility
 
@@ -41,7 +41,6 @@ Legacy flat-site fallbacks remain available for stores without a published Build
 
 Automated style tests verify equivalent shared CSS for desktop, tablet, and mobile, including RTL-oriented typography choices. SSR and published-config tests cover structural rendering and draft/published selection. These checks do not prove pixel-level equivalence; browser screenshots are required for visual regression claims.
 
-
 ## Component registry version contract
 
 The shared component registry exposes canonical and exact-persisted-key lookups.
@@ -59,7 +58,6 @@ property schemas, renderer slots, and Inspector field metadata remain
 intentionally unpopulated until they can be derived from actual insertion
 factories and both editor/published renderer contracts.
 
-
 ## Section template component-contract diagnostics
 
 The dashboard registry exports a read-only section-template audit. In addition to
@@ -74,12 +72,10 @@ inventory facts only—not validated schemas, defaults, or permission to discard
 unrecognized props. Use the inventory to guide later schema work after checking
 insertion factories, Inspector controls, and both renderers.
 
-
 The section component usage inventory also records each persisted prop's observed
 runtime value kinds and occurrence count, without returning prop values. Mixed
 kinds are deliberately preserved as evidence of legacy variation; this report
 must not be treated as a validation schema or used to coerce saved data.
-
 
 The dashboard Inspector now has a small generic content-field catalog for the
 controls already rendered by ContentSection (text, title, subtitle, badge, icon,

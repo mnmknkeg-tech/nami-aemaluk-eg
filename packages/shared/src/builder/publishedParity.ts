@@ -8,10 +8,11 @@ import type {
 import { isSafeExternalDestination, resolveWebsiteLinkDestination } from './linkDestinations';
 
 /**
- * Shared helpers that keep the PUBLISHED renderers (PublicSiteRenderer for
- * /site, BuilderTreeRenderer for /shop) in parity with the builder editor
- * canvas. Every rule here mirrors what the editor does, so what the merchant
- * sees while editing is what visitors see after publishing.
+ * Shared helpers that keep the PUBLISHED renderer (PublicSiteRenderer — the
+ * single engine for both /site and /shop since the Phase-2 merge removed
+ * BuilderTreeRenderer) in parity with the builder editor canvas. Every rule
+ * here mirrors what the editor does, so what the merchant sees while editing
+ * is what visitors see after publishing.
  */
 
 type SettingsCarrier = Pick<Website, 'settings'>;
