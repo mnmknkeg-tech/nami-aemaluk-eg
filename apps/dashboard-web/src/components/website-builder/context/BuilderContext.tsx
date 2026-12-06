@@ -284,7 +284,9 @@ export const BuilderProvider: React.FC<{
     if (typeof window !== 'undefined' && builderShopId) {
       try {
         localStorage.removeItem(`ray_builder_site_${builderShopId}_recovery`);
-      } catch {}
+      } catch (e) {
+        console.error('[builder] failed to clear local recovery draft key', e);
+      }
     }
     setLocalDraftRecovery(null);
   }, [builderShopId]);
@@ -566,7 +568,9 @@ export const BuilderProvider: React.FC<{
         if (uid) {
           localStorage.setItem(`ray_builder_last_active_site_${uid}`, JSON.stringify(website));
         }
-      } catch {}
+      } catch (e) {
+        console.error('[builder] failed to persist last active site locally', e);
+      }
     }
   }, [isInitializing, readOnlyPreview, website]);
 
@@ -729,7 +733,9 @@ export const BuilderProvider: React.FC<{
               setActivePageId(getHomePageId(recovered) || 'page_home');
               setAutosaveStatus('unsaved');
             }
-          } catch {}
+          } catch (e) {
+            console.error('[builder] failed to parse local recovery snapshot', e);
+          }
         }
       } catch {
         // Recover only this shop's backup; never scan arbitrary merchant keys.
@@ -746,7 +752,9 @@ export const BuilderProvider: React.FC<{
               setWebsite(normalizeWebsite(parsed));
               setAutosaveStatus('unsaved');
             }
-          } catch {}
+          } catch (e) {
+            console.error('[builder] failed to parse local shop backup', e);
+          }
         }
       } finally {
         // Also release the gate when /shops/me fails or the shop has no config.
