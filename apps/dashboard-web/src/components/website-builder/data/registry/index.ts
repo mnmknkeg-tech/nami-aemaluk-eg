@@ -38,6 +38,15 @@ export function ensureTemplatesLoaded(): Promise<void> {
 }
 
 /**
+ * True once the lazy catalog chunk finished loading and the sync accessors
+ * below are safe to call. UI that renders outside the BuilderProvider's
+ * templatesReady gate should check this before touching the accessors.
+ */
+export function isTemplateCatalogReady(): boolean {
+  return Boolean(_canonical && _registry);
+}
+
+/**
  * Test-only synchronous bootstrap. Several suites build fixtures at module
  * scope through the sync accessors above, and module evaluation happens
  * before any async boundary can run — jest setupFiles (jest.setup.js) call

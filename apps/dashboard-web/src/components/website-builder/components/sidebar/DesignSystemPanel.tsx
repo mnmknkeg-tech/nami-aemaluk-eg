@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import {
   Palette,
@@ -12,14 +12,51 @@ import {
 } from 'lucide-react';
 import { useBuilder } from '../../context/BuilderContext';
 import { normalizeThemeTokens } from '../../data/defaultTheme';
-import { getThemePresetRecords } from '../../data/registry';
+import {
+  ensureTemplatesLoaded,
+  getThemePresetRecords,
+  isTemplateCatalogReady,
+} from '../../data/registry';
 
-const registeredThemePresets = getThemePresetRecords();
+// Theme presets live in the lazily-loaded template catalog — reading them at
+// module scope used to throw while the catalog chunk was still in flight and
+// crash the whole builder page into its error boundary (same fix as
+// SectionLibraryPanel). Read them inside the component instead.
+const loadThemePresets = () => getThemePresetRecords();
 
 export const DesignSystemPanel: React.FC = () => {
   const { theme: rawTheme, updateThemeToken, applyThemePreset, allTemplatesList } = useBuilder();
 
   const theme = normalizeThemeTokens(rawTheme);
+
+  // Catalog readiness guard — see loadThemePresets note above.
+  const [catalogReady, setCatalogReady] = useState(isTemplateCatalogReady());
+  useEffect(() => {
+    if (catalogReady) return;
+    let mounted = true;
+    ensureTemplatesLoaded().finally(() => {
+      if (mounted) setCatalogReady(true);
+    });
+    return () => {
+      mounted = false;
+    };
+  }, [catalogReady]);
+  const registeredThemePresets = useMemo(
+    () => (catalogReady ? loadThemePresets() : []),
+    [catalogReady]
+  );
+
+  if (!catalogReady) {
+    return (
+      <div
+        className="flex h-full flex-col items-center justify-center gap-2 bg-white text-slate-500"
+        dir="rtl"
+      >
+        <div className="h-7 w-7 animate-spin rounded-full border-[3px] border-slate-200 border-t-blue-600" />
+        <p className="text-xs font-bold">جاري تحميل الثيمات…</p>
+      </div>
+    );
+  }
 
   // Common luxury color palettes for quick 1-click styling
   const quickPrimaryPalettes = [

@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   Activity,
   BarChart3,
@@ -30,20 +30,44 @@ import {
 } from 'lucide-react';
 import { useBuilder } from '../../context/BuilderContext';
 import { sectionCategoriesList, SectionCategory, SectionTemplate } from '../../data/sectionLibrary';
-import { getSectionTemplateRecords } from '../../data/registry';
+import {
+  ensureTemplatesLoaded,
+  getSectionTemplateRecords,
+  isTemplateCatalogReady,
+} from '../../data/registry';
 import { SectionWireframePreview } from './SectionWireframePreview';
 import { LiveTemplatePreviewModal } from './LiveTemplatePreviewModal';
 
-const registeredSectionTemplates = getSectionTemplateRecords().map((entry) => entry.template);
-const templatesByCategory = new Map<SectionCategory, SectionTemplate[]>();
-const templateCounts = new Map<SectionCategory, number>();
+// The template catalog loads behind a dynamic import (registry/index.ts) that
+// completes AFTER module evaluation — building this index at module scope used
+// to throw "لم يُحمَّل سجل القوالب بعد" while the chunk was still in flight,
+// crashing the whole builder page into its error boundary. Build it lazily
+// inside the component instead; the provider gates rendering on templatesReady,
+// and the local ready-state below is a belt-and-braces guard for ungated usage.
+type TemplateIndex = {
+  templates: SectionTemplate[];
+  byCategory: Map<SectionCategory, SectionTemplate[]>;
+  counts: Map<SectionCategory, number>;
+};
 
-registeredSectionTemplates.forEach((template) => {
-  const templates = templatesByCategory.get(template.category) || [];
-  templates.push(template);
-  templatesByCategory.set(template.category, templates);
-  templateCounts.set(template.category, templates.length);
-});
+const buildTemplateIndex = (): TemplateIndex => {
+  const templates = getSectionTemplateRecords().map((entry) => entry.template);
+  const byCategory = new Map<SectionCategory, SectionTemplate[]>();
+  const counts = new Map<SectionCategory, number>();
+  templates.forEach((template) => {
+    const group = byCategory.get(template.category) || [];
+    group.push(template);
+    byCategory.set(template.category, group);
+    counts.set(template.category, group.length);
+  });
+  return { templates, byCategory, counts };
+};
+
+const emptyTemplateIndex: TemplateIndex = {
+  templates: [],
+  byCategory: new Map<SectionCategory, SectionTemplate[]>(),
+  counts: new Map<SectionCategory, number>(),
+};
 
 type CategoryFilter = 'all' | 'store' | 'content' | 'site';
 
@@ -120,6 +144,40 @@ export const SectionLibraryPanel: React.FC = () => {
   const [activeFilter, setActiveFilter] = useState<CategoryFilter>('all');
   const [insertedId, setInsertedId] = useState<string | null>(null);
   const [previewTemplate, setPreviewTemplate] = useState<SectionTemplate | null>(null);
+
+  // Catalog readiness guard — see buildTemplateIndex note above.
+  const [catalogReady, setCatalogReady] = useState(isTemplateCatalogReady());
+  useEffect(() => {
+    if (catalogReady) return;
+    let mounted = true;
+    ensureTemplatesLoaded().finally(() => {
+      if (mounted) setCatalogReady(true);
+    });
+    return () => {
+      mounted = false;
+    };
+  }, [catalogReady]);
+  const templateIndex = useMemo(
+    () => (catalogReady ? buildTemplateIndex() : emptyTemplateIndex),
+    [catalogReady]
+  );
+  const {
+    templates: registeredSectionTemplates,
+    byCategory: templatesByCategory,
+    counts: templateCounts,
+  } = templateIndex;
+
+  if (!catalogReady) {
+    return (
+      <div
+        className="flex h-full flex-col items-center justify-center gap-2 bg-white text-slate-500"
+        dir="rtl"
+      >
+        <div className="h-7 w-7 animate-spin rounded-full border-[3px] border-slate-200 border-t-blue-600" />
+        <p className="text-xs font-bold">جاري تحميل مكتبة الأقسام…</p>
+      </div>
+    );
+  }
 
   const handleInsert = (template: SectionTemplate) => {
     // When the merchant has a top-level section selected, the new section lands
