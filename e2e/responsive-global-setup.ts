@@ -1,8 +1,9 @@
 import { createServer } from 'node:http';
 import {
-  ensureTemplatesLoaded,
+  bootstrapTemplatesSync,
   loadFullWebsiteTemplate,
 } from '../apps/dashboard-web/src/components/website-builder/data/registry';
+import * as canonicalTemplates from '../apps/dashboard-web/src/components/website-builder/data/registry/canonicalTemplates';
 import type { Website } from '../apps/dashboard-web/src/components/website-builder/types/builder';
 
 // The template catalog is a lazily-split chunk — hydrate it inside the async
@@ -27,7 +28,10 @@ function respond(response: import('node:http').ServerResponse, data: unknown) {
 }
 
 export default async function globalSetup() {
-  await ensureTemplatesLoaded();
+  // Playwright runs dynamic import() through the native ESM loader, where the
+  // CJS barrel '@ray-eg/shared/builder' loses its star-exports. The static
+  // require-based bootstrap keeps the catalog on the CJS interop path.
+  bootstrapTemplatesSync(canonicalTemplates);
   websiteBySlug.set(
     'responsive-restaurant',
     loadFullWebsiteTemplate('site_restaurant_cafe').website
