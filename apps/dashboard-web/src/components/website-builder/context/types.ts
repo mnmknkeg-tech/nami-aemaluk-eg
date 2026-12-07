@@ -17,7 +17,7 @@ import {
   WebsiteSettings,
 } from '../types/builder';
 import { StructuredAiPatch } from '../types/ai';
-import { ActivityTemplateMeta } from '../data/allActivityTemplates';
+import type { ActivityTemplateMeta } from '../data/templates/allActivities/types';
 import type { BuilderPublishState } from './hooks/useBuilderPublishing';
 
 export type EditingModeId = 'visual' | 'html_only' | 'css_only' | 'full_code';
