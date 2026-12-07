@@ -226,3 +226,14 @@ export interface BuilderContextType {
   setIsThemeLoading: (loading: boolean) => void;
   updateWebsiteSettings: (settingsPatch: Partial<WebsiteSettings>) => void;
 }
+
+// ── Standalone preview snapshot (localStorage hand-off to /preview) ────────
+export type BuilderPreviewSnapshot = {
+  version: 1;
+  createdAt: number;
+  shopId: string;
+  shopName?: string;
+  website: Website;
+  activePageId: string;
+  isRtl: boolean;
+};
