@@ -9,6 +9,7 @@ const rootProject = {
   displayName: 'root',
   preset: 'ts-jest',
   testEnvironment: 'node',
+  setupFiles: ['<rootDir>/jest.setup.js'],
   roots: ['<rootDir>/test'],
   testMatch: ['**/__tests__/**/*.ts', '**/?(*.)+(spec|test).ts'],
   transform: {
@@ -36,6 +37,7 @@ const storefrontProject = {
   displayName: 'storefront',
   preset: 'ts-jest',
   testEnvironment: 'node',
+  setupFiles: ['<rootDir>/jest.setup.js'],
   roots: ['<rootDir>/apps/merchant-storefront'],
   testMatch: ['**/__tests__/**/*.test.ts'],
   transform: {

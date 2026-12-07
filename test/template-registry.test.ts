@@ -1,28 +1,59 @@
 import {
+  ensureTemplatesLoaded,
   getFullWebsiteTemplateMetadata,
   getFullWebsiteTemplates,
+  getLegacyFullWebsiteIds,
   getSectionTemplateRecords,
+  getTemplateRegistry,
   getTemplateRegistryAudit,
   getThemePresetRecords,
   loadFullWebsiteTemplate,
   loadSectionTemplate,
   loadThemePreset,
-  legacyFullWebsiteIds,
   resolveFullWebsiteTemplateId,
-  templateRegistry,
   validateTemplateEntries,
   validateTemplateEntry,
 } from '../apps/dashboard-web/src/components/website-builder/data/registry';
 import { getInitialBuilderState } from '../apps/dashboard-web/src/components/website-builder/context/builderUtils';
 import { sectionCategoriesList } from '../apps/dashboard-web/src/components/website-builder/data/sections';
 import { GENERIC_CONTENT_FIELDS } from '../apps/dashboard-web/src/components/website-builder/components/inspector/panels/contentFieldRegistry';
-import { auditSectionTemplateComponentContracts, inspectSectionTemplateComponentUsage } from '../apps/dashboard-web/src/components/website-builder/data/registry/componentContractAudit';
-import { COMPONENT_REGISTRY, COMPONENT_TYPE_SET, componentSupportsChildren, getComponentDefinition, getComponentVersion, getPersistedComponentDefinition, isComponentVersionCurrent, isRegisteredComponentCategory, isRegisteredComponentType, resolveComponentType } from '../packages/shared/src/builder/componentRegistry';
+import {
+  auditSectionTemplateComponentContracts,
+  inspectSectionTemplateComponentUsage,
+} from '../apps/dashboard-web/src/components/website-builder/data/registry/componentContractAudit';
+import {
+  COMPONENT_REGISTRY,
+  COMPONENT_TYPE_SET,
+  componentSupportsChildren,
+  getComponentDefinition,
+  getComponentVersion,
+  getPersistedComponentDefinition,
+  isComponentVersionCurrent,
+  isRegisteredComponentCategory,
+  isRegisteredComponentType,
+  resolveComponentType,
+} from '../packages/shared/src/builder/componentRegistry';
+
+// The template catalog is a lazily-split chunk now — hydrate it once for
+// every registry assertion below.
+let templateRegistry: ReturnType<typeof getTemplateRegistry>;
+let legacyFullWebsiteIds: ReturnType<typeof getLegacyFullWebsiteIds>;
+
+beforeAll(async () => {
+  await ensureTemplatesLoaded();
+  templateRegistry = getTemplateRegistry();
+  legacyFullWebsiteIds = getLegacyFullWebsiteIds();
+});
 
 describe('canonical website template registry', () => {
   it('keeps generic inspector controls aligned with the implemented field catalog', () => {
     expect(GENERIC_CONTENT_FIELDS.map((field) => field.key)).toEqual([
-      'text', 'title', 'subtitle', 'badge', 'icon', 'price',
+      'text',
+      'title',
+      'subtitle',
+      'badge',
+      'icon',
+      'price',
     ]);
     GENERIC_CONTENT_FIELDS.forEach((field) => {
       expect(field.visibility).toBe('when-present');
@@ -117,14 +148,16 @@ describe('canonical website template registry', () => {
     };
     const before = JSON.stringify(template);
     const issues = auditSectionTemplateComponentContracts([template]);
-    expect(issues).toEqual(expect.arrayContaining([
-      expect.objectContaining({
-        code: 'declared-parent-mismatch',
-        templateId: template.id,
-        nodeId: childId,
-        relatedNodeId: source.rootNodeId,
-      }),
-    ]));
+    expect(issues).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          code: 'declared-parent-mismatch',
+          templateId: template.id,
+          nodeId: childId,
+          relatedNodeId: source.rootNodeId,
+        }),
+      ])
+    );
     expect(JSON.stringify(template)).toBe(before);
   });
 

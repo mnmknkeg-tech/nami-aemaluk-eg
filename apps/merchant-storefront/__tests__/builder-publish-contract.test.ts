@@ -234,17 +234,19 @@ describe('builder publish contract (single engine after Phase-2 merge)', () => {
     }
   });
 
-  test('full catalog template renders without throwing', () => {
+  test('full catalog template renders without throwing', async () => {
+    const mod =
+      await import('../../../apps/dashboard-web/src/components/website-builder/data/registry');
+    await mod.ensureTemplatesLoaded();
+    const fn = mod.loadFullWebsiteTemplate;
     let full: any = null;
     try {
-      const mod = require('../../../apps/dashboard-web/src/components/website-builder/data/registry');
-      const fn = mod.loadFullWebsiteTemplate;
-      full = fn('catalog') || fn();
+      full = fn('catalog');
     } catch {
       full = null;
     }
-    if (!full) return; // القالب غير متاح في هذه البيئة — الاختبارات السابقة تغطي الأنواع
-    expect(renderSite(full).length).toBeGreaterThan(1000);
+    if (!full) full = fn(mod.getFullWebsiteTemplates()[0].id);
+    expect(renderSite(full.website ?? full).length).toBeGreaterThan(1000);
   });
 });
 

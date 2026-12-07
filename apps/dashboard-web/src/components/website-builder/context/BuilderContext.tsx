@@ -27,6 +27,7 @@ import {
   getFullWebsiteTemplateMetadata,
   loadFullWebsiteTemplate,
   loadThemePreset,
+  ensureTemplatesLoaded,
 } from '../data/registry';
 import { apiRequest } from '../../../lib/api/client';
 
@@ -135,6 +136,18 @@ export const BuilderProvider: React.FC<{
 }> = ({ children, onExit, initialPreviewSnapshot, readOnlyPreview = false }) => {
   // ── State ────────────────────────────────────────────────────────────────
   const [isMobileInspectorOpen, setIsMobileInspectorOpen] = useState(false);
+
+  // Template catalog is a lazily-split chunk — gate the editor shell on it.
+  const [templatesReady, setTemplatesReady] = useState(false);
+  useEffect(() => {
+    let mounted = true;
+    ensureTemplatesLoaded().finally(() => {
+      if (mounted) setTemplatesReady(true);
+    });
+    return () => {
+      mounted = false;
+    };
+  }, []);
   const [isMobileSidebarOpen, setIsMobileSidebarOpen] = useState(false);
   const [isFocusMode, setIsFocusMode] = useState(false);
   const toggleFocusMode = useCallback(() => setIsFocusMode((p) => !p), []);
@@ -920,6 +933,17 @@ export const BuilderProvider: React.FC<{
   }, [builderShopId, isInitializing, switchWebsite]);
 
   // ── Context value ────────────────────────────────────────────────────────
+
+  if (!templatesReady) {
+    return (
+      <div className="min-h-screen flex items-center justify-center bg-slate-50" dir="rtl">
+        <div className="flex flex-col items-center gap-3 text-slate-500">
+          <div className="w-8 h-8 border-[3px] border-slate-300 border-t-blue-600 rounded-full animate-spin" />
+          <p className="text-xs font-bold">جاري تجهيز مكتبة القوالب…</p>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <BuilderContext.Provider
