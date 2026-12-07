@@ -542,6 +542,25 @@ export const buildAddedPageWebsite = (
     };
   }
 
+  // Booking page: appointment intake for clinics and service centers — a
+  // booking form next to working hours, the service grid and a short FAQ.
+  // All sections come from the same library insertSectionTemplate offers,
+  // so a one-click booking page starts structured and stays fully editable.
+  if (pageTemplate === 'booking_page') {
+    appendTemplateSection('contact-booking-split');
+    appendTemplateSection('eg-working-hours');
+    appendTemplateSection('features-grid-3');
+    appendTemplateSection('accordion-faq-smooth');
+  }
+
+  // Subscriptions page: tiered memberships (gym/club plans) — pricing
+  // tiers, a short FAQ answering membership questions and a closing CTA.
+  if (pageTemplate === 'subscriptions_page') {
+    appendTemplateSection('pricing-3-tiers');
+    appendTemplateSection('accordion-faq-smooth');
+    appendTemplateSection('cta-banner-gradient');
+  }
+
   // Root children
   const rootChildrenIds: string[] = [];
   if (includeHeaderFooter && newComponents['comp_header']) {

@@ -18,6 +18,8 @@ import {
   EyeOff,
   FolderTree,
   Sparkles,
+  CalendarClock,
+  BadgeDollarSign,
 } from 'lucide-react';
 import { useBuilder } from '../../context/BuilderContext';
 import { PagePlacementMode, AddPageOptions } from '../../types/builder';
@@ -49,6 +51,8 @@ const TEMPLATE_ICONS: Record<PageTemplateId, React.ComponentType<{ className?: s
   product_page: Tag,
   login_page: Lock,
   register_page: UserCheck,
+  booking_page: CalendarClock,
+  subscriptions_page: BadgeDollarSign,
   blank: Layout,
 };
 

@@ -66,7 +66,9 @@ export type PageTemplateId =
   | 'landing_page'
   | 'product_page'
   | 'login_page'
-  | 'register_page';
+  | 'register_page'
+  | 'booking_page'
+  | 'subscriptions_page';
 
 export interface PageTemplateOption {
   id: PageTemplateId;
@@ -92,5 +94,19 @@ export const PAGE_TEMPLATE_OPTIONS: readonly PageTemplateOption[] = [
   { id: 'product_page', label: 'صفحة منتج وتفاصيل' },
   { id: 'login_page', label: 'تسجيل الدخول', presetName: 'تسجيل الدخول', presetSlug: 'login' },
   { id: 'register_page', label: 'إنشاء حساب', presetName: 'إنشاء حساب', presetSlug: 'register' },
+  {
+    id: 'booking_page',
+    label: 'حجز مواعيد (عيادات ومراكز)',
+    hint: 'نموذج حجز + مواعيد عمل + خدمات + أسئلة شائعة',
+    presetName: 'حجز موعد',
+    presetSlug: 'booking',
+  },
+  {
+    id: 'subscriptions_page',
+    label: 'باقات واشتراكات',
+    hint: 'باقات أسعار + أسئلة شائعة + دعوة اشتراك',
+    presetName: 'الاشتراكات والباقات',
+    presetSlug: 'subscriptions',
+  },
   { id: 'blank', label: 'صفحة فارغة' },
 ];

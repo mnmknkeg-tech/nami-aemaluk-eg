@@ -345,7 +345,9 @@ export interface AddPageOptions {
     | 'landing_page'
     | 'product_page'
     | 'login_page'
-    | 'register_page';
+    | 'register_page'
+    | 'booking_page'
+    | 'subscriptions_page';
 }
 
 export interface Tenant {

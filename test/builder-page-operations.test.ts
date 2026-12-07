@@ -6,6 +6,8 @@ import {
 } from '../apps/dashboard-web/src/components/website-builder/context/hooks/useBuilderPageOperations';
 import { resolvePageScopedSelection } from '../apps/dashboard-web/src/components/website-builder/context/hooks/useBuilderComponentOperations';
 import { findHeaderCtaForActivePage } from '../apps/dashboard-web/src/components/website-builder/components/inspector/panels/HeaderSettingsSection';
+import { PAGE_BLUEPRINTS } from '../apps/dashboard-web/src/components/website-builder/components/sidebar/pages-panel/pageBlueprints';
+import { PAGE_TEMPLATE_OPTIONS } from '../apps/dashboard-web/src/components/website-builder/components/sidebar/pages-panel/pagePanelUtils';
 
 const node = (id: string, childrenIds: string[] = [], props: Record<string, any> = {}) => ({
   id,
@@ -487,5 +489,124 @@ describe('addPage', () => {
     expect(copyHero.parentId).toBe(copy.rootNodeId);
     // Source page remains untouched.
     expect(nextWebsite.components.promo_root.childrenIds).toEqual(['hero_a', 'features_a']);
+  });
+});
+
+describe('multi-business page blueprints (booking / subscriptions)', () => {
+  const buildAddedPage = (options: Record<string, unknown>) => {
+    const website = {
+      id: 'site',
+      name: 'Store',
+      pages: [{ id: 'home', name: 'Home', slug: '', rootNodeId: 'home_root' }],
+      components: {
+        home_root: node('home_root', ['comp_header', 'comp_footer']),
+        comp_header: { ...node('comp_header', ['nav_home']), type: 'header' },
+        nav_home: { ...node('nav_home', [], { text: 'Home', pageId: 'home' }), type: 'button' },
+        comp_footer: { ...node('comp_footer'), type: 'footer' },
+      },
+    } as any;
+    let nextWebsite: any;
+    let operations: ReturnType<typeof useBuilderPageOperations> | undefined;
+    const recordHistory = jest.fn((_label: string, result: any) => {
+      nextWebsite = result;
+    });
+    const Probe = () => {
+      operations = useBuilderPageOperations({
+        website,
+        websiteRef: { current: website },
+        activePageId: 'home',
+        setActivePageId: jest.fn(),
+        setSelectedNodeId: jest.fn(),
+        recordHistory,
+      });
+      return null;
+    };
+
+    renderToString(React.createElement(Probe));
+    operations!.addPage(options as any);
+    return { nextWebsite, website };
+  };
+
+  it('booking_page builds a clinic intake page (hero, booking split, working hours, services, FAQ) with a header link', () => {
+    const { nextWebsite } = buildAddedPage({
+      name: 'حجز موعد',
+      slug: 'booking',
+      placement: 'header_direct',
+      headerTitle: 'حجز موعد',
+      pageTemplate: 'booking_page',
+    });
+
+    const page = nextWebsite.pages[1];
+    expect(page.slug).toBe('booking');
+    // العقد: صفحة رئيسية تظهر في الهيدر تلقائيًا.
+    expect(page.metadata.placement).toBe('header_direct');
+    expect(page.metadata.headerTitle).toBe('حجز موعد');
+
+    const root = nextWebsite.components[page.rootNodeId];
+    // header + hero + 4 أقسام مكتبة + footer
+    expect(root.childrenIds).toHaveLength(7);
+    expect(nextWebsite.components[root.childrenIds[0]].type).toBe('header');
+    expect(nextWebsite.components[root.childrenIds[root.childrenIds.length - 1]].type).toBe(
+      'footer'
+    );
+
+    // نموذج الحجز وساعات العمل والخدمات والأسئلة الشائعة مستنسخة من المكتبة
+    const librarySections = Object.values(nextWebsite.components).filter(
+      (component: any) =>
+        component.id.startsWith('pg_sec') && component.parentId === page.rootNodeId
+    ) as any[];
+    expect(librarySections).toHaveLength(4);
+    const seededTypes = new Set(librarySections.map((section: any) => section.type));
+    expect(seededTypes.has('faq')).toBe(true);
+
+    // رابط الحجز داخل هيدر الصفحة الجديدة (عقدة نصية داخل حاوية التنقل)
+    const navLink = Object.values(nextWebsite.components).find(
+      (component: any) => component.id.startsWith('nav_link') && component.props.pageId === page.id
+    ) as any;
+    expect(navLink).toBeDefined();
+    expect(navLink.props.text).toBe('حجز موعد');
+    expect(navLink.props.url).toBe('/booking');
+  });
+
+  it('subscriptions_page builds tiered pricing, FAQ and a closing CTA for memberships', () => {
+    const { nextWebsite } = buildAddedPage({
+      name: 'الاشتراكات والباقات',
+      slug: 'subscriptions',
+      placement: 'header_direct',
+      headerTitle: 'الاشتراكات',
+      pageTemplate: 'subscriptions_page',
+    });
+
+    const page = nextWebsite.pages[1];
+    expect(page.metadata.placement).toBe('header_direct');
+    const root = nextWebsite.components[page.rootNodeId];
+    // header + hero + pricing + faq + cta + footer
+    expect(root.childrenIds).toHaveLength(6);
+
+    const librarySections = Object.values(nextWebsite.components).filter(
+      (component: any) =>
+        component.id.startsWith('pg_sec') && component.parentId === page.rootNodeId
+    ) as any[];
+    const seededTypes = new Set(librarySections.map((section: any) => section.type));
+    expect(seededTypes.has('pricing')).toBe(true);
+    expect(seededTypes.has('faq')).toBe(true);
+  });
+
+  it('blueprint registry stays consistent with the page-template engine', () => {
+    const templateIds = new Set(PAGE_TEMPLATE_OPTIONS.map((option) => option.id));
+    const slugs = PAGE_BLUEPRINTS.map((blueprint) => blueprint.slug);
+
+    expect(new Set(slugs).size).toBe(slugs.length);
+    for (const blueprint of PAGE_BLUEPRINTS) {
+      expect(templateIds.has(blueprint.pageTemplate)).toBe(true);
+    }
+    // المخططات المميزة الخدمية تتبع عقد الهيدر التلقائي.
+    for (const blueprint of PAGE_BLUEPRINTS.filter(
+      (item) => item.id === 'booking' || item.id === 'subscriptions'
+    )) {
+      expect(
+        blueprint.placement === 'header_direct' || blueprint.placement === 'header_and_footer'
+      ).toBe(true);
+    }
   });
 });
