@@ -1,6 +1,6 @@
 import { allActivityWebsites, activityTemplatesMeta } from '../templates/allActivities';
 import { sampleWebsites } from '../templates/automotive';
-import { sectionTemplates } from '../sections';
+import { allSectionTemplates as sectionTemplates } from '../sections/categories';
 import { themePresets } from '../themes/presets';
 import type {
   FullWebsiteTemplateEntry,
