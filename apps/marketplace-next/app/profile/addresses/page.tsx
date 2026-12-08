@@ -62,7 +62,9 @@ export default function ProfileAddressesPage() {
 
   useEffect(() => {
     setAddresses(
-      Array.isArray((user as any)?.deliveryAddresses) ? (user as any).deliveryAddresses : []
+      Array.isArray((user as { deliveryAddresses?: Address[] })?.deliveryAddresses)
+        ? (user as { deliveryAddresses?: Address[] }).deliveryAddresses!
+        : []
     );
   }, [user]);
 
@@ -86,7 +88,7 @@ export default function ProfileAddressesPage() {
           isDefault: a.isDefault || false,
         })),
       });
-      const saved = (res as any)?.data ?? res;
+      const saved = (res as { data?: Address[] })?.data ?? (res as Address[] | undefined);
       setAddresses(Array.isArray(saved) ? saved : []);
       await refresh(); // keep the shared profile user in sync
       return true;

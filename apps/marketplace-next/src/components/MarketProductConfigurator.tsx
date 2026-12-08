@@ -19,7 +19,7 @@ import {
   StickyNote,
   Package,
 } from 'lucide-react';
-import { useCart } from '@/lib/cart';
+import { useCart, type CartVariantSelection } from '@/lib/cart';
 import { formatPrice } from '@/lib/utils';
 import type { Product } from '@/lib/services';
 
@@ -43,6 +43,10 @@ interface AddonOption {
   imageUrl?: string;
   variants?: Array<{ id: string; label: string; price: number }>;
 }
+
+/** قراءة حقل خام غير معلن في الواجهة — توافق مع أسماء snake_case القديمة فقط. */
+const rawField = (p: Product, key: string): unknown =>
+  (p as unknown as Record<string, unknown>)[key];
 
 export function MarketProductConfigurator({
   product,
@@ -71,13 +75,16 @@ export function MarketProductConfigurator({
   //    مع توحيد الأسماء: بعض محررات اللوحة بتبعت أحجام بدون id — بنولّد
   //    id مستقر من الترتيب عشان الاختيار والسعر يشتغلوا صح دايمًا.
   const menuVariants: MenuVariantGroup[] = useMemo(() => {
-    const raw = (product as any)?.menuVariants || (product as any)?.menu_variants;
+    // النوع يقصَر عند حدود التطبيع فقط — باقي المكون يتعامل مع أنواع نظيفة.
+    const raw = (product.menuVariants || rawField(product, 'menu_variants')) as
+      Array<Record<string, any>> | undefined;
     if (!Array.isArray(raw) || raw.length === 0) return [];
-    return raw.map((grp: any, gi: number) => ({
+    return raw.map((grp, gi) => ({
       ...grp,
       id: String(grp?.id ?? `group-${gi}`),
+      name: String(grp?.name ?? grp?.label ?? ''),
       sizes: Array.isArray(grp?.sizes)
-        ? grp.sizes.map((s: any, si: number) => ({
+        ? grp.sizes.map((s: Record<string, any>, si: number) => ({
             ...s,
             id: String(s?.id ?? s?.label ?? `size-${gi}-${si}`),
           }))
@@ -91,18 +98,18 @@ export function MarketProductConfigurator({
    * ونعرضها كبطاقات زي المنيو بالظبط — السعر بيتباع الاختيار.
    */
   const pricedSizes: VariantOption[] = useMemo(() => {
-    const raw = (product as any)?.sizes;
+    const raw = product.sizes;
     if (!Array.isArray(raw) || raw.length === 0) return [];
     return raw
       .filter(
-        (s) =>
-          s &&
+        (s): s is { id?: string; label?: string; name?: string; price?: number } =>
           typeof s === 'object' &&
+          s &&
           Number.isFinite(Number(s.price)) &&
           Number(s.price) > 0 &&
-          (s.label || s.name || s.id)
+          Boolean(s.label || s.name || s.id)
       )
-      .map((s: any, i: number) => ({
+      .map((s, i) => ({
         id: String(s.id ?? s.label ?? s.name ?? `size-${i}`),
         label: String(s.label ?? s.name ?? s.id),
         price: Number(s.price),
@@ -111,14 +118,14 @@ export function MarketProductConfigurator({
 
   /** مقاسات نصية بسيطة (من غير أسعار) — بتظهر كشيبس صغيرة. */
   const simpleSizes: string[] = useMemo(() => {
-    const raw = (product as any)?.sizes;
+    const raw = product.sizes;
     if (!Array.isArray(raw) || raw.length === 0) return [];
     return raw
       .filter(
         (s) =>
           !(s && typeof s === 'object' && Number.isFinite(Number(s.price)) && Number(s.price) > 0)
       )
-      .map((s: any) => (typeof s === 'string' ? s : s?.name || s?.label || String(s)))
+      .map((s) => (typeof s === 'string' ? s : s?.name || s?.label || String(s)))
       .filter(Boolean);
   }, [product]);
 
@@ -128,18 +135,19 @@ export function MarketProductConfigurator({
    */
   const packs: Array<{ id: string; label: string; price: number; qty: number; unit?: string }> =
     useMemo(() => {
-      const raw = (product as any)?.packOptions || (product as any)?.pack_options;
+      const raw = (product.packOptions || rawField(product, 'pack_options')) as
+        Array<Record<string, any>> | undefined;
       if (!Array.isArray(raw) || raw.length === 0) return [];
       return raw
         .filter(
-          (p: any) =>
+          (p) =>
             p &&
             Number.isFinite(Number(p.qty)) &&
             Number(p.qty) > 0 &&
             Number.isFinite(Number(p.price)) &&
             Number(p.price) > 0
         )
-        .map((p: any, i: number) => {
+        .map((p, i) => {
           const qty = Number(p.qty);
           const unit = p.unit ? String(p.unit) : undefined;
           return {
@@ -150,15 +158,15 @@ export function MarketProductConfigurator({
             label: `${qty}${unit ? ` ${unit}` : ''}`,
           };
         })
-        .sort((a: any, b: any) => a.qty - b.qty);
+        .sort((a, b) => a.qty - b.qty);
     }, [product]);
 
   /** ألوان — من اللوحة بتوصل {name, value} فبنعرض دايرة بلون حقيقي لما نقدر. */
   const colors: Array<{ name: string; value?: string }> = useMemo(() => {
-    const raw = (product as any)?.colors;
+    const raw = product.colors;
     if (!Array.isArray(raw) || raw.length === 0) return [];
     return raw
-      .map((c: any) =>
+      .map((c) =>
         typeof c === 'string'
           ? { name: c }
           : {
@@ -166,7 +174,7 @@ export function MarketProductConfigurator({
               value: c?.value || c?.hex || undefined,
             }
       )
-      .filter((c: { name: string }) => c.name);
+      .filter((c) => c.name);
   }, [product]);
 
   const isColorValue = (v?: string): boolean =>
@@ -176,13 +184,14 @@ export function MarketProductConfigurator({
 
   // 2. استخراج الإضافات (addons)
   const normalizedAddons: AddonOption[] = useMemo(() => {
-    const raw = (product as any)?.addons || (product as any)?.extras;
+    const raw = (product.addons || rawField(product, 'extras')) as
+      Array<Record<string, any>> | undefined;
     if (!Array.isArray(raw) || raw.length === 0) return [];
 
     const list: AddonOption[] = [];
-    raw.forEach((item: any) => {
+    raw.forEach((item: Record<string, any>) => {
       if (item?.options && Array.isArray(item.options)) {
-        item.options.forEach((opt: any) => {
+        item.options.forEach((opt: Record<string, any>) => {
           if (opt && (opt.name || opt.title)) {
             list.push({
               id: String(opt.id || opt.name),
@@ -311,7 +320,7 @@ export function MarketProductConfigurator({
   const handleAddToCart = () => {
     if (unavailable) return;
 
-    let variantSelection: any = null;
+    let variantSelection: CartVariantSelection | null = null;
     const selectedPack = packs.find((p) => p.id === selectedPackId);
     if (selectedPack) {
       variantSelection = {
@@ -370,7 +379,7 @@ export function MarketProductConfigurator({
     }
 
     addItem(product, quantity, true, {
-      variantSelection,
+      variantSelection: variantSelection || undefined,
       addons: addonsPayload.length > 0 ? addonsPayload : undefined,
       calculatedPrice: unitTotal,
     });
@@ -387,13 +396,15 @@ export function MarketProductConfigurator({
     window.setTimeout(() => setQuickAdded((prev) => ({ ...prev, [suggestion.id]: false })), 2000);
   };
 
-  const extra = (product as any)?.extraData || {};
-  const isDigital = (product as any)?.unit === 'digital' || extra.digital || extra.digitalProduct;
-  const isBooking = (product as any)?.unit === 'booking' || extra.booking || extra.bookingDetails;
+  const extra = product.extraData || {};
+  const isDigital =
+    product.unit === 'digital' || Boolean(extra.digital) || Boolean(extra.digitalProduct);
+  const isBooking =
+    product.unit === 'booking' || Boolean(extra.booking) || Boolean(extra.bookingDetails);
   const calories = extra.calories;
   const prepTime = extra.preparationTime || extra.prepTime;
   const weight = extra.weight;
-  const brand = (product as any)?.brand || extra.brand;
+  const brand = product.brand || extra.brand;
 
   /** اقتراحات «ضيف على طلبك» — من نفس المتجر بدون المنتج الحالي. */
   const upsellItems = (suggestions || []).filter(

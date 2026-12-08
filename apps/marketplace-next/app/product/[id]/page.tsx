@@ -5,7 +5,13 @@ import type { ReactNode } from 'react';
 import { notFound } from 'next/navigation';
 import { Star, Store, Tag, ArrowLeft, MessageCircle, Phone, CheckCircle, Ban } from 'lucide-react';
 import { productStockState } from '@/lib/stock';
-import { getProductById, getProducts, getShops, type Shop } from '@/lib/services';
+import {
+  getProductById,
+  getProducts,
+  getShopBySlug,
+  type Product,
+  type Shop,
+} from '@/lib/services';
 import { formatPrice, truncate } from '@/lib/utils';
 import { siteConfig } from '@/lib/config';
 import ShareButton from '@/components/ShareButton';
@@ -50,11 +56,11 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const product = await getProductById(id, { fresh: true });
   // كل سطح ليه علم مستقل: منتج مخفي من التطبيق مينفعش يظهر هنا
   // حتى لو لسه معروض على موقع التاجر (isActive) — وممنوع يتفهرس.
-  if (!product || (product as any).appActive === false) {
+  if (!product || product.appActive === false) {
     return { title: 'منتج غير موجود', robots: { index: false } };
   }
 
-  const extra = (product as any)?.extraData || {};
+  const extra = product.extraData || {};
   const seoTitle = extra.seoTitle || product.name;
   const seoDesc = extra.seoDescription || product.description || product.name;
   const title = `${seoTitle} | ${siteConfig.name}`;
@@ -90,14 +96,13 @@ export default async function ProductPage({ params }: Props) {
   const { id } = await params;
   const product = await getProductById(id, { fresh: true });
   // الظهور مستقل لكل سطح: مخفي من التطبيق = 404 هنا حتى لو معروض على الموقع.
-  if (!product || (product as any).appActive === false) notFound();
+  if (!product || product.appActive === false) notFound();
   const stockState = productStockState(product);
 
-  // مفيش shopSlug في payload بتاع المنتج، فبنلاقي المتجر من فهرس المتاجر بنفسه
-  // (نفس مصدر بيانات الكارت) عشان قرار التاجر في layoutConfig.commerce يتطبّق هنا كمان.
-  const shop = product.shopId
-    ? ((await getShops(300, true)).find((s) => s.id === product.shopId) ?? null)
-    : null;
+  // مفيش shopSlug في payload بتاع المنتج — نقطة /shops/:slug تقبل المعرف كمان،
+  // فطلب واحد مخبأ بدل جلب قائمة متاجر كاملة (حتى ٣٠٠) في كل عرض منتج.
+  // نفس مصدر بيانات الكارت عشان قرار التاجر في layoutConfig.commerce يتطبّق هنا كمان.
+  const shop = product.shopId ? await getShopBySlug(product.shopId) : null;
   // قرار البيع (سلة/حجز/تواصل + إظهار السعر) بييجي من اختيار التاجر في layoutConfig.commerce.
   const decision = resolveCommerce({ product, shop });
   const hasDiscount =
@@ -106,7 +111,7 @@ export default async function ProductPage({ params }: Props) {
     ? Math.round(((product.oldPrice! - (product.price || 0)) / product.oldPrice!) * 100)
     : 0;
 
-  let relatedProducts: any[] = [];
+  let relatedProducts: Product[] = [];
   if (product.shopId) {
     try {
       const shopProducts = await getProducts(product.shopId, 12);
@@ -244,7 +249,9 @@ export default async function ProductPage({ params }: Props) {
             </ShopLink>
           )}
 
-          <h1 className="text-xl sm:text-2xl md:text-4xl font-bold tracking-tight mb-3">{product.name}</h1>
+          <h1 className="text-xl sm:text-2xl md:text-4xl font-bold tracking-tight mb-3">
+            {product.name}
+          </h1>
 
           {product.rating != null && product.rating > 0 && (
             <div className="flex items-center gap-2 mb-4">
@@ -265,7 +272,10 @@ export default async function ProductPage({ params }: Props) {
           {/* Price — التاجر ممكن يخفي السعر ويعرض "السعر عند الطلب" */}
           {decision.showPrice && product.price != null ? (
             <div className="flex items-center gap-3 mb-6">
-              <span className="text-2xl sm:text-3xl md:text-4xl font-bold" style={{ color: priceColor }}>
+              <span
+                className="text-2xl sm:text-3xl md:text-4xl font-bold"
+                style={{ color: priceColor }}
+              >
                 {formatPrice(product.price, product.currency)}
               </span>
               {hasDiscount && (
@@ -334,10 +344,10 @@ export default async function ProductPage({ params }: Props) {
           {/* Configurator with Sizes, Variants, Addons & Custom Note */}
           {product.isAvailable !== false &&
           (productHasOptions(product) ||
-            Boolean((product as any)?.addons?.length) ||
-            Boolean((product as any)?.menuVariants?.length) ||
-            Boolean((product as any)?.extraData?.calories) ||
-            Boolean((product as any)?.extraData?.digital)) ? (
+            Boolean(product.addons?.length) ||
+            Boolean(product.menuVariants?.length) ||
+            Boolean(product.extraData?.calories) ||
+            Boolean(product.extraData?.digital)) ? (
             <div className="mb-6">
               <MarketProductConfigurator
                 product={product}
@@ -352,10 +362,10 @@ export default async function ProductPage({ params }: Props) {
           {!(
             product.isAvailable !== false &&
             (productHasOptions(product) ||
-              Boolean((product as any)?.addons?.length) ||
-              Boolean((product as any)?.menuVariants?.length) ||
-              Boolean((product as any)?.extraData?.calories) ||
-              Boolean((product as any)?.extraData?.digital))
+              Boolean(product.addons?.length) ||
+              Boolean(product.menuVariants?.length) ||
+              Boolean(product.extraData?.calories) ||
+              Boolean(product.extraData?.digital))
           ) &&
             decision.showAddToCart && <ProductUpsellStrip suggestions={relatedProducts} />}
 
@@ -363,8 +373,8 @@ export default async function ProductPage({ params }: Props) {
           <div className="flex flex-wrap items-center gap-3 mt-auto" data-testid="product-actions">
             {product.isAvailable !== false &&
               !productHasOptions(product) &&
-              !(product as any)?.addons?.length &&
-              !(product as any)?.menuVariants?.length && (
+              !product.addons?.length &&
+              !product.menuVariants?.length && (
                 <CommerceAction
                   decision={decision}
                   product={product}

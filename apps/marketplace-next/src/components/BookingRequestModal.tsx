@@ -90,12 +90,12 @@ export function BookingRequestModal({
     let cancelled = false;
     (async () => {
       try {
-        const res = await api.get<any>(
+        const res = await api.get<{ data?: { services?: PublicBookingService[] } }>(
           `/bookings/public/services?slug=${encodeURIComponent(shopSlug)}&productId=${encodeURIComponent(product.id)}`,
           { revalidate: 0 }
         );
         if (cancelled) return;
-        const services: PublicBookingService[] = (res as any)?.data?.services ?? [];
+        const services: PublicBookingService[] = res?.data?.services ?? [];
         const match =
           services.find((s) => s.productId === product.id) ??
           (services.length === 1 ? services[0] : null);
@@ -117,11 +117,12 @@ export function BookingRequestModal({
     }
     setSlotsLoading(true);
     try {
-      const res = await api.get<AvailableSlot[]>(
+      // الخادم قد يعيد المصفوفة مباشرة أو داخل مغلف data — النوع يقبل الاثنين.
+      const res = await api.get<AvailableSlot[] & { data?: AvailableSlot[] }>(
         `/bookings/public/slots?serviceId=${encodeURIComponent(linkedService.id)}&date=${date}`,
         { revalidate: 0 }
       );
-      const list = (res as any)?.data ?? res;
+      const list = res?.data ?? res;
       setSlots(Array.isArray(list) ? list.filter((s: AvailableSlot) => s.available) : []);
     } catch {
       setSlots([]);
@@ -157,7 +158,7 @@ export function BookingRequestModal({
 
     setSubmitting(true);
     try {
-      const res = await api.post<BookingResult>('/bookings/guest', {
+      const res = await api.post<BookingResult & { data?: BookingResult }>('/bookings/guest', {
         shopId,
         itemId: product?.id,
         itemName: linkedService?.name ?? product?.name ?? shopName,
@@ -176,7 +177,7 @@ export function BookingRequestModal({
           queueEnabled: decision.queueEnabled,
         },
       });
-      setResult((res as any)?.data ?? res ?? {});
+      setResult(res?.data ?? res ?? {});
     } catch (err) {
       setError(err instanceof Error ? err.message : 'مش قادرين نبعث الطلب دلوقتي، جرّب تاني');
     } finally {

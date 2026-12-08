@@ -136,14 +136,14 @@ export function ShopProducts({ products }: ShopProductsProps) {
             <label className="block text-xs font-black mb-2 text-slate-500">ترتيب حسب</label>
             <div className="flex flex-wrap gap-2">
               {[
-                { key: 'default', label: 'الافتراضي' },
-                { key: 'price-asc', label: 'السعر: الأقل أولاً' },
-                { key: 'price-desc', label: 'السعر: الأعلى أولاً' },
-                { key: 'name', label: 'الاسم' },
+                { key: 'default' as const, label: 'الافتراضي' },
+                { key: 'price-asc' as const, label: 'السعر: الأقل أولاً' },
+                { key: 'price-desc' as const, label: 'السعر: الأعلى أولاً' },
+                { key: 'name' as const, label: 'الاسم' },
               ].map((s) => (
                 <button
                   key={s.key}
-                  onClick={() => setSortBy(s.key as any)}
+                  onClick={() => setSortBy(s.key)}
                   className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-colors ${sortBy === s.key ? 'bg-brand-black text-white' : 'bg-white dark:bg-slate-700 hover:bg-slate-100'}`}
                 >
                   {s.label}

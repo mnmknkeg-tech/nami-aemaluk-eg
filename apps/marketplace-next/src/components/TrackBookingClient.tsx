@@ -93,10 +93,14 @@ function TrackBookingInner({ homeHref, homeLabel }: { homeHref: string; homeLabe
       try {
         const params = new URLSearchParams({ number: bookingNumber.trim() });
         if (customerPhone.trim()) params.set('phone', customerPhone.trim());
-        const res = await api.get<LookupResult>(`/bookings/public/lookup?${params.toString()}`, {
-          revalidate: 0,
-        });
-        setResult((res as any)?.data ?? res ?? null);
+        // الخادم قد يعيد الكائن مباشرة أو داخل مغلف data — النوع يقبل الاثنين.
+        const res = await api.get<LookupResult & { data?: LookupResult }>(
+          `/bookings/public/lookup?${params.toString()}`,
+          {
+            revalidate: 0,
+          }
+        );
+        setResult(res?.data ?? res ?? null);
         setLastSynced(new Date());
       } catch (err) {
         if (!silent) {

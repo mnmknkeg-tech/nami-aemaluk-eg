@@ -65,6 +65,43 @@ export function getPublicBuilderConfig(
   return website.config;
 }
 
+/** خيار فرعي لإضافة المنتج (حجم كوب، مستوى شطة...). */
+export interface ProductAddonVariant {
+  id?: string;
+  label: string;
+  price: number;
+}
+
+/** إضافة على الطلب كما ترسلها الخلفية. */
+export interface ProductAddon {
+  id?: string;
+  name: string;
+  price?: number;
+  imageUrl?: string;
+  variants?: ProductAddonVariant[];
+}
+
+/**
+ * بيانات إضافية يضيفها التاجر للمنتج (SEO، سعرات، منتج رقمي، حجز...).
+ * الفهرس المفتوح يسمح بأي حقول مستقبلية من اللوحة بلا casts.
+ */
+export interface ProductExtraData {
+  seoTitle?: string;
+  seoDescription?: string;
+  seoKeywords?: string;
+  calories?: string | number;
+  preparationTime?: string | number;
+  prepTime?: string | number;
+  weight?: string | number;
+  brand?: string;
+  instructions?: string;
+  digital?: { instructions?: string; fileType?: string } & Record<string, unknown>;
+  digitalProduct?: unknown;
+  booking?: { duration?: string; capacity?: number } & Record<string, unknown>;
+  bookingDetails?: unknown;
+  [key: string]: unknown;
+}
+
 export interface Product {
   id: string;
   shopId: string;
@@ -88,12 +125,24 @@ export interface Product {
   tags?: string[];
   /** Optional override for the card link (e.g. shop-level offers). */
   href?: string;
-}
-
-function normalizeShop(raw: any): Shop {
-  const shop = (raw?.data ?? raw) || {};
-  const logoUrl = normalizeImageUrl(shop.logoUrl || shop.logo_url || shop.logo) || undefined;
-  return { ...shop, logoUrl, logo: normalizeImageUrl(shop.logo) || logoUrl } as Shop;
+  /** ظهور الصنف في تطبيق الماركت — مستقل عن ظهوره على موقع المتجر. */
+  appActive?: boolean;
+  /** إضافات الطلب القادمة من الخلفية. */
+  addons?: ProductAddon[];
+  /** خيارات الأحجام/الأنواع الخام القادمة من الخلفية. */
+  menuVariants?: unknown[];
+  /** أحجام المنتج كما ترسلها اللوحة (كائنات بسعر أو نصوص بسيطة). */
+  sizes?: Array<string | { id?: string; label?: string; name?: string; price?: number }>;
+  /** خيارات الباقات (6/12 قطعة...) كما ترسلها اللوحة. */
+  packOptions?: Array<Record<string, unknown>>;
+  /** ألوان المنتج كما ترسلها اللوحة. */
+  colors?: Array<string | { name?: string; label?: string; value?: string; hex?: string }>;
+  /** وحدة البيع — 'digital' أو 'booking' والباقي تجزئة عادية. */
+  unit?: string;
+  /** اسم العلامة التجارية إن وُجد. */
+  brand?: string;
+  /** بيانات يضيفها التاجر (سعرات، منتج رقمي...). */
+  extraData?: ProductExtraData;
 }
 
 function normalizeProduct(raw: any, index = 0): Product {

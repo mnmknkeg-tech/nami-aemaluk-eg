@@ -44,32 +44,50 @@ export function SearchBar({ fullWidth = false }: SearchBarProps = {}) {
     const timer = setTimeout(async () => {
       setLoading(true);
       try {
+        /** حصة بحث خام كما تعيدها نقاط البحث — تسامح مع مغلف data/items. */
+        type SearchHit = {
+          id?: string;
+          name?: string;
+          slug?: string;
+          logo?: string;
+          city?: string;
+          activity?: string;
+          imageUrl?: string;
+          images?: string[];
+          price?: number;
+          currency?: string;
+        };
+        type SearchEnvelope = SearchHit[] | { data?: SearchHit[]; items?: SearchHit[] };
         const [shopsRes, productsRes] = await Promise.all([
           api
-            .get<any>(`/search/shops?q=${encodeURIComponent(query)}&limit=5`, { revalidate: 0 })
-            .catch((): any => ({ data: [] })),
+            .get<SearchEnvelope>(`/search/shops?q=${encodeURIComponent(query)}&limit=5`, {
+              revalidate: 0,
+            })
+            .catch((): SearchEnvelope => ({ data: [] })),
           api
-            .get<any>(`/search/products?q=${encodeURIComponent(query)}&limit=5`, { revalidate: 0 })
-            .catch((): any => ({ data: [] })),
+            .get<SearchEnvelope>(`/search/products?q=${encodeURIComponent(query)}&limit=5`, {
+              revalidate: 0,
+            })
+            .catch((): SearchEnvelope => ({ data: [] })),
         ]);
-        const shopsList: any[] = Array.isArray(shopsRes)
+        const shopsList: SearchHit[] = Array.isArray(shopsRes)
           ? shopsRes
           : (shopsRes?.data ?? shopsRes?.items ?? []);
-        const productsList: any[] = Array.isArray(productsRes)
+        const productsList: SearchHit[] = Array.isArray(productsRes)
           ? productsRes
           : (productsRes?.data ?? productsRes?.items ?? []);
-        const shopResults: SearchResult[] = shopsList.map((s: any) => ({
+        const shopResults: SearchResult[] = shopsList.map((s) => ({
           type: 'shop' as const,
-          id: s.id,
-          name: s.name,
+          id: s.id || '',
+          name: s.name || '',
           slug: s.slug,
           image: s.logo,
           subtitle: s.city || s.activity,
         }));
-        const productResults: SearchResult[] = productsList.map((p: any) => ({
+        const productResults: SearchResult[] = productsList.map((p) => ({
           type: 'product' as const,
-          id: p.id,
-          name: p.name,
+          id: p.id || '',
+          name: p.name || '',
           image: p.imageUrl || p.images?.[0],
           subtitle: p.price ? `${p.price} ${p.currency || 'ج.م'}` : undefined,
         }));

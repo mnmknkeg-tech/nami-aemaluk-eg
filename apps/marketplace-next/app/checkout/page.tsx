@@ -81,6 +81,53 @@ function isValidEgyptianPhoneClient(p: string): boolean {
   return false;
 }
 
+/** طلب مُنشأ كما تعيده نقطة /orders — الحقول التي تعرضها الواجهة فقط. */
+interface CreatedOrder {
+  id?: string;
+  orderNumber?: string;
+  shopSlug?: string;
+  shopName?: string;
+  shop?: { name?: string; slug?: string };
+  [key: string]: unknown;
+}
+
+/** رد التحقق من الكوبون — الحقول التي يعتمد عليها checkout فقط. */
+interface CouponValidateResponse {
+  coupon?: { type?: string };
+  discountAmount?: number;
+  finalTotal?: number;
+}
+
+/** تصميم صفحة المتجر كما يرسلها الخادم — حقول التوصيل المستخدمة فقط. */
+interface ShopDeliveryDesign {
+  deliveryZones?: Array<{ id?: unknown; name?: unknown; fee?: unknown }>;
+  deliveryFee?: unknown;
+  freeDeliveryThreshold?: unknown;
+}
+
+interface ShopDeliveryResponse {
+  shop?: { pageDesign?: ShopDeliveryDesign };
+  data?: { shop?: { pageDesign?: ShopDeliveryDesign }; pageDesign?: ShopDeliveryDesign };
+  pageDesign?: ShopDeliveryDesign;
+}
+
+/** إعدادات التوصيل لكل متجر بعد قراءة تصميم صفحته. */
+interface DeliverySettingsEntry {
+  zones: Array<{ id: string; name: string; fee: number }>;
+  defaultFee: number;
+  freeThreshold: number;
+}
+
+/** ملخص نجاح الدفع المعروض في شاشة تأكيد الطلب. */
+interface CheckoutSuccess {
+  orders: CreatedOrder[];
+  count: number;
+  isMerchantCheckout: boolean;
+  merchantHomeUrl: string;
+  merchantShopName: string;
+  merchantSlug: string;
+}
+
 export default function CheckoutPage() {
   const router = useRouter();
   const pathname = usePathname();
@@ -101,13 +148,13 @@ export default function CheckoutPage() {
   const merchantSlug = shopCheckoutMatch?.[1] || '';
 
   const merchantShopName = isShopCheckout
-    ? (marketCart.items.find((i: any) => i.shopSlug === merchantSlug) as any)?.shopName || ''
+    ? marketCart.items.find((i) => i.shopSlug === merchantSlug)?.shopName || ''
     : '';
   const merchantHomeUrl = merchantSlug
     ? `/shop/${merchantSlug}`
     : (pathname || '/').replace(/\/checkout\/?$/, '') || '/';
   const items = isShopCheckout
-    ? marketCart.items.filter((i: any) => i.shopSlug === merchantSlug || !i.shopSlug)
+    ? marketCart.items.filter((i) => i.shopSlug === merchantSlug || !i.shopSlug)
     : marketCart.items;
   const totalItems = items.reduce((sum, item) => sum + item.quantity, 0);
   const totalPrice = items.reduce((sum, item) => sum + item.price * item.quantity, 0);
@@ -117,21 +164,14 @@ export default function CheckoutPage() {
   const [couponLoading, setCouponLoading] = useState(false);
   const [couponMessage, setCouponMessage] = useState('');
   const shopGroups = isShopCheckout
-    ? { [String((items[0] as any)?.shopId || merchantSlug)]: items }
+    ? { [String(items[0]?.shopId || merchantSlug)]: items }
     : marketCart.itemsByShop();
   const shopLookupKey = Object.entries(shopGroups)
-    .map(([id, group]) => `${id}:${(group as any[])[0]?.shopSlug || ''}`)
+    .map(([id, group]) => `${id}:${group[0]?.shopSlug || ''}`)
     .join('|');
-  const [deliverySettings, setDeliverySettings] = useState<
-    Record<
-      string,
-      {
-        zones: Array<{ id: string; name: string; fee: number }>;
-        defaultFee: number;
-        freeThreshold: number;
-      }
-    >
-  >({});
+  const [deliverySettings, setDeliverySettings] = useState<Record<string, DeliverySettingsEntry>>(
+    {}
+  );
   const [selectedDeliveryZones, setSelectedDeliveryZones] = useState<Record<string, string>>({});
   const [deliverySettingsLoading, setDeliverySettingsLoading] = useState(true);
   useEffect(() => {
@@ -147,13 +187,15 @@ export default function CheckoutPage() {
       entries.map(async ({ shopId, slug }) => {
         if (!slug) return [shopId, { zones: [], defaultFee: 30, freeThreshold: 500 }] as const;
         try {
-          const response = await jsonRequest<any>(`/shops/${encodeURIComponent(slug)}`);
+          const response = await jsonRequest<ShopDeliveryResponse>(
+            `/shops/${encodeURIComponent(slug)}`
+          );
           const shop = response?.shop || response?.data?.shop || response?.data || response;
           const design = shop?.pageDesign || {};
           const zones = Array.isArray(design.deliveryZones)
             ? design.deliveryZones
-                .filter((z: any) => z && z.id && z.name)
-                .map((z: any) => ({
+                .filter((z) => z && z.id && z.name)
+                .map((z) => ({
                   id: String(z.id),
                   name: String(z.name),
                   fee: Math.max(0, Number(z.fee) || 0),
@@ -174,7 +216,7 @@ export default function CheckoutPage() {
     )
       .then((results) => {
         if (!active) return;
-        const next = Object.fromEntries(results);
+        const next = Object.fromEntries(results) as Record<string, DeliverySettingsEntry>;
         setDeliverySettings(next);
         setSelectedDeliveryZones((prev) => {
           const updated = { ...prev };
@@ -194,7 +236,7 @@ export default function CheckoutPage() {
   const deliveryTotal = Object.entries(shopGroups).reduce((sum, [shopId, group]) => {
     const config = deliverySettings[shopId];
     if (!config) return sum;
-    const subtotal = (group as any[]).reduce(
+    const subtotal = group.reduce(
       (n, item) => n + Number(item.price || 0) * Number(item.quantity || 0),
       0
     );
@@ -205,10 +247,7 @@ export default function CheckoutPage() {
   const couponDiscount = Object.values(couponDiscounts).reduce((sum, value) => sum + value, 0);
   const payableTotal =
     Object.entries(shopGroups).reduce((sum, [shopId, shopItems]) => {
-      const subtotal = shopItems.reduce(
-        (shopSum: number, item: any) => shopSum + item.price * item.quantity,
-        0
-      );
+      const subtotal = shopItems.reduce((shopSum, item) => shopSum + item.price * item.quantity, 0);
       return sum + Math.max(0, subtotal - (couponDiscounts[shopId] || 0));
     }, 0) + deliveryTotal;
   const handleApplyCoupon = async () => {
@@ -222,18 +261,15 @@ export default function CheckoutPage() {
 
     const results = await Promise.all(
       Object.entries(shopGroups).map(async ([shopId, shopItems]) => {
-        const subtotal = shopItems.reduce(
-          (sum: number, item: any) => sum + item.price * item.quantity,
-          0
-        );
+        const subtotal = shopItems.reduce((sum, item) => sum + item.price * item.quantity, 0);
         try {
-          const result = await jsonRequest<any>('/coupons/validate', {
+          const result = await jsonRequest<CouponValidateResponse>('/coupons/validate', {
             method: 'POST',
             body: JSON.stringify({ shopId, code, subtotal }),
           });
           // Do not present unsupported shipping / buy-X-get-Y coupons as
           // applied even while an older backend version is still deployed.
-          if (!['percentage', 'fixed'].includes(result?.coupon?.type)) {
+          if (!['percentage', 'fixed'].includes(result?.coupon?.type || '')) {
             throw new Error('نوع الكوبون غير مدعوم في Checkout حالياً');
           }
           return {
@@ -280,7 +316,7 @@ export default function CheckoutPage() {
 
   const clearCart = isShopCheckout
     ? () => {
-        const shopId = String((items[0] as any)?.shopId || '');
+        const shopId = String(items[0]?.shopId || '');
         if (shopId) marketCart.clearShopItems(shopId);
       }
     : marketCart.clearCart;
@@ -290,7 +326,7 @@ export default function CheckoutPage() {
 
   // Market cart items carry no shop logo — the merchant-site cart does, and
   // that checkout lives in its own component now.
-  const headerShopName = isShopCheckout ? (items[0] as any)?.shopName || '' : '';
+  const headerShopName = isShopCheckout ? items[0]?.shopName || '' : '';
   const headerShopLogo = '';
 
   // Compact replacement for the market navbar, which is intentionally not
@@ -339,7 +375,7 @@ export default function CheckoutPage() {
 
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
-  const [success, setSuccess] = useState<any>(null);
+  const [success, setSuccess] = useState<CheckoutSuccess | null>(null);
   /** Phone stored on the logged-in account — offered as one-tap picks. */
   const [accountProfile, setAccountProfile] = useState<{
     name?: string;
@@ -420,7 +456,7 @@ export default function CheckoutPage() {
       // (الـ guest flow بتاع موقع التاجر المنشور في SiteCheckout.tsx).
       const endpoint = '/orders';
 
-      const orders: any[] = [];
+      const orders: CreatedOrder[] = [];
       const completedRequestKeys: string[] = [];
       const shopEntries = Object.entries(shopGroups);
 
@@ -431,7 +467,7 @@ export default function CheckoutPage() {
         }
         const payload = {
           shopId,
-          items: shopItems.map((i: any) => ({
+          items: shopItems.map((i) => ({
             // Cart productId may include a ::variant/addon suffix to distinguish configured lines.
             // The API requires the real products.id; variant/addon selections travel separately below.
             productId: i.productId.split('::', 1)[0],
@@ -465,7 +501,7 @@ export default function CheckoutPage() {
           deliveryZoneId: shopDelivery?.zones.length ? selectedDeliveryZones[shopId] : undefined,
         };
         const requestKey = await getCheckoutIdempotencyKey(shopId, payload);
-        const order = await jsonRequest<any>(endpoint, {
+        const order = await jsonRequest<CreatedOrder>(endpoint, {
           method: 'POST',
           headers: { 'X-Idempotency-Key': requestKey.key },
           body: JSON.stringify(payload),
@@ -481,9 +517,8 @@ export default function CheckoutPage() {
       for (const storageKey of completedRequestKeys) {
         window.sessionStorage.removeItem(storageKey);
       }
-      const finalShopSlug = merchantSlug || (orders[0] as any)?.shopSlug || '';
-      const finalShopName =
-        orders[0]?.shopName || (orders[0] as any)?.shop?.name || merchantShopName || '';
+      const finalShopSlug = merchantSlug || orders[0]?.shopSlug || '';
+      const finalShopName = orders[0]?.shopName || orders[0]?.shop?.name || merchantShopName || '';
       const isActuallyMerchant = Boolean(finalShopSlug);
       const targetHomeUrl = finalShopSlug
         ? `/shop/${finalShopSlug}`
@@ -549,7 +584,7 @@ export default function CheckoutPage() {
                 : 'سيتم التواصل معك قريباً لتأكيد الطلب'}
           </p>
           <div className="space-y-3 mb-8">
-            {success.orders.map((o: any) => (
+            {success.orders.map((o) => (
               <div
                 key={String(o?.id || Math.random())}
                 className="flex items-center justify-between bg-slate-50 dark:bg-slate-800/50 rounded-xl p-4"
@@ -679,15 +714,15 @@ export default function CheckoutPage() {
               سلتك مستنية ({totalItems} منتج)
             </h3>
             <ul className="space-y-2">
-              {items.slice(0, 6).map((item: any) => (
+              {items.slice(0, 6).map((item) => (
                 <li
                   key={item.id}
                   className="flex justify-between gap-3 text-xs font-semibold text-slate-600 dark:text-slate-300"
                 >
                   <span className="truncate">
                     {item.name}
-                    {(item as any).shopName ? (
-                      <span className="text-slate-400"> — {(item as any).shopName}</span>
+                    {item.shopName ? (
+                      <span className="text-slate-400"> — {item.shopName}</span>
                     ) : null}{' '}
                     × {item.quantity}
                   </span>

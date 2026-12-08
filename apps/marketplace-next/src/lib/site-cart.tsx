@@ -4,14 +4,16 @@ import { createContext, useContext, useEffect, useMemo, useState } from 'react';
 import { usePathname } from 'next/navigation';
 import { productStockState } from './stock';
 import type { SiteProduct, SiteShopContext } from '@ray-eg/shared/builder';
+// type-only: بيسحبش كود cart.tsx وقت التشغيل.
+import type { CartAddonLine, CartVariantSelection } from './cart';
 
 export interface SiteCartEntry {
   product: SiteProduct;
   quantity: number;
   shop: SiteShopContext;
   cartItemId?: string;
-  variantSelection?: any;
-  addons?: any[];
+  variantSelection?: CartVariantSelection;
+  addons?: CartAddonLine[];
 }
 
 interface SiteCartContextValue {
@@ -22,8 +24,8 @@ interface SiteCartContextValue {
     product: SiteProduct,
     shop: SiteShopContext,
     options?: {
-      variantSelection?: any;
-      addons?: any[];
+      variantSelection?: CartVariantSelection;
+      addons?: CartAddonLine[];
       quantity?: number;
       calculatedPrice?: number;
     }
@@ -150,12 +152,19 @@ export function SiteCartProvider({
               ? Number(product.price) || 0
               : product.price;
 
-        const effectiveProduct: SiteProduct & { addons?: any; variantSelection?: any } = {
+        // منتج المعاينة مع حقول الصيغة المرفقة من المُكوِّن أو كتالوج الماركت.
+        type SiteProductWithOptions = SiteProduct & {
+          addons?: CartAddonLine[];
+          variantSelection?: CartVariantSelection;
+          name?: string;
+        };
+        const rawProduct = product as SiteProductWithOptions;
+        const effectiveProduct: SiteProductWithOptions = {
           ...product,
-          title: (product as any).title || (product as any).name || 'منتج',
+          title: rawProduct.title || rawProduct.name || 'منتج',
           price: resolvedPrice,
-          addons: options?.addons || (product as any)?.addons,
-          variantSelection: options?.variantSelection || (product as any)?.variantSelection,
+          addons: options?.addons || rawProduct.addons,
+          variantSelection: options?.variantSelection || rawProduct.variantSelection,
         };
 
         const targetEntryKey = getEntryKey({
