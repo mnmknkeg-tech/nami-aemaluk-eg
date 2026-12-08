@@ -26,31 +26,7 @@ import {
   InvPagination,
   InvEmpty,
 } from '@/components/inventory/InventoryShell';
-
-type Complaint = {
-  id: string;
-  subject: string;
-  subjectAr: string;
-  description: string;
-  customerName: string;
-  customerEmail: string;
-  customerPhone: string;
-  status: 'open' | 'investigating' | 'pending' | 'resolved' | 'closed';
-  priority: 'low' | 'medium' | 'high' | 'critical';
-  category: string;
-  assignedTo: string;
-  department: string;
-  reportedDate: string;
-  resolvedDate: string;
-  resolution: string;
-  followUpRequired: boolean;
-  followUpDate: string;
-  attachments: string[];
-  tags: string[];
-  createdAt: string;
-  updatedAt: string;
-};
-
+import { type Complaint, STATUS_CONFIG, PRIORITY_CONFIG } from './_lib';
 export default function ComplaintsPage() {
   const [complaints, setComplaints] = useState<Complaint[]>([]);
   const [loading, setLoading] = useState(true);
@@ -86,7 +62,6 @@ export default function ComplaintsPage() {
     followUpDate: '',
     tags: '',
   });
-
   const loadComplaints = useCallback(async () => {
     setLoading(true);
     try {
@@ -129,11 +104,9 @@ export default function ComplaintsPage() {
       setLoading(false);
     }
   }, []);
-
   useEffect(() => {
     loadComplaints();
   }, [loadComplaints]);
-
   const filtered = useMemo(() => {
     let result = complaints.filter(
       (c) =>
@@ -142,19 +115,15 @@ export default function ComplaintsPage() {
         c.customerName.toLowerCase().includes(debouncedSearch.toLowerCase()) ||
         c.customerEmail.toLowerCase().includes(debouncedSearch.toLowerCase())
     );
-
     if (filterStatus !== 'all') {
       result = result.filter((c) => c.status === filterStatus);
     }
-
     if (filterPriority !== 'all') {
       result = result.filter((c) => c.priority === filterPriority);
     }
-
     if (filterCategory !== 'all') {
       result = result.filter((c) => c.category === filterCategory);
     }
-
     result = [...result].sort((a, b) => {
       const aVal =
         sortBy === 'subject'
@@ -180,7 +149,6 @@ export default function ComplaintsPage() {
       }
       return 0;
     });
-
     return result;
   }, [
     complaints,
@@ -191,14 +159,11 @@ export default function ComplaintsPage() {
     sortBy,
     sortOrder,
   ]);
-
   const paginatedComplaints = useMemo(() => {
     const start = (currentPage - 1) * itemsPerPage;
     return filtered.slice(start, start + itemsPerPage);
   }, [filtered, currentPage, itemsPerPage]);
-
   const totalPages = Math.ceil(filtered.length / itemsPerPage);
-
   const toggleSelectAll = useCallback(() => {
     if (selectedIds.size === paginatedComplaints.length && paginatedComplaints.length > 0) {
       setSelectedIds(new Set());
@@ -206,7 +171,6 @@ export default function ComplaintsPage() {
       setSelectedIds(new Set(paginatedComplaints.map((c) => c.id)));
     }
   }, [paginatedComplaints, selectedIds.size]);
-
   const toggleSelect = useCallback((id: string) => {
     setSelectedIds((prev) => {
       const next = new Set(prev);
@@ -215,7 +179,6 @@ export default function ComplaintsPage() {
       return next;
     });
   }, []);
-
   const bulkDelete = useCallback(async () => {
     if (selectedIds.size === 0) return;
     if (!confirm(`هل أنت متأكد من حذف ${selectedIds.size} شكوى؟`)) return;
@@ -233,7 +196,6 @@ export default function ComplaintsPage() {
       alert(message);
     }
   }, [selectedIds, loadComplaints]);
-
   const exportCSV = useCallback(() => {
     const headers = [
       'Subject',
@@ -278,7 +240,6 @@ export default function ComplaintsPage() {
       downloadBlob(blob, 'complaints.csv');
     });
   }, [filtered]);
-
   const handleAdd = useCallback(async () => {
     try {
       const shopData = await apiRequest('/shops/me');
@@ -319,7 +280,6 @@ export default function ComplaintsPage() {
       alert('حدث خطأ أثناء إضافة الشكوى');
     }
   }, [formData, loadComplaints]);
-
   const handleEdit = useCallback(async () => {
     if (!editComplaint) return;
     try {
@@ -358,7 +318,6 @@ export default function ComplaintsPage() {
       alert('حدث خطأ أثناء تعديل الشكوى');
     }
   }, [editComplaint, formData, loadComplaints]);
-
   const handleDelete = useCallback(
     async (id: string) => {
       if (!confirm('هل أنت متأكد من حذف هذه الشكوى؟')) return;
@@ -371,7 +330,6 @@ export default function ComplaintsPage() {
     },
     [loadComplaints]
   );
-
   const openEditModal = useCallback((complaint: Complaint) => {
     setEditComplaint(complaint);
     setFormData({
@@ -394,21 +352,6 @@ export default function ComplaintsPage() {
     });
     setEditModal(true);
   }, []);
-
-  const STATUS_CONFIG = {
-    open: { label: 'مفتوح', color: 'bg-blue-50 text-blue-600' },
-    investigating: { label: 'قيد التحقيق', color: 'bg-amber-50 text-amber-600' },
-    pending: { label: 'معلق', color: 'bg-slate-50 text-slate-600' },
-    resolved: { label: 'تم الحل', color: 'bg-green-50 text-green-600' },
-    closed: { label: 'مغلق', color: 'bg-purple-50 text-purple-600' },
-  };
-
-  const PRIORITY_CONFIG = {
-    low: { label: 'منخفض', color: 'bg-slate-50 text-slate-600' },
-    medium: { label: 'متوسط', color: 'bg-blue-50 text-blue-600' },
-    high: { label: 'عالي', color: 'bg-amber-50 text-amber-600' },
-    critical: { label: 'حرج', color: 'bg-red-50 text-red-600' },
-  };
 
   const stats = useMemo(() => {
     const total = complaints.length;
