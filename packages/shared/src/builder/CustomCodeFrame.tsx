@@ -122,17 +122,23 @@ export const CustomCodeFrame: React.FC<{
     const iframe = iframeRef.current;
     if (!iframe) return;
 
+    // The tree also renders inside the canvas portal iframe, not only the top
+    // window. A nested frame posts to its DIRECT parent, so listen on the
+    // window that owns this iframe's document — with the top window as the
+    // fallback for the published page (no portal there).
+    const win = iframe.ownerDocument?.defaultView ?? window;
+
     const handler = (e: MessageEvent) => {
       // Only trust messages from our own iframe.
       if (e.source !== iframe.contentWindow) return;
       if (!isAllowedMessage(e.data)) return;
       if (e.data.id !== node.id) return;
 
-      setIframeHeight(() => Math.max(40, Math.min(e.data.height + 8, 4000)));
+      setIframeHeight(() => Math.max(40, Math.min(e.data.height + 8, 8000)));
     };
 
-    window.addEventListener('message', handler);
-    return () => window.removeEventListener('message', handler);
+    win.addEventListener('message', handler);
+    return () => win.removeEventListener('message', handler);
   }, [node.id]);
 
   const fullSiteHtml =
