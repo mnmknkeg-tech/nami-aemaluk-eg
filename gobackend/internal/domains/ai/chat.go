@@ -10,7 +10,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/Sayedtaha55/ray-eg/gobackend/internal/config"
 	"github.com/Sayedtaha55/ray-eg/gobackend/internal/platform/middleware"
 	"github.com/gofiber/fiber/v2"
 )
