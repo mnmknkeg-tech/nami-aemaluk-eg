@@ -14,10 +14,14 @@ import {
   Smartphone,
   AtSign,
 } from 'lucide-react';
-import { api, markSessionActive } from '@/lib/api';
+import { api, errorMessage, markSessionActive } from '@/lib/api';
 import { normalizeEgyptianPhone } from '@/lib/phone';
+import { safeReturnTo } from '@/lib/return-to';
 
 type LoginMode = 'phone' | 'email';
+
+/** Cookie-first login body: user + flag only — tokens stay in HttpOnly cookies. */
+type AuthSessionResponse = { user?: { id?: string }; authenticated?: boolean };
 
 export default function LoginPage() {
   const router = useRouter();
@@ -34,8 +38,9 @@ export default function LoginPage() {
     setLoading(true);
     try {
       const returnTo =
-        typeof window !== 'undefined' &&
-        new URLSearchParams(window.location.search).get('returnTo');
+        typeof window !== 'undefined'
+          ? new URLSearchParams(window.location.search).get('returnTo')
+          : null;
       const payload =
         mode === 'phone'
           ? (() => {
@@ -45,29 +50,25 @@ export default function LoginPage() {
               return { phone: normalized, password };
             })()
           : { email, password };
-      const res = await api.post<any>('/auth/login', payload);
-      const data = res?.data || res;
-      const token =
-        data?.token?.accessToken ||
-        data?.accessToken ||
-        data?.token ||
-        res?.accessToken ||
-        res?.token;
-      if (token) {
-        // Cookie-first: the response's HttpOnly cookies are the
-        // credential — localStorage only keeps the non-secret UI flag.
+      // The backend always wraps payloads: { success, data: { user, ... } }.
+      const body = await api.post<{ data?: AuthSessionResponse }>('/auth/login', payload);
+      const data = body?.data;
+      // Cookie-first: the HttpOnly cookies are the credential. The response
+      // body only carries the session user — never tokens — so success here
+      // is detected by the user payload, not by a token field.
+      if (data?.user?.id || data?.authenticated) {
         markSessionActive();
         try {
           sessionStorage.setItem('mnmknk_welcome', JSON.stringify({ type: 'login' }));
         } catch {
           /* ignore */
         }
-        router.push(returnTo || '/');
+        router.push(safeReturnTo(returnTo));
       } else {
         setError('استجابة غير صحيحة من الخادم');
       }
-    } catch (err: any) {
-      setError(err?.message || 'فشل تسجيل الدخول. تحقق من بياناتك');
+    } catch (err) {
+      setError(errorMessage(err, 'فشل تسجيل الدخول. تحقق من بياناتك'));
     } finally {
       setLoading(false);
     }

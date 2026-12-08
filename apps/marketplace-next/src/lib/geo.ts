@@ -46,7 +46,7 @@ function classifyError(err: unknown): GeoFailureCode {
     if (e.code === 2) return 'unavailable';
     if (e.code === 3) return 'timeout';
   }
-  const msg = String(e?.message || '').toLowerCase();
+  const msg = String(e instanceof Error ? e.message : '').toLowerCase();
   if (msg.includes('denied') || msg.includes('permission')) return 'denied';
   if (msg.includes('unavailable') || msg.includes('not available')) return 'unavailable';
   if (msg.includes('timeout')) return 'timeout';

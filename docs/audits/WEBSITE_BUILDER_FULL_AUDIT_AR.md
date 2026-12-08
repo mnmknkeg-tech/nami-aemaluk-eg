@@ -3,6 +3,7 @@
 **المستودع:** `mnmknkeg-tech/nami-aemaluk-eg`
 
 **نطاق التدقيق:**
+
 - منشئ المواقع والـ Canvas والـ Inspector والـ Layers.
 - مسارات المعاينة والنشر وموقع التاجر العام.
 - بطاقات المنتجات وشبكات المنتجات.
@@ -24,6 +25,7 @@
 ### P0 — بطاقة المنتج غير مدعومة في Renderer الخاص بموقع التاجر
 
 **الدليل:**
+
 - `apps/marketplace-next/src/components/BuilderTreeRenderer.tsx:888-967`
 - المسار يعرّف `card` على أنه testimonial / bento / FAQ / generic card فقط.
 - لا يوجد شرط مماثل لمسار المحرر:
@@ -31,12 +33,14 @@
 - البطاقة التي تحتوي `image` و`price` تنتهي في generic card عند السطور `961-967`، فتُعرض كحاوية مع الأبناء فقط، وليس كبطاقة منتج.
 
 **الأثر:**
+
 - عقدة موجودة في شجرة المنشئ قد لا تُعرض في موقع التاجر بنفس المعنى.
 - إذا كانت العقدة ضمن Hero أو Grid، فقد تظهر بقالب أو ترتيب غير متوقع.
 - أي إصلاح في `ProductCardView` داخل dashboard لا يضمن إصلاح الموقع الحقيقي.
 
 **الإصلاح المطلوب:**
 إنشاء Renderer واحد مشترك لبطاقة المنتج، ثم استخدامه في:
+
 1. Canvas داخل dashboard.
 2. المعاينة الحية.
 3. `/site`.
@@ -49,15 +53,18 @@
 ### P0 — اختلاف مباشر بين خصائص Inspector وخصائص Renderer
 
 **الدليل:**
+
 - `ProductCardSection.tsx:102` يقرأ `p.shape`.
 - `packages/shared/src/builder/productCard.ts:91-93` يقرأ `p.cardShape`.
 - Inspector يحفظ `shape` في السطر `165`، بينما الـ renderer يعتمد افتراضيًا على `cardShape`.
 
 **الأثر:**
+
 - اختيار شكل البطاقة من Inspector قد لا يغيّر البطاقة الفعلية.
 - يظهر للمستخدم أنه عدّل الشكل، لكن النشر قد يبقى على `classic`.
 
 **أمثلة أخرى على اختلاف أسماء الخصائص:**
+
 - Inspector: `showBadges` مقابل resolver: `hideBadge` / `badgeHidden` / `showBadge`.
 - Inspector: `showStockStatus` مقابل resolver: `showStock` و`hideStock`.
 - Inspector يعرض `showPrice`، بينما بعض العقد القديمة تستخدم `hidePrice`.
@@ -65,6 +72,7 @@
 
 **الإصلاح المطلوب:**
 اعتماد schema موحد canonical، مثل:
+
 ```ts
 interface ProductCardProps {
   cardShape: ProductCardShape;
@@ -78,6 +86,7 @@ interface ProductCardProps {
   columnsMobile: number;
 }
 ```
+
 ثم إضافة migration/normalizer واحد للبيانات القديمة، وعدم القراءة المباشرة من أسماء متعددة داخل كل مكون.
 
 ---
@@ -85,17 +94,20 @@ interface ProductCardProps {
 ### P0 — مساران مختلفان لنفس المنتج: `ProductsRenderer` و`CardGridRenderer`
 
 **الدليل:**
+
 - `ComponentRenderer.tsx:634-655` يرسل `card` و`grid` إلى `CardGridRenderer`.
 - `ComponentRenderer.tsx:808` يرسل `products` إلى `ProductsRenderer`.
 - كلاهما يستورد `ProductCardView`، لكن كل مسار يقرر البيانات والشبكة والتفاعل بطريقة مختلفة.
 - النشر يستخدم `PublishedProductCard` داخل `NodeView.tsx:1898-1967`، بينما Marketplace يستخدم منطقًا مخصصًا داخل `BuilderTreeRenderer.tsx:345-553`.
 
 **الأثر:**
+
 - اختلاف الأحجام، الأزرار، روابط التفاصيل، سلوك السلة، والمنتج الحقيقي بين أنواع العقد.
 - صعوبة ضمان أن القالب الذي يراه التاجر في المنشئ سيظهر نفسه بعد النشر.
 
 **الإصلاح المطلوب:**
 توحيد العقدة إلى نوعين واضحين فقط:
+
 - `product-section`: قسم يحتوي شبكة منتجات حقيقية.
 - `product-card`: بطاقة مفردة قابلة للوضع داخل أي Parent.
 
@@ -106,16 +118,19 @@ interface ProductCardProps {
 ### P1 — تحكم التموضع موجود في البيانات، لكن لا توجد حماية بنيوية تمنع خروج البطاقة من التدفق
 
 **الدليل:**
+
 - `ComponentRenderer.tsx:177-182` يمرر `position`, `top`, `right`, `bottom`, `left`, `zIndex` مباشرة إلى CSS.
 - `mergeResponsiveStyles` في `packages/shared/src/builder/responsiveStyles.ts:9-17` يدمج القيم دون أي validation.
 - `StyleProperties` يدعم التموضع، لكن Inspector لا يقدم نظامًا واضحًا يبين هل العنصر `flow` أم `absolute` أم `fixed`، ولا يربط ذلك بصلاحية الـ parent.
 
 **الأثر:**
+
 - بطاقة بخصائص قديمة أو موروثة مثل `position:absolute` يمكن أن تبقى فوق العنوان أو خارج القسم.
 - إذا كان parent غير `position:relative`، فإن `absolute` قد يتموضع بالنسبة إلى ancestor آخر.
 - `zIndex` قد يجعل البطاقة تبدو كعنصر ثابت فوق الصفحة، حتى لو كانت داخل الشجرة.
 
 **الإصلاح المطلوب:**
+
 - أي عنصر `absolute` يجب أن يجعل أقرب parent المباشر `position: relative` تلقائيًا، أو يظهر تحذيرًا واضحًا.
 - عدم السماح بـ `fixed` و`sticky` على `product-card` افتراضيًا.
 - إضافة زر واضح في Inspector: `ضمن التدفق / مطلق داخل القسم / ثابت`.
@@ -127,11 +142,13 @@ interface ProductCardProps {
 ### P1 — احتمال فقدان ترتيب العقدة أو اختلافه عند السحب والإفلات
 
 **الدليل:**
+
 - `useBuilderComponentOperations.ts:321-371` ينفذ `moveNodePosition`.
 - العملية تحدث `parentId` و`childrenIds`، لكنها لا تنظف styles القديمة المرتبطة بالسياق السابق.
 - نقل بطاقة من Grid إلى Hero، أو من flow إلى absolute parent، لا يعيد ضبط `display`, `width`, `position`, `zIndex` أو grid-related styles.
 
 **الأثر:**
+
 - البطاقة تنتقل منطقيًا في Layers، لكن تظل بصريًا في مكان خاطئ بسبب styles موروثة.
 
 **الإصلاح المطلوب:**
@@ -142,15 +159,18 @@ interface ProductCardProps {
 ### P1 — النشر قد يعرض بيانات مختلفة عن المحرر بسبب أولوية المنتجات الحقيقية
 
 **الدليل:**
+
 - `BuilderTreeRenderer.tsx:345-359` يعطي أولوية لـ `ctxProducts` الحقيقية على المنتجات المخبوزة داخل القالب.
 - المحرر يعتمد `shopProducts` في `BuilderContext.tsx:326-333`، بينما بعض مسارات المعاينة تستخدم بيانات القالب أو `boundProducts`.
 
 **الأثر:**
+
 - عدد البطاقات، الصور، الأسماء، الأسعار، والأبعاد قد تتغير عند الرفع الحقيقي.
 - البطاقة قد تصبح أطول أو أقصر فتدفع العنوان أو العناصر المجاورة.
 
 **الإصلاح المطلوب:**
 فصل مصدر البيانات عن layout:
+
 - layout ثابت من العقدة.
 - catalog binding واضح ومعلن.
 - preview يستخدم نفس mapping والـ fallback المستخدم في production.
@@ -163,6 +183,7 @@ interface ProductCardProps {
 ### 1. القوالب كثيرة ومجزأة مع تكرار واضح
 
 يوجد عدد كبير من مصادر القوالب:
+
 - `initialWebsites.ts`
 - `allActivityTemplates.ts`
 - `megaTemplatesData.ts`
@@ -173,6 +194,7 @@ interface ProductCardProps {
 هذا التقسيم ليس خطأ بحد ذاته، لكن لا توجد طبقة schema موحدة تمنع أن ينتج قالب خصائص قديمة مثل `shape` وقالب آخر `cardShape`.
 
 **المطلوب:**
+
 - مصدر canonical واحد لتعريف ComponentNode وprops schema.
 - validator للقوالب عند build/CI.
 - منع القالب من استخدام prop غير معتمد.
@@ -186,6 +208,7 @@ interface ProductCardProps {
 تطبيق ثيم قد يعيد كتابة خصائص أو styles لعناصر موجودة، فيغير موضع البطاقة أو شكلها دون أن يعرف التاجر ما تم تغييره.
 
 **المطلوب:**
+
 - الثيم يغير design tokens فقط افتراضيًا.
 - أي تعديل على components يجب أن يكون اختيارًا منفصلًا باسم واضح: `تطبيق Layout preset`.
 - سجل يوضح العناصر المتأثرة قبل التطبيق.
@@ -200,6 +223,7 @@ interface ProductCardProps {
 ### المشكلة الأساسية
 
 محرر الأكواد يحفظ:
+
 - `tsxSnippet`
 - `cssSnippet`
 - `jsSnippet`
@@ -208,11 +232,13 @@ interface ProductCardProps {
 لكن مسار النشر في Marketplace، حسب `BuilderTreeRenderer.tsx:225-232`، يعرض `tsxSnippet` كـ HTML sanitized داخل `dangerouslySetInnerHTML`. هذا ليس React/TSX execution حقيقيًا، وبالتالي اسم `component.tsx` مضلل إذا كان التاجر يتوقع JSX يعمل.
 
 **الأثر:**
+
 - خصائص React أو event handlers داخل snippet لن تعمل كـ React.
 - CSS وJS المرتبطان بالمكون لا يظهر من الأدلة الحالية أنهما يطبقان في نفس المسار العام.
 - schema لا يبدو أنه يفرض validation فعليًا على props.
 
 **المطلوب:**
+
 - إعادة تسمية الملف إلى `markup.html` إذا كان الناتج HTML فقط، أو بناء sandbox/compile pipeline حقيقي للـ TSX.
 - تطبيق CSS scoped باستخدام data attribute مثل `[data-builder-node-id="..."]`.
 - منع JS العام غير الموثوق، مع API أحداث محدد.
@@ -224,12 +250,17 @@ interface ProductCardProps {
 ### مشكلة versioning واضحة
 
 في `useBuilderPublishing.ts:168-173` يتم إرسال:
+
 ```ts
-{ clientVersion: 0 }
+{
+  clientVersion: 0;
+}
 ```
+
 عند النشر، رغم وجود `draftVersionRef` وإدارة optimistic concurrency في `useBuilderHistory.ts`.
 
 **الأثر:**
+
 - قد يحدث رفض أو سلوك غير متسق إذا كانت المسودة على الخادم ليست version صفر.
 - واجهة النشر تقول إن النسخة محفوظة، بينما الطلب قد لا يستخدم رقم النسخة الفعلي.
 
@@ -241,6 +272,7 @@ interface ProductCardProps {
 `liveWebsiteUrl` في `BuilderContext.tsx:234-237` يشير إلى `/preview` داخل dashboard، بينما الرابط العام يستخدم Marketplace URL في `useBuilderPublishing.ts:66-74`.
 
 يجب وجود contract واحد يحدد بوضوح:
+
 - preview URL.
 - draft URL.
 - published URL.
@@ -259,6 +291,7 @@ tsconfig.json(9,5): error TS5101: Option 'baseUrl' is deprecated and will stop f
 هذا يعني أن CI الحالي لا يعطي ضمانًا موثوقًا بأن أخطاء builder والـ marketplace يتم اكتشافها.
 
 **الإصلاح:**
+
 - تثبيت/ربط `@types/jest` و`@types/node` في workspace الذي يستخدمها.
 - إضافة `ignoreDeprecations` مؤقتًا أو إزالة `baseUrl` إن لم يعد مطلوبًا.
 - تشغيل typecheck مستقل لكل workspace في CI.

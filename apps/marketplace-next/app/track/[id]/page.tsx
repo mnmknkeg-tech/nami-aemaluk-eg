@@ -18,7 +18,7 @@ import {
   PackageCheck,
   RefreshCw,
 } from 'lucide-react';
-import { jsonRequest } from '@/lib/api';
+import { errorMessage, jsonRequest } from '@/lib/api';
 import { formatPrice, formatDate } from '@/lib/utils';
 import { PageHeaderSkeleton, Skeleton } from '@/components/Skeleton';
 
@@ -92,29 +92,32 @@ export default function TrackOrderPage() {
   const [lastUpdated, setLastUpdated] = useState<Date | null>(null);
   const requestInFlight = useRef(false);
 
-  const refreshOrder = useCallback(async (background = false) => {
-    if (!orderId || requestInFlight.current) return;
-    requestInFlight.current = true;
-    if (!background) setRefreshing(true);
-    try {
-      // Public tracking endpoint — works for guests and returns a limited,
-      // customer-safe view. Never use the owner-only order endpoint here.
-      const data = await jsonRequest<OrderData>(`/orders/public/${orderId}`);
-      setOrder(data);
-      setError('');
-      setLastUpdated(new Date());
-    } catch (err: any) {
-      // A background refresh must not replace the last known order with an
-      // error screen; the customer can still use the last successful snapshot.
-      if (!background) setError(err?.message || 'فشل تحميل الطلب');
-    } finally {
-      requestInFlight.current = false;
-      if (!background) {
-        setRefreshing(false);
-        setLoading(false);
+  const refreshOrder = useCallback(
+    async (background = false) => {
+      if (!orderId || requestInFlight.current) return;
+      requestInFlight.current = true;
+      if (!background) setRefreshing(true);
+      try {
+        // Public tracking endpoint — works for guests and returns a limited,
+        // customer-safe view. Never use the owner-only order endpoint here.
+        const data = await jsonRequest<OrderData>(`/orders/public/${orderId}`);
+        setOrder(data);
+        setError('');
+        setLastUpdated(new Date());
+      } catch (err) {
+        // A background refresh must not replace the last known order with an
+        // error screen; the customer can still use the last successful snapshot.
+        if (!background) setError(errorMessage(err, 'فشل تحميل الطلب'));
+      } finally {
+        requestInFlight.current = false;
+        if (!background) {
+          setRefreshing(false);
+          setLoading(false);
+        }
       }
-    }
-  }, [orderId]);
+    },
+    [orderId]
+  );
 
   const fromParam = searchParams?.get('from');
   const shopSlugParam = searchParams?.get('shopSlug') || (order as any)?.shop?.slug;
@@ -137,7 +140,9 @@ export default function TrackOrderPage() {
   // Poll only while the page is visible, and stop permanently at a terminal state.
   const hasOrder = Boolean(order);
   const currentOrderStatus = String(order?.status || '').toUpperCase();
-  const isTerminalStatus = ['DELIVERED', 'CANCELLED', 'REJECTED', 'REFUNDED', 'RETURNED'].includes(currentOrderStatus);
+  const isTerminalStatus = ['DELIVERED', 'CANCELLED', 'REJECTED', 'REFUNDED', 'RETURNED'].includes(
+    currentOrderStatus
+  );
 
   useEffect(() => {
     if (!hasOrder || isTerminalStatus) return;
@@ -230,7 +235,8 @@ export default function TrackOrderPage() {
             <div className="flex items-center gap-2">
               {lastUpdated && (
                 <span className="text-[10px] sm:text-xs text-slate-400 font-semibold">
-                  آخر تحديث {lastUpdated.toLocaleTimeString('ar-EG', { hour: '2-digit', minute: '2-digit' })}
+                  آخر تحديث{' '}
+                  {lastUpdated.toLocaleTimeString('ar-EG', { hour: '2-digit', minute: '2-digit' })}
                 </span>
               )}
               {!isTerminalStatus && (

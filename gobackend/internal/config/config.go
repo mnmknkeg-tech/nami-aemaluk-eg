@@ -180,6 +180,11 @@ type RateLimit struct {
 	// database with accounts. Kept intentionally tiny (5/hour by default).
 	SignupMax    int           `env:"AUTH_SIGNUP_RATE_LIMIT_MAX" envDefault:"5"`
 	SignupWindow time.Duration `env:"AUTH_SIGNUP_RATE_LIMIT_WINDOW" envDefault:"1h"`
+	// Dedicated budget for POST /coupons/validate: a public lookup that takes
+	// a coupon code, so without its own tight budget an attacker could
+	// enumerate or brute-force live codes at global-limit speed.
+	ValidateMax    int           `env:"COUPON_VALIDATE_RATE_LIMIT_MAX" envDefault:"30"`
+	ValidateWindow time.Duration `env:"COUPON_VALIDATE_RATE_LIMIT_WINDOW" envDefault:"5m"`
 }
 
 // LogConfig holds logging configuration.
@@ -344,6 +349,12 @@ func (c *Config) validate() error {
 		return fmt.Errorf("AUTH_SIGNUP_RATE_LIMIT_MAX must be greater than 0")
 	}
 	if err := validatePositiveDuration("AUTH_SIGNUP_RATE_LIMIT_WINDOW", c.RateLimit.SignupWindow); err != nil {
+		return err
+	}
+	if c.RateLimit.ValidateMax < 1 {
+		return fmt.Errorf("COUPON_VALIDATE_RATE_LIMIT_MAX must be greater than 0")
+	}
+	if err := validatePositiveDuration("COUPON_VALIDATE_RATE_LIMIT_WINDOW", c.RateLimit.ValidateWindow); err != nil {
 		return err
 	}
 	if c.S3.MaxUploadSizeMB < 1 {

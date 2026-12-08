@@ -16,7 +16,7 @@ import {
 // Relative (not '@/…'): pulled into the ROOT tsc program via cart.tsx, where
 // the root tsconfig maps '@/*' to packages/shared/src — app-level alias
 // imports break that typecheck.
-import { api, markSessionActive } from '../lib/api';
+import { api, errorMessage, markSessionActive } from '../lib/api';
 import { normalizeEgyptianPhone } from '../lib/phone';
 
 type GateMode = 'signup' | 'login';
@@ -96,8 +96,8 @@ export function AuthGateModal({
         window.dispatchEvent(new Event('ray-session-changed'));
         onAuthSuccess();
         onClose();
-      } catch (err: any) {
-        setError(err?.message || 'حصل خطأ — حاول تاني');
+      } catch (err) {
+        setError(errorMessage(err, 'حصل خطأ — حاول تاني'));
       } finally {
         setLoading(false);
       }

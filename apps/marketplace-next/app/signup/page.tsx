@@ -14,8 +14,9 @@ import {
   AlertCircle,
   ChevronDown,
 } from 'lucide-react';
-import { api, markSessionActive } from '@/lib/api';
+import { api, errorMessage, markSessionActive } from '@/lib/api';
 import { normalizeEgyptianPhone } from '@/lib/phone';
+import { safeReturnTo } from '@/lib/return-to';
 
 export default function SignupPage() {
   const router = useRouter();
@@ -75,11 +76,12 @@ export default function SignupPage() {
                 /* ignore */
               }
               const returnTo =
-                typeof window !== 'undefined' &&
-                new URLSearchParams(window.location.search).get('returnTo');
-              router.push(returnTo || '/');
-            } catch (err: any) {
-              setError(err?.message || 'فشل إنشاء الحساب. حاول مرة أخرى');
+                typeof window !== 'undefined'
+                  ? new URLSearchParams(window.location.search).get('returnTo')
+                  : null;
+              router.push(safeReturnTo(returnTo));
+            } catch (err) {
+              setError(errorMessage(err, 'فشل إنشاء الحساب. حاول مرة أخرى'));
             } finally {
               setLoading(false);
             }

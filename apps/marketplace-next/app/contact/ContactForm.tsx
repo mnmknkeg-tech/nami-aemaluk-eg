@@ -2,7 +2,7 @@
 
 import { useState } from 'react';
 import { Loader2, AlertCircle, CheckCircle } from 'lucide-react';
-import { api } from '@/lib/api';
+import { api, errorMessage } from '@/lib/api';
 
 export default function ContactForm() {
   const [name, setName] = useState('');
@@ -26,8 +26,8 @@ export default function ContactForm() {
           setName('');
           setEmail('');
           setMessage('');
-        } catch (err: any) {
-          setError(err?.message || 'فشل إرسال الرسالة. حاول مرة أخرى');
+        } catch (err) {
+          setError(errorMessage(err, 'فشل إرسال الرسالة. حاول مرة أخرى'));
         } finally {
           setLoading(false);
         }

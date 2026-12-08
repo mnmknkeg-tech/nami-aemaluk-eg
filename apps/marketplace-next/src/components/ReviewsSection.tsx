@@ -1,8 +1,15 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { Star, Loader2, MessageSquare, Send, User } from 'lucide-react';
-import { apiPath, APP_SCOPE, getCsrfToken, getStoredAuthToken, isSessionActive } from '@/lib/api';
+import { Star, Loader2, MessageSquare, Send } from 'lucide-react';
+import {
+  APP_SCOPE,
+  apiPath,
+  errorMessage,
+  getCsrfToken,
+  getStoredAuthToken,
+  isSessionActive,
+} from '@/lib/api';
 import { formatDate } from '@/lib/utils';
 
 interface Review {
@@ -81,8 +88,8 @@ export function ReviewsSection({ type, targetId }: ReviewsSectionProps) {
       setRating(5);
       setShowForm(false);
       await loadReviews();
-    } catch (err: any) {
-      setError(err?.message || 'فشل إرسال التقييم');
+    } catch (err) {
+      setError(errorMessage(err, 'فشل إرسال التقييم'));
     } finally {
       setSubmitting(false);
     }
