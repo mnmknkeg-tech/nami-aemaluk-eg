@@ -2,7 +2,7 @@
 
 import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import {
-  Ticket,
+  Ticket as TicketIcon,
   Plus,
   Edit,
   Trash2,
@@ -26,28 +26,7 @@ import {
   InvPagination,
   InvEmpty,
 } from '@/components/inventory/InventoryShell';
-
-type Ticket = {
-  id: string;
-  subject: string;
-  subjectAr: string;
-  description: string;
-  customerName: string;
-  customerEmail: string;
-  status: 'open' | 'in_progress' | 'pending' | 'resolved' | 'closed';
-  priority: 'low' | 'medium' | 'high' | 'critical';
-  category: string;
-  assignedTo: string;
-  department: string;
-  dueDate: string;
-  resolvedDate: string;
-  responseTime: number;
-  satisfaction: number;
-  attachments: string[];
-  tags: string[];
-  createdAt: string;
-  updatedAt: string;
-};
+import { type Ticket } from './_lib';
 
 export default function TicketsPage() {
   const [tickets, setTickets] = useState<Ticket[]>([]);
@@ -389,7 +368,12 @@ export default function TicketsPage() {
     const avgSatisfaction =
       tickets.length > 0 ? tickets.reduce((sum, t) => sum + t.satisfaction, 0) / tickets.length : 0;
     return [
-      { label: 'إجمالي التذاكر', value: total, icon: Ticket, color: 'bg-blue-50 text-blue-600' },
+      {
+        label: 'إجمالي التذاكر',
+        value: total,
+        icon: TicketIcon,
+        color: 'bg-blue-50 text-blue-600',
+      },
       { label: 'مفتوح', value: open, icon: CheckCircle2, color: 'bg-green-50 text-green-600' },
       {
         label: 'قيد المعالجة',
@@ -509,7 +493,7 @@ export default function TicketsPage() {
         }
         loading={loading}
         empty={
-          <InvEmpty icon={Ticket} title="لا توجد تذاكر حالياً">
+          <InvEmpty icon={TicketIcon} title="لا توجد تذاكر حالياً">
             <InvToolButton primary onClick={() => setAddModal(true)}>
               <Plus size={14} /> تذكرة جديدة
             </InvToolButton>
@@ -1017,7 +1001,7 @@ export default function TicketsPage() {
               </div>
               <div>
                 <div className="flex items-center gap-2 mb-2">
-                  <Ticket size={18} className="text-slate-700" />
+                  <TicketIcon size={18} className="text-slate-700" />
                   <h3 className="font-bold text-slate-900">الميزات</h3>
                 </div>
                 <ul className="text-sm text-slate-600 space-y-1.5 pr-4">
