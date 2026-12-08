@@ -416,17 +416,17 @@ export function AboutSection() {
 export function GrowthJourney() {
   const cards = [
     {
-      img: '/images/new/journey-store.png',
+      img: '/images/new/journey-store.webp',
       title: 'أول محل',
       desc: 'ابدأ صح من أول فاتورة، ونظّم شغلك من اليوم الأول.',
     },
     {
-      img: '/images/new/journey-growth.png',
+      img: '/images/new/journey-growth.webp',
       title: 'تجارة بتتوسع',
       desc: 'فروع أكتر، منتجات أكتر، عملاء أكتر.. وإدارة أسهل.',
     },
     {
-      img: '/images/new/journey-enterprise.png',
+      img: '/images/new/journey-enterprise.webp',
       title: 'بزنس على مستوى أكبر',
       desc: 'تحكّم في عملياتك وفروعك وبياناتك من مكان واحد.',
     },
@@ -676,16 +676,16 @@ export function ConnectedEcosystem() {
 
 export function ShopTypes() {
   const types = [
-    { title: 'التجزئة', desc: 'كل رف له قصة', img: '/images/new/type-retail.png' },
-    { title: 'الملابس', desc: 'من المخزن لحد العميل', img: '/images/new/type-fashion.png' },
-    { title: 'المطاعم', desc: 'طلبات أكتر، فوضى أقل', img: '/images/new/type-restaurant.png' },
+    { title: 'التجزئة', desc: 'كل رف له قصة', img: '/images/new/type-retail.webp' },
+    { title: 'الملابس', desc: 'من المخزن لحد العميل', img: '/images/new/type-fashion.webp' },
+    { title: 'المطاعم', desc: 'طلبات أكتر، فوضى أقل', img: '/images/new/type-restaurant.webp' },
     {
       title: 'السوبر ماركت',
       desc: 'آلاف المنتجات وإدارة أبسط',
-      img: '/images/new/type-supermarket.png',
+      img: '/images/new/type-supermarket.webp',
     },
     { title: 'الفروع', desc: 'كل فروعك في مكان واحد', img: '/images/new/type-branches.png' },
-    { title: 'الشركات', desc: 'إدارة أكثر احترافية', img: '/images/new/type-enterprise.png' },
+    { title: 'الشركات', desc: 'إدارة أكثر احترافية', img: '/images/new/type-enterprise.webp' },
   ];
 
   return (
@@ -926,7 +926,7 @@ export function MahallyShowcase() {
             {/* الموبايل — لازق في آخر الشمال */}
             <div className="relative flex justify-center md:justify-end md:pl-0 md:-ml-10">
               <img
-                src="/images/new/men-makanak-app.png"
+                src="/images/new/men-makanak-app.webp"
                 alt="تطبيق من مكانك"
                 className="w-[280px] sm:w-[320px] md:w-[360px] rounded-[2.2rem] border-[6px] border-slate-900 shadow-[0_30px_60px_-20px_rgba(2,132,199,0.35)] object-cover bg-white"
                 onError={(e) => {
