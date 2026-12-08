@@ -221,6 +221,7 @@ type External struct {
 	GeminiAPIKey     string `env:"GEMINI_API_KEY"`
 	GroqAPIKey       string `env:"GROQ_API_KEY"`
 	ZAIAPIKey         string `env:"ZAI_API_KEY"`
+	AgentAPIToken     string `env:"AGENT_API_TOKEN"`
 	AIChatBaseURL     string `env:"AI_CHAT_BASE_URL" envDefault:"https://api.z.ai/api/paas/v4"`
 	AIChatModel       string `env:"AI_CHAT_MODEL" envDefault:"glm-4.6"`
 	OpenAIAPIKey     string `env:"OPENAI_API_KEY"`
@@ -428,6 +429,7 @@ func (c *Config) validate() error {
 			{"GROQ_API_KEY", c.External.GroqAPIKey},
 			{"OPENAI_API_KEY", c.External.OpenAIAPIKey},
 			{"ZAI_API_KEY", c.External.ZAIAPIKey},
+			{"AGENT_API_TOKEN", c.External.AgentAPIToken},
 			{"METRICS_TOKEN", c.Security.MetricsToken},
 		} {
 			if v := strings.TrimSpace(kv[1]); v != "" {
