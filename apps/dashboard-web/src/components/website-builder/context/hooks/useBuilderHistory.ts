@@ -207,7 +207,7 @@ export const useBuilderHistory = (
         setHistoryLog((prev) => [
           `تم منع حفظ المسودة: ${saveViolations.length} حقلًا غير صالح — ${saveViolations
             .slice(0, 2)
-            .map((v) => `${v.message} (${v.nodeType})`)
+            .map((v) => `${v.message} (${v.nodeType} #${String(v.nodeId).slice(0, 8)})`)
             .join('؛ ')}`,
           ...prev,
         ]);

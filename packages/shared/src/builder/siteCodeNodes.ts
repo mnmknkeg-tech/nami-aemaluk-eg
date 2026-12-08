@@ -16,6 +16,33 @@ import { isFullSiteCode } from './fullSite';
 const pageBodyCode = (page: BuilderPage): string =>
   String((page as BuilderPage & { customBodyCode?: string }).customBodyCode || '');
 
+/** Recovered-root shape — mirrors the editor's builderUtils convention. */
+const RECOVERED_ROOT_STYLES = {
+  display: 'flex',
+  flexDirection: 'column',
+  width: '100%',
+  minHeight: '100vh',
+} as const;
+
+function buildRecoveredRoot(page: BuilderPage, components: Record<string, ComponentNode>) {
+  const safePageId = String(page.id || 'unknown').replace(/[^a-zA-Z0-9_-]/g, '_');
+  const baseRootId = `recovered_root_${safePageId}`;
+  let rootId = baseRootId;
+  let suffix = 1;
+  while (components[rootId]) rootId = `${baseRootId}_${suffix++}`;
+  components[rootId] = {
+    id: rootId,
+    name: `Recovered page root (${page.name || page.id || 'page'})`,
+    type: 'container',
+    category: 'layout',
+    parentId: null,
+    childrenIds: [],
+    props: {},
+    styles: { desktop: { ...RECOVERED_ROOT_STYLES } },
+  };
+  return rootId;
+}
+
 /** Depth-first search for the page's full-site code node (null when none). */
 export function findPageFullSiteNode(
   website: Website,
@@ -65,7 +92,39 @@ export function normalizeWebsiteCodePages(website: Website): NormalizeCodePagesR
   let changed = false;
   const pageIds: string[] = [];
 
-  const nextPages = pages.map((page) => {
+  // (1) Every page needs a valid tree entry point — a page whose rootNodeId
+  // points nowhere gets a recovered root (same convention as the editor's
+  // normalizeWebsite) instead of falling into the blank-canvas fallback.
+  const repairedPages = pages.map((page) => {
+    if (page.rootNodeId && components[page.rootNodeId]) return page;
+    const rootId = buildRecoveredRoot(page, components);
+    changed = true;
+    return { ...page, rootNodeId: rootId } as BuilderPage;
+  });
+
+  // (2) A full-site code node is a LEAF (the registry also refuses children
+  // inside it). Any children it somehow accumulated (legacy merges, AI ops)
+  // move to be siblings right after it so they render around the code —
+  // hiding the code node can then never swallow sibling sections.
+  for (const node of Object.values(components)) {
+    if (!node?.customCode?.fullSite) continue;
+    const kids = (node.childrenIds || []).filter((id) => components[id]);
+    if ((node.childrenIds || []).length === 0) continue;
+    const parent = node.parentId ? components[node.parentId] : null;
+    if (parent && Array.isArray(parent.childrenIds)) {
+      const rebuilt = [...parent.childrenIds];
+      const idx = rebuilt.indexOf(node.id);
+      rebuilt.splice(idx < 0 ? rebuilt.length : idx + 1, 0, ...kids);
+      components[parent.id] = { ...parent, childrenIds: rebuilt };
+      for (const kidId of kids) {
+        components[kidId] = { ...components[kidId], parentId: parent.id };
+      }
+    }
+    components[node.id] = { ...node, childrenIds: [] };
+    changed = true;
+  }
+
+  const nextPages = repairedPages.map((page) => {
     const code = pageBodyCode(page);
     if (!isFullSiteCode(code)) return page;
 

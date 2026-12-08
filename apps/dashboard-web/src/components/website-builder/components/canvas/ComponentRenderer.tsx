@@ -55,12 +55,24 @@ export const ComponentRenderer: React.FC<ComponentRendererProps> = ({
 
   const currentViewport = overrideViewport || viewport;
   const node = website.components[nodeId];
-  const hiddenOnViewport = currentViewport === 'mobile' && node?.props?.mobileHidden === true;
-  if (!node || node.isHidden || node.props?.hidden || hiddenOnViewport) {
-    // Blank-canvas fallback: render a starting hero so the canvas is never empty.
-    // This happens when rootNodeId doesn't match any component (fresh shop,
-    // template mismatch, or cleared config). The merchant can then add sections.
-    if (nodeId === (activePage?.rootNodeId ?? null)) {
+  const isPageRoot = nodeId === (activePage?.rootNodeId ?? null);
+  // The page ROOT is the page itself — immune to hiding. A hidden root used
+  // to blank the whole canvas (behind the "empty page" hero) while the layers
+  // tree still listed every section, which read as lost content.
+  const hiddenOnViewport =
+    !isPageRoot && currentViewport === 'mobile' && node?.props?.mobileHidden === true;
+  const isEffectivelyHidden = Boolean(
+    node && !isPageRoot && (node.isHidden || node.props?.hidden || hiddenOnViewport)
+  );
+  if (!node || isEffectivelyHidden) {
+    // Blank-canvas fallback: render a starting hero so the canvas is never
+    // empty. This fires when the page has NO renderable tree at all — a
+    // missing root (fresh shop, template mismatch, cleared config) or a root
+    // whose children all point nowhere. The merchant can then add sections.
+    if (
+      isPageRoot &&
+      (!node || !(node.childrenIds || []).some((id) => website.components[id]))
+    ) {
       return (
         <div
           id={nodeId}

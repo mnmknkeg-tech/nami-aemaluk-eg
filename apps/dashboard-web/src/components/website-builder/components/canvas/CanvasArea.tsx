@@ -218,7 +218,32 @@ export const CanvasArea: React.FC = () => {
                     backgroundColor={website.theme?.colors?.background || '#ffffff'}
                   />
                 ) : (
-                  <ComponentRenderer nodeId={activePage.rootNodeId} />
+                  <>
+                    {(() => {
+                      // Honest empty state: when every top-level section is
+                      // hidden (e.g. the merchant hid the code document), say
+                      // so instead of rendering a silent white page.
+                      const root = website.components?.[activePage.rootNodeId];
+                      const kids = (root?.childrenIds || [])
+                        .map((id) => website.components?.[id])
+                        .filter((c): c is NonNullable<typeof c> => Boolean(c));
+                      const visible = kids.filter(
+                        (c) =>
+                          !(
+                            c.isHidden ||
+                            c.props?.hidden ||
+                            (viewport === 'mobile' && c.props?.mobileHidden === true)
+                          )
+                      );
+                      if (kids.length === 0 || visible.length > 0) return null;
+                      return (
+                        <div className="mx-4 mt-6 rounded-xl border border-amber-200 bg-amber-50 text-amber-800 text-xs font-bold px-4 py-3 text-center">
+                          كل الأقسام مخفية حاليًا — اظهرها من شجرة الطبقات (أيقونة العين)
+                        </div>
+                      );
+                    })()}
+                    <ComponentRenderer nodeId={activePage.rootNodeId} />
+                  </>
                 )}
                 <FloatingCartButton contained />
                 <CartDrawer contained />

@@ -487,6 +487,9 @@ export const LayersPanel: React.FC = () => {
           <div className="flex items-center gap-0.5 shrink-0">
             {/* Visibility Toggle */}
             {(() => {
+              // The page root IS the page — hiding it used to blank the whole
+              // canvas while the tree kept listing sections. Root stays visible.
+              if (node.id === activePage?.rootNodeId) return null;
               const isHidden = Boolean(node.isHidden || node.props?.hidden);
               return (
                 <button

@@ -101,6 +101,59 @@ describe('normalizeWebsiteCodePages (permanent code-as-node unification)', () =>
     expect(result.website.pages[0].customBodyCode).toBe('');
   });
 
+  it('rebuilds a missing page root before converting body code into a node', () => {
+    const broken = makeWebsite();
+    (broken as any).pages[0].rootNodeId = 'missing_root';
+
+    const result = normalizeWebsiteCodePages(broken);
+
+    expect(result.pageIds).toEqual(['home']);
+    const page = result.website.pages[0];
+    expect(page.rootNodeId).toBe('recovered_root_home');
+    const root = result.website.components[page.rootNodeId];
+    expect(root.type).toBe('container');
+    expect(root.childrenIds).toHaveLength(1);
+    const node = result.website.components[root.childrenIds[0]];
+    expect(node.customCode?.fullSite).toBe(true);
+    expect(node.customCode?.tsxSnippet).toBe(FULL_SITE_BODY);
+    expect(page.customBodyCode).toBe('');
+  });
+
+  it('moves children out of a full-site code node so they render around it', () => {
+    const site = makeWebsite({ customBodyCode: '' });
+    const codeNodeId = 'site_code_legacy';
+    const heroId = 'hero_1';
+    site.components[codeNodeId] = {
+      id: codeNodeId,
+      name: 'كود الموقع الكامل',
+      type: 'custom-code',
+      category: 'interactive',
+      parentId: 'root_home',
+      // Legacy corruption: sections nested INSIDE the code node.
+      childrenIds: [heroId],
+      props: { html: FULL_SITE_BODY },
+      styles: { desktop: {} },
+      customCode: { enabled: true, tsxSnippet: FULL_SITE_BODY, fullSite: true },
+    } as any;
+    site.components[heroId] = {
+      id: heroId,
+      name: 'بنر رئيسية',
+      type: 'hero',
+      category: 'content',
+      parentId: codeNodeId,
+      childrenIds: [],
+      props: {},
+      styles: { desktop: {} },
+    } as any;
+    site.components.root_home.childrenIds = [codeNodeId];
+
+    const result = normalizeWebsiteCodePages(site);
+
+    expect(result.website.components[codeNodeId].childrenIds).toEqual([]);
+    expect(result.website.components.root_home.childrenIds).toEqual([codeNodeId, heroId]);
+    expect(result.website.components[heroId].parentId).toBe('root_home');
+  });
+
   it('normalizes every code page independently across pages', () => {
     const site = makeWebsite();
     (site as any).pages.push({
