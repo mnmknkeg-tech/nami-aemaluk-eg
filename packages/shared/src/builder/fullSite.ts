@@ -19,6 +19,7 @@
 // ---------------------------------------------------------------------------
 
 import type { Website } from './types';
+import { FULL_SITE_RUNTIME_JS } from './fullSiteRuntime';
 
 const SCRIPT_TAG_RE = /<script[\s>]/i;
 const STYLE_TAG_RE = /<style[\s>]/i;
@@ -71,21 +72,66 @@ function escapeHtml(value: string): string {
     .replace(/"/g, '&quot;');
 }
 
+/** Shop profile passed to the standalone document's runtime. */
+export interface FullSiteShopData {
+  id?: string;
+  slug?: string;
+  name?: string;
+  phone?: string;
+  logoUrl?: string;
+  category?: string;
+}
+
+/** Product from the merchant's dashboard, in the shape the runtime consumes. */
+export interface FullSiteProductData {
+  id: string;
+  name: string;
+  price: number;
+  category?: string;
+  description?: string;
+  imageUrl?: string;
+  isActive?: boolean;
+  stock?: number | null;
+  trackStock?: boolean;
+}
+
+/** Live dashboard data injected as window.__SITE_DATA__ into the document. */
+export interface FullSiteData {
+  shop?: FullSiteShopData;
+  products?: FullSiteProductData[];
+}
+
+function siteDataScript(data: FullSiteData): string {
+  const json = JSON.stringify(data).replace(/</g, '\\u003c');
+  return `<script id="ray-site-data">window.__SITE_DATA__ = ${json};</script>`;
+}
+
 /**
  * Build the standalone HTML document served at /{slug}/app for a merchant's
  * full-site code: minimal head (charset/viewport/title/canonical), merchant
  * code as the entire body, no platform chrome.
+ *
+ * When `siteData` is provided (live storefront route), the document also
+ * carries the dashboard's shop profile + website-surface products and the
+ * shared runtime that wires the merchant's menu to real products and the
+ * checkout button to real guest orders. Without it (plain preview), the
+ * runtime still ships and fetches products client-side via the relative
+ * /api/v1 proxy when a shop id is known.
  */
 export function buildFullSiteDocument(
   code: string,
   fallbackTitle: string,
-  homeUrl?: string
+  homeUrl?: string,
+  siteData?: FullSiteData
 ): string {
   const body = unwrapFullSiteBody(code);
   const title = escapeHtml(
     extractCodeTitle(code) || String(fallbackTitle || '').trim() || 'الموقع'
   );
   const canonical = homeUrl ? `\n  <link rel="canonical" href="${escapeHtml(homeUrl)}">` : '';
+  const injections = siteData
+    ? `\n${siteDataScript(siteData)}\n<script id="ray-site-runtime">${FULL_SITE_RUNTIME_JS}</script>\n`
+    : `\n<script id="ray-site-runtime">${FULL_SITE_RUNTIME_JS}</script>\n`;
   return `<!DOCTYPE html>
 <html lang="ar" dir="rtl">
 <head>
@@ -95,7 +141,7 @@ export function buildFullSiteDocument(
 </head>
 <body>
 ${body}
-</body>
+${injections}</body>
 </html>`;
 }
 

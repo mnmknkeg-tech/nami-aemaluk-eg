@@ -1,4 +1,4 @@
-import React, { useCallback, useRef, useState } from 'react';
+import React, { useCallback, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useBuilder } from '../../context/BuilderContext';
 import { ComponentRenderer } from './ComponentRenderer';
@@ -7,8 +7,11 @@ import { ContextToolbar } from './ContextToolbar';
 import {
   PREVIEW_VIEWPORT_WIDTHS,
   SiteSkeleton,
-  computeWebsiteBackgroundStyles,
+  buildFullSiteDocument,
   buildWebsiteStylesheet,
+  computeWebsiteBackgroundStyles,
+  isFullSiteCode,
+  readPageInjectionCode,
 } from '@ray-eg/shared/builder';
 import { FloatingCartButton } from '../cart/FloatingCartButton';
 import { CartDrawer } from '../cart/CartDrawer';
@@ -28,6 +31,29 @@ export const CanvasArea: React.FC = () => {
   const canvasContainerRef = useRef<HTMLDivElement>(null);
   const previewFrameRef = useRef<HTMLIFrameElement>(null);
   const [previewFrameRoot, setPreviewFrameRoot] = useState<HTMLElement | null>(null);
+  // Per-page opt-out: when a page's body code is a FULL site (own scripts),
+  // the component tree is empty — the canvas previews the real standalone
+  // document instead. The merchant can still flip back to the tree view.
+  const [treeOverridePageId, setTreeOverridePageId] = useState<string | null>(null);
+
+  const pageBodyCode = activePage ? readPageInjectionCode(website, activePage.id, 'body') : '';
+  const hasFullSiteCode = isFullSiteCode(pageBodyCode);
+  const showTreeView = treeOverridePageId === activePage?.id;
+  const fullSiteDoc = useMemo(
+    () =>
+      hasFullSiteCode && !showTreeView
+        ? buildFullSiteDocument(
+            pageBodyCode,
+            website.name || activePage?.name || 'الموقع',
+            undefined,
+            // Preview carries the shop id so the injected runtime pulls the
+            // merchant's live dashboard products through the relative /api/v1
+            // proxy — the same runtime the published site uses.
+            { shop: { id: website.tenantId, name: website.name || '' } }
+          )
+        : '',
+    [hasFullSiteCode, showTreeView, pageBodyCode, website.name, website.tenantId, activePage?.name]
+  );
 
   const initializePreviewFrame = useCallback(() => {
     const frameDocument = previewFrameRef.current?.contentDocument;
@@ -107,54 +133,100 @@ export const CanvasArea: React.FC = () => {
             </div>
           )}
 
-          {/* Real browsing context: CSS media queries now evaluate against the
-              selected device width, while the React portal retains BuilderContext. */}
-          <iframe
-            ref={previewFrameRef}
-            title="معاينة الموقع حسب حجم الجهاز"
-            aria-label="معاينة حقيقية لعرض الموقع المتجاوب"
-            onLoad={initializePreviewFrame}
-            srcDoc="<!doctype html><html lang='ar'><head><meta charset='utf-8'><meta name='viewport' content='width=device-width, initial-scale=1'></head><body><div id='preview-frame-root'></div></body></html>"
-            className="block w-full border-0 bg-white"
-            style={{
-              width: '100%',
-              height: viewport === 'mobile' ? '844px' : viewport === 'tablet' ? '1024px' : '900px',
-            }}
-          />
-          {previewFrameRoot &&
-            createPortal(
-              <div
-                className="ray-site-root w-full min-h-[900px] flex flex-col overflow-x-hidden max-w-full relative"
-                style={{
-                  backgroundColor: website.theme?.colors?.background || '#ffffff',
-                  color: website.theme?.colors?.textPrimary || '#0f172a',
-                  fontFamily: website.theme?.typography?.fontBody || 'Cairo, sans-serif',
-                  direction: isRtl ? 'rtl' : 'ltr',
-                  ...computeWebsiteBackgroundStyles(website.settings?.background),
-                }}
+          {/* Full-site code pages: banner + live standalone preview instead of
+              the (empty) component tree. Editing happens in the code
+              environment; this preview reloads as code drafts stream in. */}
+          {hasFullSiteCode && (
+            <div
+              className="w-full bg-amber-50 border-b border-amber-200 px-4 py-2 flex items-center justify-between gap-3 text-[11px] text-amber-900 shrink-0"
+              style={{ direction: 'rtl' }}
+            >
+              <span className="min-w-0 flex-1">
+                {showTreeView
+                  ? 'دي شجرة المكونات — لكن الموقع ده مكتوب بالكود بالكامل، فشجرتها فاضية.'
+                  : 'معاينة حية للموقع المكتوب بالكود — عدّل من بيئة الكود (pages/<slug>/body.html) والمعاينة بتتحدث فورًا، والمنيو بيجيب منتجات اللوحة تلقائيًا.'}
+              </span>
+              <button
+                type="button"
+                onClick={() =>
+                  setTreeOverridePageId(showTreeView ? null : (activePage?.id ?? null))
+                }
+                className="shrink-0 rounded-full border border-amber-300 bg-white px-3 py-1 font-semibold text-amber-800 hover:bg-amber-100"
               >
-                {/* Parity with the published site: theme variables + merchant
-                    site-wide CSS + per-component scoped CSS apply live in the
-                    canvas while editing in the code environment. */}
-                <style
-                  aria-label="merchant-custom-css-preview"
-                  dangerouslySetInnerHTML={{ __html: buildWebsiteStylesheet(website) }}
-                />
-                {isThemeLoading ? (
-                  <SiteSkeleton
-                    website={website}
-                    pageId={activePage?.id}
-                    viewport={viewport}
-                    backgroundColor={website.theme?.colors?.background || '#ffffff'}
-                  />
-                ) : (
-                  <ComponentRenderer nodeId={activePage.rootNodeId} />
+                {showTreeView ? 'رجوع لمعاينة الكود' : 'عرض شجرة المكونات'}
+              </button>
+            </div>
+          )}
+
+          {hasFullSiteCode && !showTreeView ? (
+            /* Real standalone document: merchant scripts execute natively, the
+               injected runtime wires products + real orders exactly like the
+               published /{slug}/app route. */
+            <iframe
+              key={`${activePage?.id || 'page'}:${viewport}`}
+              title="معاينة الموقع المكتوب بالكود"
+              aria-label="معاينة حية للموقع الكامل"
+              srcDoc={fullSiteDoc}
+              className="block w-full border-0 bg-white"
+              style={{
+                width: '100%',
+                height:
+                  viewport === 'mobile' ? '844px' : viewport === 'tablet' ? '1024px' : '900px',
+              }}
+            />
+          ) : (
+            <>
+              {/* Real browsing context: CSS media queries now evaluate against the
+                  selected device width, while the React portal retains BuilderContext. */}
+              <iframe
+                ref={previewFrameRef}
+                title="معاينة الموقع حسب حجم الجهاز"
+                aria-label="معاينة حقيقية لعرض الموقع المتجاوب"
+                onLoad={initializePreviewFrame}
+                srcDoc="<!doctype html><html lang='ar'><head><meta charset='utf-8'><meta name='viewport' content='width=device-width, initial-scale=1'></head><body><div id='preview-frame-root'></div></body></html>"
+                className="block w-full border-0 bg-white"
+                style={{
+                  width: '100%',
+                  height:
+                    viewport === 'mobile' ? '844px' : viewport === 'tablet' ? '1024px' : '900px',
+                }}
+              />
+              {previewFrameRoot &&
+                createPortal(
+                  <div
+                    className="ray-site-root w-full min-h-[900px] flex flex-col overflow-x-hidden max-w-full relative"
+                    style={{
+                      backgroundColor: website.theme?.colors?.background || '#ffffff',
+                      color: website.theme?.colors?.textPrimary || '#0f172a',
+                      fontFamily: website.theme?.typography?.fontBody || 'Cairo, sans-serif',
+                      direction: isRtl ? 'rtl' : 'ltr',
+                      ...computeWebsiteBackgroundStyles(website.settings?.background),
+                    }}
+                  >
+                    {/* Parity with the published site: theme variables + merchant
+                        site-wide CSS + per-component scoped CSS apply live in the
+                        canvas while editing in the code environment. */}
+                    <style
+                      aria-label="merchant-custom-css-preview"
+                      dangerouslySetInnerHTML={{ __html: buildWebsiteStylesheet(website) }}
+                    />
+                    {isThemeLoading ? (
+                      <SiteSkeleton
+                        website={website}
+                        pageId={activePage?.id}
+                        viewport={viewport}
+                        backgroundColor={website.theme?.colors?.background || '#ffffff'}
+                      />
+                    ) : (
+                      <ComponentRenderer nodeId={activePage.rootNodeId} />
+                    )}
+                    <FloatingCartButton contained />
+                    <CartDrawer contained />
+                  </div>,
+                  previewFrameRoot
                 )}
-                <FloatingCartButton contained />
-                <CartDrawer contained />
-              </div>,
-              previewFrameRoot
-            )}
+            </>
+          )}
         </div>
       </div>
 
