@@ -8,11 +8,11 @@ import { CustomCodeFrame } from '../CustomCodeFrame';
 import type { NodeViewScope } from './context';
 
 export function renderCustomCode(s: NodeViewScope) {
-  const { node, getComputedStyles, renderChildren } = s;
+  const { node, getComputedStyles, renderChildren, shop } = s;
 
   return (
     <div id={node.id} style={getComputedStyles()} className="transition-all">
-      <CustomCodeFrame node={node} />
+      <CustomCodeFrame node={node} shop={shop} />
       {renderChildren()}
     </div>
   );

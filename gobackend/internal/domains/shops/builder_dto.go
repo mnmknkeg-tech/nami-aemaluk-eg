@@ -225,12 +225,6 @@ type GetBuilderConfigRequest struct {
 	ShopID string `params:"shopId" validate:"required"`
 }
 
-// UpdateBuilderConfigRequest represents the request to update builder config.
-type UpdateBuilderConfigRequest struct {
-	ShopID string        `json:"-" params:"shopId" validate:"required"`
-	Config BuilderConfig `json:"config" validate:"required"`
-}
-
 // PublishBuilderConfigRequest represents the request to publish builder config.
 type PublishBuilderConfigRequest struct {
 	ShopID string `json:"-" params:"shopId" validate:"required"`

@@ -128,7 +128,21 @@ export function buildFullSiteDocument(
   fallbackTitle: string,
   homeUrl?: string,
   siteData?: FullSiteData,
-  options?: { editor?: boolean }
+  options?: {
+    editor?: boolean;
+    /**
+     * Embedded full-site NODE editing (merge flow): stamps the node id into
+     * the document so bridge messages carry it back and the builder routes
+     * visual edits to that node's component code file instead of the page body.
+     */
+    editorNodeId?: string;
+    /**
+     * Emit the height-reporter script so an EMBEDDED document (inside the
+     * component tree / published page) can auto-size its iframe. The channel
+     * is the same one CustomCodeFrame already listens on ('custom-code-height').
+     */
+    reportHeightId?: string;
+  }
 ): string {
   const body = unwrapFullSiteBody(code);
   const title = escapeHtml(
@@ -137,9 +151,23 @@ export function buildFullSiteDocument(
   const canonical = homeUrl ? `\n  <link rel="canonical" href="${escapeHtml(homeUrl)}">` : '';
   const runtime = siteData ? `${siteDataScript(siteData)}\n` : '';
   const editorScript = options?.editor
-    ? `<script>window.__RAY_EDITOR_MODE__ = true;</script>\n<script id="ray-editor-bridge">${RAY_CODE_EDITOR_BRIDGE_JS}</script>\n`
+    ? `<script>window.__RAY_EDITOR_MODE__ = true;</script>\n${nodeIdScript(options.editorNodeId)}<script id="ray-editor-bridge">${RAY_CODE_EDITOR_BRIDGE_JS}</script>\n`
     : '';
-  const injections = `\n${runtime}<script id="ray-site-runtime">${FULL_SITE_RUNTIME_JS}</script>\n${editorScript}`;
+  const heightScript = options?.reportHeightId
+    ? `<script>(function () {
+  function reportHeight() {
+    try {
+      parent.postMessage({ type: 'custom-code-height', id: ${JSON.stringify(options.reportHeightId).replace(/</g, '\\u003c')}, height: document.documentElement.scrollHeight }, '*');
+    } catch (e) {}
+  }
+  window.addEventListener('load', reportHeight);
+  window.addEventListener('resize', reportHeight);
+  setTimeout(reportHeight, 60);
+  setTimeout(reportHeight, 400);
+  setInterval(reportHeight, 1500);
+})();</script>\n`
+    : '';
+  const injections = `\n${runtime}<script id="ray-site-runtime">${FULL_SITE_RUNTIME_JS}</script>\n${editorScript}${heightScript}`;
   return `<!DOCTYPE html>
 <html lang="ar" dir="rtl">
 <head>
@@ -151,6 +179,13 @@ export function buildFullSiteDocument(
 ${body}
 ${injections}</body>
 </html>`;
+}
+
+/** Stamps the embedding node id so bridge messages route back to that node. */
+function nodeIdScript(editorNodeId?: string): string {
+  if (!editorNodeId) return '';
+  const safe = JSON.stringify(editorNodeId).replace(/</g, '\\u003c');
+  return `<script>window.__RAY_EDITOR_NODE_ID__ = ${safe};</script>\n`;
 }
 
 /** Home page of a website (metadata flag, else first page) — shared resolution. */

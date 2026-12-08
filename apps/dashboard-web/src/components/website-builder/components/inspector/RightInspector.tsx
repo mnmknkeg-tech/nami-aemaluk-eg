@@ -8,6 +8,7 @@ import {
   X,
   Check,
   Plus,
+  Combine,
 } from 'lucide-react';
 import { useBuilder } from '../../context/BuilderContext';
 import {
@@ -31,6 +32,7 @@ export const RightInspector: React.FC = () => {
     previewWebsite,
     codeSelection,
     applyCodeSiteEdit,
+    mergeCodePageIntoTree,
     viewport,
     setViewport,
     isFocusMode,
@@ -74,11 +76,13 @@ export const RightInspector: React.FC = () => {
     // Full-site CODE page: the no-code editor takes over this panel — either
     // the selected preview element, or the "click to edit" hint + the
     // ready-sections gallery when nothing is selected yet.
+    // A selected element inside ANY code surface (the full-code page preview
+    // OR an embedded full-site node) — the code element inspector takes over.
+    if (codeSelection) return <CodeElementInspector />;
     const isCodePage = activePage
       ? isFullSiteCode(readPageInjectionCode(previewWebsite, activePage.id, 'body'))
       : false;
     if (isCodePage) {
-      if (codeSelection) return <CodeElementInspector />;
       const insertBlock = (block: CodeSectionBlock) => {
         applyCodeSiteEdit({
           kind: 'insert-section',
@@ -113,6 +117,24 @@ export const RightInspector: React.FC = () => {
               {codeGalleryOpen ? 'إخفاء الأقسام الجاهزة' : 'إضافة قسم جاهز للموقع'}
             </button>
             {codeGalleryOpen && <CodeSectionGallery onInsert={insertBlock} />}
+            <button
+              type="button"
+              onClick={() => {
+                if (
+                  window.confirm(
+                    'دمج الكود مع الأقسام؟ كودك هيفضل زي ما هو بالظبط ويتحول لقسم جوه شجرة المكونات — ' +
+                      'تضيف أقسام جاهزة حواليه وتنسّق بحرية، وتراجع بالـ Undo لو احتجت.'
+                  )
+                ) {
+                  mergeCodePageIntoTree();
+                }
+              }}
+              className="w-full flex items-center justify-center gap-1.5 rounded-lg border border-emerald-200 bg-emerald-50 text-emerald-800 text-xs font-bold py-2.5 hover:bg-emerald-100"
+              title="حوّل كود الموقع لقسم داخل شجرة المكونات عشان الكود والأقسام الجاهزة يبقوا نظام واحد"
+            >
+              <Combine className="w-4 h-4" />
+              دمج الكود مع الأقسام الجاهزة
+            </button>
             <div className="p-3 bg-slate-50 rounded-xl border border-slate-200 text-right space-y-1.5">
               <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider block">
                 الصفحة الحالية

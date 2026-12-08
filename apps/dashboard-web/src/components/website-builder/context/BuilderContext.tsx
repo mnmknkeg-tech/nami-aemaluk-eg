@@ -20,6 +20,7 @@ import React, {
   useRef,
 } from 'react';
 import { Tenant, Website, ViewportBreakpoint, WebsiteSettings } from '../types/builder';
+import type { ComponentNode } from '../types/builder';
 import { EditingModeId } from './types';
 import { ensureTemplatesLoaded, getFullWebsiteTemplateMetadata } from '../data/registry';
 
@@ -47,6 +48,8 @@ import {
   anchorAbsoluteChildren,
   applyCodeEditOp,
   applyWebsiteFileDrafts,
+  isFullSiteCode,
+  nodeFilePath,
   readWebsiteFile,
   writeWebsiteFile,
   type CodeEditOp,
@@ -120,10 +123,6 @@ export const BuilderProvider: React.FC<{
   // draftVersionRef mirrors the server's monotonic draft version for
   // optimistic-concurrency (sent as clientVersion; server rejects stale saves).
   const [editingMode, setEditingMode] = useState<EditingModeId>('visual');
-  const editingModeRef = useRef<EditingModeId>(editingMode);
-  useEffect(() => {
-    editingModeRef.current = editingMode;
-  }, [editingMode]);
   const draftVersionRef = useRef<number>(0);
 
   // ── Core website state ───────────────────────────────────────────────────
@@ -175,6 +174,26 @@ export const BuilderProvider: React.FC<{
     websiteRevisionRef.current += 1;
     setWebsiteState(next);
   }, []);
+
+  // After merging a full-site code page into the tree, the tree carries the
+  // merchant's raw scripts inside a fullSite node. The server validates the
+  // payload against the declared mode — visual mode would reject every save.
+  // While such nodes exist the effective mode upgrades to full_code
+  // automatically (full_code allows everything visual allows, and more).
+  const hasFullSiteCodeNodes = useMemo(
+    () =>
+      Object.values(website.components || {}).some(
+        (node) =>
+          !!node?.customCode?.fullSite &&
+          Boolean(String(node.customCode?.tsxSnippet ?? node.props?.html ?? '').trim())
+      ),
+    [website.components]
+  );
+  const effectiveEditingMode: EditingModeId = hasFullSiteCodeNodes ? 'full_code' : editingMode;
+  const editingModeRef = useRef<EditingModeId>(effectiveEditingMode);
+  useEffect(() => {
+    editingModeRef.current = effectiveEditingMode;
+  }, [effectiveEditingMode]);
 
   const [builderShopId, setBuilderShopId] = useState(initialPreviewSnapshot?.shopId || '');
   const [builderShopSlug, setBuilderShopSlug] = useState('');
@@ -430,6 +449,9 @@ export const BuilderProvider: React.FC<{
   const codeNoticeSeqRef = useRef(0);
   const codeCommitTimerRef = useRef<number | null>(null);
   const codeCommitRef = useRef<{ path: string; code: string } | null>(null);
+  // The full-site NODE whose bridge/inspector edits are routed to its component
+  // code file (merge flow). null = the page body file (page-level preview).
+  const codeSelectionNodeIdRef = useRef<string | null>(null);
 
   const pushCodeEditNotice = useCallback((tone: 'ok' | 'error', text: string) => {
     codeNoticeSeqRef.current += 1;
@@ -456,10 +478,21 @@ export const BuilderProvider: React.FC<{
   }, [recordHistory, setCodeDraftFile, pushCodeEditNotice]);
 
   const applyCodeSiteEdit = useCallback(
-    (op: CodeEditOp) => {
+    (op: CodeEditOp, opts?: { nodeId?: string | null }) => {
       const page = activePage;
       if (!page) return;
-      const path = `pages/${page.slug || page.id}/body.html`;
+      // Route to the embedding full-site NODE's component code file when the
+      // bridge/inspector works inside one (merge flow); otherwise the page body.
+      const targetNodeId =
+        opts && opts.nodeId !== undefined ? opts.nodeId : codeSelectionNodeIdRef.current;
+      let path: string | null;
+      if (targetNodeId) {
+        const node = previewWebsite.components?.[targetNodeId];
+        path = node ? nodeFilePath(node, 'html') : null;
+      } else {
+        path = `pages/${page.slug || page.id}/body.html`;
+      }
+      if (!path) return;
       const current = readWebsiteFile(previewWebsite, path) ?? '';
       const result = applyCodeEditOp(current, op);
       if (result.error) {
@@ -474,14 +507,20 @@ export const BuilderProvider: React.FC<{
         codeCommitTimerRef.current = null;
         flushCodeSiteEdits();
       }, 700);
-      pushCodeEditNotice('ok', 'تم التعديل ✅ بيتسجل في كود الصفحة وبيتحفظ تلقائيًا');
+      pushCodeEditNotice(
+        'ok',
+        targetNodeId
+          ? 'تم التعديل ✅ بيتسجل في كود القسم وبيتحفظ تلقائيًا'
+          : 'تم التعديل ✅ بيتسجل في كود الصفحة وبيتحفظ تلقائيًا'
+      );
     },
     [activePage, previewWebsite, setCodeDraftFile, flushCodeSiteEdits, pushCodeEditNotice]
   );
 
   const { setSelectedNodeId: setNodeSelection } = componentOps;
   const selectCodeElement = useCallback(
-    (info: CodeSelectionInfo | null) => {
+    (info: CodeSelectionInfo | null, opts?: { nodeId?: string | null }) => {
+      codeSelectionNodeIdRef.current = opts?.nodeId ?? null;
       setCodeSelection(info);
       if (info) {
         setNodeSelection(null);
@@ -492,12 +531,87 @@ export const BuilderProvider: React.FC<{
     [setNodeSelection, setIsMobileInspectorOpen]
   );
 
+  /**
+   * MERGE FLOW — the unification this builder was missing: a full-code page
+   * (pages/<slug>/body.html carrying an entire site) becomes ONE full-site
+   * node appended to the component tree. Ready-made sections, the inspector,
+   * dragging, undo and the code environment (the node's component files) then
+   * all operate on the SAME page, and the published page renders sections and
+   * the code document together through PublicSiteRenderer. The original code
+   * is preserved verbatim inside the node; undoable via history.
+   */
+  const mergeCodePageIntoTree = useCallback((): boolean => {
+    const page = activePage;
+    if (!page) return false;
+    const pagePath = `pages/${page.slug || page.id}/body.html`;
+    // Merge from the DRAFT-COMPOSITED state so unsaved code-env keystrokes
+    // are carried into the node instead of being lost.
+    const base = applyWebsiteFileDrafts(websiteRef.current, codeDraftsRef.current);
+    const code = readWebsiteFile(base, pagePath) ?? '';
+    if (!isFullSiteCode(code)) {
+      pushCodeEditNotice('error', 'مفيش كود موقع كامل في الصفحة دي نقدر ندمجه');
+      return false;
+    }
+    const rootNodeId = page.rootNodeId;
+    const root = base.components?.[rootNodeId];
+    if (!root) {
+      pushCodeEditNotice('error', 'شجرة الصفحة غير موجودة');
+      return false;
+    }
+    const nodeId = `site_code_${Date.now().toString(36)}`;
+    const node: ComponentNode = {
+      id: nodeId,
+      name: 'كود الموقع الكامل',
+      type: 'custom-code',
+      category: 'interactive',
+      parentId: rootNodeId,
+      childrenIds: [],
+      props: {
+        html: code,
+        title: page.metadata?.title || base.name || 'موقعي',
+      },
+      styles: { desktop: {} },
+      customCode: { enabled: true, tsxSnippet: code, fullSite: true },
+    };
+    const next: Website = {
+      ...base,
+      components: {
+        ...base.components,
+        [nodeId]: node,
+        [rootNodeId]: { ...root, childrenIds: [...(root.childrenIds || []), nodeId] },
+      },
+      pages: (base.pages || []).map((p) =>
+        p.id === page.id ? ({ ...p, customBodyCode: '' } as typeof p) : p
+      ),
+    };
+    flushCodeSiteEdits();
+    recordHistory('دمج كود الموقع الكامل مع شجرة الأقسام', next);
+    // The body code now lives inside the node — drop its draft so the
+    // preview cannot resurrect the old page-level copy.
+    setCodeDraftFile(pagePath, null);
+    codeSelectionNodeIdRef.current = null;
+    setNodeSelection(nodeId);
+    pushCodeEditNotice(
+      'ok',
+      'تم الدمج ✅ كودك بقى قسم جوه الشجرة — أضف أقسام حواليه، وعدّل الكود في أي وقت من زرار «الكود»'
+    );
+    return true;
+  }, [
+    activePage,
+    recordHistory,
+    setCodeDraftFile,
+    setNodeSelection,
+    pushCodeEditNotice,
+    flushCodeSiteEdits,
+  ]);
+
   // Tree selection and code-element selection are mutually exclusive.
   useEffect(() => {
     if (componentOps.selectedNodeId) setCodeSelection(null);
   }, [componentOps.selectedNodeId]);
   // Switching pages always drops the preview selection.
   useEffect(() => {
+    codeSelectionNodeIdRef.current = null;
     setCodeSelection(null);
   }, [activePageId]);
 
@@ -728,6 +842,7 @@ export const BuilderProvider: React.FC<{
         codeSelection,
         selectCodeElement,
         applyCodeSiteEdit,
+        mergeCodePageIntoTree,
         codeEditNotice,
         pushCodeEditNotice,
         builderShopId,

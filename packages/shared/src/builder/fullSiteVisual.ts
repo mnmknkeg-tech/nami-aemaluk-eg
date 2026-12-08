@@ -326,7 +326,9 @@ export const RAY_CODE_EDITOR_BRIDGE_JS = String.raw`
   var SEL = null, HOV = null, EDITING = null;
 
   function send(type, payload) {
-    try { parent.postMessage({ source: 'ray-code-bridge', type: type, payload: payload || null }, '*'); } catch (e) {}
+    // nodeId stamps embedded full-site NODES (merge flow): the builder routes
+    // the op to that node's component code file. Page-level previews send null.
+    try { parent.postMessage({ source: 'ray-code-bridge', type: type, payload: payload || null, nodeId: window.__RAY_EDITOR_NODE_ID__ || null }, '*'); } catch (e) {}
   }
 
   function pathOf(el) {

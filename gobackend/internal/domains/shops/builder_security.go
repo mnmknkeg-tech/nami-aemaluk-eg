@@ -339,6 +339,40 @@ func (s *BuilderService) PublishDraft(
 	return &PublishResult{VersionID: versionID.String(), VersionNumber: newVersion, Checksum: checksum, PublishedAt: publishedAt}, nil
 }
 
+// detectEditingMode infers the editing mode a saved config was authored under.
+// Rollbacks previously restored snapshots with ModeVisual, which made the
+// capability policy reject configs carrying custom JS/full-site code even
+// though that code came from an earlier validated version. A version whose
+// tree contains custom code (or a full-site node) is restored as full_code.
+func detectEditingMode(configJSON []byte) EditingMode {
+	var probe struct {
+		Website struct {
+			Components map[string]struct {
+				CustomCode struct {
+					FullSite   bool   `json:"fullSite"`
+					TsxSnippet string `json:"tsxSnippet"`
+					Tsx        string `json:"tsx"`
+					JsSnippet  string `json:"jsSnippet"`
+					Js         string `json:"js"`
+				} `json:"customCode"`
+			} `json:"components"`
+		} `json:"website"`
+	}
+	if err := json.Unmarshal(configJSON, &probe); err != nil {
+		return ModeVisual
+	}
+	for _, node := range probe.Website.Components {
+		if node.CustomCode.FullSite ||
+			strings.TrimSpace(node.CustomCode.TsxSnippet) != "" ||
+			strings.TrimSpace(node.CustomCode.Tsx) != "" ||
+			strings.TrimSpace(node.CustomCode.JsSnippet) != "" ||
+			strings.TrimSpace(node.CustomCode.Js) != "" {
+			return ModeFullCode
+		}
+	}
+	return ModeVisual
+}
+
 func (s *BuilderService) RollbackToVersion(
 	ctx context.Context,
 	shopID string,
@@ -346,7 +380,7 @@ func (s *BuilderService) RollbackToVersion(
 ) (*BuilderConfig, error) {
 	uid, err := uuid.Parse(versionID)
 	if err != nil {
-		return nil, errors.Validation("invalid_version_id", "잘못된 버전 ID입니다")
+		return nil, errors.Validation("invalid_version_id", "معرّف الإصدار غير صالح")
 	}
 	var configJSON []byte
 	var versionKind string
@@ -355,7 +389,7 @@ func (s *BuilderService) RollbackToVersion(
 		uid, shopID).Scan(&configJSON, &versionKind)
 	if err != nil {
 		if err == pgx.ErrNoRows {
-			return nil, errors.NotFound("version_not_found", "버전을 찾을 수 없습니다")
+			return nil, errors.NotFound("version_not_found", "الإصدار غير موجود")
 		}
 		return nil, err
 	}
@@ -370,7 +404,9 @@ func (s *BuilderService) RollbackToVersion(
 	if err != nil {
 		return nil, err
 	}
-	savedConfig, _, _, err := s.SaveDraftVersion(ctx, shopID, ModeVisual, &config, currentVersion)
+	// Restore under the mode the snapshot actually needs (see detectEditingMode):
+	// a full-code snapshot must not fail visual-mode validation.
+	savedConfig, _, _, err := s.SaveDraftVersion(ctx, shopID, detectEditingMode(configJSON), &config, currentVersion)
 	if err != nil {
 		return nil, err
 	}
@@ -417,7 +453,7 @@ func (s *BuilderService) GetVersion(
 ) (*BuilderConfig, error) {
 	uid, err := uuid.Parse(versionID)
 	if err != nil {
-		return nil, errors.Validation("invalid_version_id", "잘못된 버전 ID입니다")
+		return nil, errors.Validation("invalid_version_id", "معرّف الإصدار غير صالح")
 	}
 	var configJSON []byte
 	err = s.repo.pool.QueryRow(ctx,
@@ -425,7 +461,7 @@ func (s *BuilderService) GetVersion(
 		uid, shopID).Scan(&configJSON)
 	if err != nil {
 		if err == pgx.ErrNoRows {
-			return nil, errors.NotFound("version_not_found", "버전을 찾을 수 없습니다")
+			return nil, errors.NotFound("version_not_found", "الإصدار غير موجود")
 		}
 		return nil, err
 	}
@@ -464,7 +500,7 @@ func validateWebsiteTreeByMode(website map[string]any, mode EditingMode) error {
 	}
 	components, ok := rawComponents.(map[string]any)
 	if !ok {
-		return errors.Validation("invalid_components", "components는 객체여야 합니다")
+		return errors.Validation("invalid_components", "components يجب أن يكون كائناً")
 	}
 	for cid, c := range components {
 		node, ok := c.(map[string]any)

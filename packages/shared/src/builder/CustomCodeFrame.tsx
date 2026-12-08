@@ -1,7 +1,8 @@
 'use client';
 
 import React, { useEffect, useRef, useState } from 'react';
-import type { ComponentNode } from './types';
+import type { ComponentNode, SiteShopContext } from './types';
+import { buildFullSiteDocument } from './fullSite';
 
 // ---------------------------------------------------------------------------
 // CustomCodeFrame — hardened sandbox for user-authored HTML/CSS/JS
@@ -109,7 +110,11 @@ ${customHtml.replace(/<\/script>/gi, '\\u003c/script\\u003e')}
 </html>`;
 }
 
-export const CustomCodeFrame: React.FC<{ node: ComponentNode }> = ({ node }) => {
+export const CustomCodeFrame: React.FC<{
+  node: ComponentNode;
+  /** Published-site shop profile — powers the runtime inside full-site nodes. */
+  shop?: SiteShopContext | null;
+}> = ({ node, shop }) => {
   const [iframeHeight, setIframeHeight] = useState<number>(180);
   const iframeRef = useRef<HTMLIFrameElement>(null);
 
@@ -129,6 +134,35 @@ export const CustomCodeFrame: React.FC<{ node: ComponentNode }> = ({ node }) => 
     window.addEventListener('message', handler);
     return () => window.removeEventListener('message', handler);
   }, [node.id]);
+
+  const fullSiteHtml =
+    node.customCode?.tsxSnippet || node.customCode?.tsx || node.props.html || node.props.customHtml || '';
+
+  // Full-site node (merge flow): the merchant's whole site code renders as a
+  // real standalone document — same-origin, scripts run, runtime wires shop
+  // products/orders exactly like the published /{slug}/app route. NO sandbox:
+  // this is the merchant's own authenticated builder content (same trust the
+  // full-site page route already grants), and the runtime needs the origin to
+  // reach the relative /api/v1 proxy.
+  if (node.customCode?.fullSite && fullSiteHtml.trim()) {
+    return (
+      <div className="custom-code-node-wrapper relative w-full overflow-hidden">
+        <iframe
+          ref={iframeRef}
+          title={`full-site-${node.id}`}
+          className="w-full border-0 bg-white"
+          style={{ height: iframeHeight }}
+          srcDoc={buildFullSiteDocument(
+            fullSiteHtml,
+            node.props?.title || node.name || 'الموقع',
+            undefined,
+            shop ? { shop: { id: shop.id, slug: shop.slug, name: shop.name, phone: shop.phone, logoUrl: shop.logoUrl } } : undefined,
+            { reportHeightId: node.id }
+          )}
+        />
+      </div>
+    );
+  }
 
   if (
     !node.props.html &&

@@ -1,5 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { ComponentNode } from '../../types/builder';
+import { useBuilder } from '../../context/BuilderContext';
+import { buildFullSiteDocument } from '@ray-eg/shared/builder';
 
 interface CustomCodeRendererProps {
   node: ComponentNode;
@@ -12,6 +14,7 @@ export const CustomCodeRenderer: React.FC<CustomCodeRendererProps> = ({
 }) => {
   const [iframeHeight, setIframeHeight] = useState<number>(180);
   const iframeRef = useRef<HTMLIFrameElement>(null);
+  const { previewWebsite: websiteCtx } = useBuilder();
 
   const customHtml =
     node.props.html ||
@@ -58,6 +61,37 @@ export const CustomCodeRenderer: React.FC<CustomCodeRendererProps> = ({
     '\\u003c'
   );
   const nodeIdJson = JSON.stringify(node.id);
+
+  // ── Full-site node (merge flow) ────────────────────────────────────────────
+  // The merchant's whole site code lives INSIDE the tree next to ready-made
+  // sections. It renders as a real standalone document (same-origin, scripts
+  // run, runtime wires dashboard products) — the same trust model as the
+  // page-level full-site preview. In the editor the visual bridge is stamped
+  // with the node id so no-code edits route to this node's code files.
+  if (node.customCode?.fullSite && customHtml.trim()) {
+    const fullSiteDoc = buildFullSiteDocument(
+      customHtml,
+      node.props?.title || node.name || 'الموقع',
+      undefined,
+      websiteCtx?.tenantId
+        ? { shop: { id: websiteCtx.tenantId, name: websiteCtx.name || '' } }
+        : undefined,
+      isInteractivePreview
+        ? { reportHeightId: node.id }
+        : { editor: true, editorNodeId: node.id, reportHeightId: node.id }
+    );
+    return (
+      <div className="custom-code-node-wrapper relative w-full overflow-hidden">
+        <iframe
+          ref={iframeRef}
+          title={`full-site-${node.id}`}
+          className="w-full border-0 bg-white"
+          style={{ height: iframeHeight }}
+          srcDoc={fullSiteDoc}
+        />
+      </div>
+    );
+  }
 
   return (
     <div className="custom-code-node-wrapper relative w-full overflow-hidden">

@@ -30,6 +30,7 @@ export const CanvasArea: React.FC = () => {
     codeSelection,
     selectCodeElement,
     applyCodeSiteEdit,
+    mergeCodePageIntoTree,
     pushCodeEditNotice,
     codeEditNotice,
   } = useBuilder();
@@ -72,13 +73,22 @@ export const CanvasArea: React.FC = () => {
 
   useEffect(() => {
     const onMessage = (event: MessageEvent) => {
-      const data = event.data as { source: string; type: string; payload?: any; op?: any } | null;
+      const data = event.data as {
+        source: string;
+        type: string;
+        payload?: any;
+        op?: any;
+        // Full-site NODE embedding (merge flow): bridge messages carry the
+        // node id so edits route to that node's component code file.
+        nodeId?: string | null;
+      } | null;
       if (!data || typeof data !== 'object') return;
       if (data.source === 'ray-code-bridge') {
+        const nodeTarget = { nodeId: data.nodeId ?? null };
         if (data.type === 'select' && data.payload) {
-          selectCodeElement(data.payload as never);
+          selectCodeElement(data.payload as never, nodeTarget);
         } else if (data.type === 'editing' && data.payload) {
-          selectCodeElement(data.payload as never);
+          selectCodeElement(data.payload as never, nodeTarget);
         } else if (data.type === 'deselect') {
           selectCodeElement(null);
         } else if (data.type === 'generated') {
@@ -90,7 +100,7 @@ export const CanvasArea: React.FC = () => {
         } else if (data.type === 'edit') {
           // Bridge wraps the op in payload: { op: CodeEditOp }
           const op = (data.op || data.payload?.op) as never;
-          if (op) applyCodeSiteEdit(op);
+          if (op) applyCodeSiteEdit(op, nodeTarget);
         } else if (data.type === 'ready' && codeSelectionRef.current) {
           // The preview just (re)loaded — restore the active selection.
           try {
@@ -232,6 +242,23 @@ export const CanvasArea: React.FC = () => {
                 className="shrink-0 rounded-full border border-amber-300 bg-white px-3 py-1 font-semibold text-amber-800 hover:bg-amber-100"
               >
                 {showTreeView ? 'رجوع لمعاينة الكود' : 'عرض شجرة المكونات'}
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  if (
+                    window.confirm(
+                      'دمج الكود مع الأقسام؟ كودك هيفضل زي ما هو بالظبط ويتحول لقسم جوه شجرة المكونات — ' +
+                        'تضيف أقسام جاهزة حواليه وتعدل الكود في أي وقت من زرار «الكود». تقدر تراجع بالـ Undo.'
+                    )
+                  ) {
+                    mergeCodePageIntoTree();
+                  }
+                }}
+                className="shrink-0 rounded-full border border-emerald-300 bg-emerald-50 px-3 py-1 font-semibold text-emerald-800 hover:bg-emerald-100"
+                title="حوّل كود الموقع لقسم داخل شجرة المكونات عشان الأقسام الجاهزة والكود يشتغلوا مع بعض"
+              >
+                دمج الكود مع الأقسام
               </button>
             </div>
           )}

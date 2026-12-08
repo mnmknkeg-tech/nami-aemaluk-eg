@@ -139,13 +139,25 @@ export interface BuilderContextType {
   // ── Visual editing of full-site code pages (no-code editor) ─────────────
   // The bridge inside the preview iframe reports clicks/inline edits; edits
   // are patched into pages/<slug>/body.html through the code-draft pipeline
-  // (preview overlay → history → autosave → publish).
+  // (preview overlay → history → autosave → publish). After the merge flow,
+  // bridge messages stamped with a node id route to that full-site NODE's
+  // component code file instead.
   /** Element currently selected on a code-page preview (null = none). */
   codeSelection: CodeSelectionInfo | null;
-  /** Select/clear a preview element (clears node selection). */
-  selectCodeElement: (info: CodeSelectionInfo | null) => void;
-  /** Apply one visual edit to the active page's code (auto-committed). */
-  applyCodeSiteEdit: (op: CodeEditOp) => void;
+  /** Select/clear a preview element (clears node selection). nodeId stamps
+      the embedding full-site node (merge flow) so later inspector edits
+      route to that node's code file. */
+  selectCodeElement: (info: CodeSelectionInfo | null, opts?: { nodeId?: string | null }) => void;
+  /** Apply one visual edit to the active page's code or the embedding
+      full-site node's code (auto-committed). */
+  applyCodeSiteEdit: (op: CodeEditOp, opts?: { nodeId?: string | null }) => void;
+  /**
+   * MERGE FLOW — convert the active page's full-site code (pages/<slug>/
+   * body.html) into ONE full-site node appended to the component tree, so
+   * ready-made sections and the merchant code live on the same page and the
+   * same pipeline. Returns false when there is no full-site code to merge.
+   */
+  mergeCodePageIntoTree: () => boolean;
   /** Last visual-edit feedback (errors/success), keyed by seq for toasts. */
   codeEditNotice: { tone: 'ok' | 'error'; text: string; seq: number } | null;
   /** Push visual-edit feedback (bridge messages, inspector results). */
