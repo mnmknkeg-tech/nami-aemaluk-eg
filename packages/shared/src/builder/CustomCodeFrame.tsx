@@ -157,7 +157,7 @@ export const CustomCodeFrame: React.FC<{
           ref={iframeRef}
           title={`full-site-${node.id}`}
           className="w-full border-0 bg-white"
-          style={{ height: iframeHeight }}
+          style={{ height: Math.max(iframeHeight, 600) }}
           srcDoc={buildFullSiteDocument(
             fullSiteHtml,
             node.props?.title || node.name || 'الموقع',

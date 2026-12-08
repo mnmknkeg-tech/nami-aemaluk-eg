@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { ComponentNode } from '../../types/builder';
 import { useBuilder } from '../../context/BuilderContext';
 import { buildFullSiteDocument } from '@ray-eg/shared/builder';
@@ -14,7 +14,7 @@ export const CustomCodeRenderer: React.FC<CustomCodeRendererProps> = ({
 }) => {
   const [iframeHeight, setIframeHeight] = useState<number>(180);
   const iframeRef = useRef<HTMLIFrameElement>(null);
-  const { previewWebsite: websiteCtx } = useBuilder();
+  const { previewWebsite: websiteCtx, codeSelection, codeSelectionNodeId } = useBuilder();
 
   const customHtml =
     node.props.html ||
@@ -34,21 +34,64 @@ export const CustomCodeRenderer: React.FC<CustomCodeRendererProps> = ({
     .replace(/\s(on[a-z]+)\s*=\s*("[^"]*"|'[^']*'|[^\s>]+)/gi, '')
     .replace(/javascript\s*:/gi, '');
 
-  // Listen for height reports from the sandboxed iframe so the canvas
-  // sizes the component correctly. Only trust messages from our own iframe,
-  // and strictly validate shape before touching state.
+  const isFullSiteNode = Boolean(node.customCode?.fullSite && customHtml.trim());
+
+  // Listen for height reports from the embedded document so the canvas sizes
+  // the node correctly. The frame may live inside the canvas portal iframe —
+  // a nested document posts to its DIRECT parent, so listen on the window
+  // that owns this iframe's document (portal window), with the top window as
+  // fallback when no portal is involved. Only trust messages from our own
+  // iframe, and strictly validate shape before touching state.
   useEffect(() => {
+    const iframe = iframeRef.current;
+    if (!iframe) return;
+    const win = iframe.ownerDocument?.defaultView ?? window;
+
     const handler = (e: MessageEvent) => {
-      if (e.source !== iframeRef.current?.contentWindow) return;
+      if (e.source !== iframe.contentWindow) return;
       const d = e.data;
       if (!d || typeof d !== 'object') return;
       if (d.type !== 'custom-code-height' || d.id !== node.id) return;
       if (typeof d.height !== 'number' || !Number.isFinite(d.height)) return;
-      setIframeHeight(Math.max(40, Math.min(d.height + 8, 4000)));
+      setIframeHeight(Math.max(40, Math.min(d.height + 8, 8000)));
     };
-    window.addEventListener('message', handler);
-    return () => window.removeEventListener('message', handler);
+
+    win.addEventListener('message', handler);
+    return () => win.removeEventListener('message', handler);
   }, [node.id]);
+
+  // Selection restore: when the embedded document (re)loads — bridge "ready"
+  // or iframe load event — re-apply the active no-code selection so the
+  // merchant keeps context across draft-commit reloads.
+  const restoreSelection = useCallback(() => {
+    if (!codeSelection || codeSelectionNodeId !== node.id) return;
+    try {
+      iframeRef.current?.contentWindow?.postMessage(
+        { source: 'ray-code-editor', type: 'select', path: codeSelection.path },
+        '*'
+      );
+    } catch {
+      // cross-context postMessage failures are non-fatal
+    }
+  }, [codeSelection, codeSelectionNodeId, node.id]);
+
+  useEffect(() => {
+    const iframe = iframeRef.current;
+    if (!iframe) return;
+    const win = iframe.ownerDocument?.defaultView ?? window;
+
+    const handler = (e: MessageEvent) => {
+      if (e.source !== iframe.contentWindow) return;
+      const d = e.data as { source?: string; type?: string; nodeId?: string | null } | null;
+      if (!d || typeof d !== 'object') return;
+      if (d.source !== 'ray-code-bridge' || d.type !== 'ready') return;
+      if ((d.nodeId ?? null) !== node.id) return;
+      restoreSelection();
+    };
+
+    win.addEventListener('message', handler);
+    return () => win.removeEventListener('message', handler);
+  }, [node.id, restoreSelection]);
 
   // Defense-in-depth escaping for values interpolated into srcDoc:
   // - CSS must not be able to close its <style> element early.
@@ -62,13 +105,14 @@ export const CustomCodeRenderer: React.FC<CustomCodeRendererProps> = ({
   );
   const nodeIdJson = JSON.stringify(node.id);
 
-  // ── Full-site node (merge flow) ────────────────────────────────────────────
+  // ── Full-site node (auto-unified code page) ────────────────────────────────
   // The merchant's whole site code lives INSIDE the tree next to ready-made
   // sections. It renders as a real standalone document (same-origin, scripts
   // run, runtime wires dashboard products) — the same trust model as the
-  // page-level full-site preview. In the editor the visual bridge is stamped
-  // with the node id so no-code edits route to this node's code files.
-  if (node.customCode?.fullSite && customHtml.trim()) {
+  // published page. In the editor the visual bridge is stamped with the node
+  // id so no-code edits route to this node's code files. Height: never below
+  // a usable viewport until the first height report arrives.
+  if (isFullSiteNode) {
     const fullSiteDoc = buildFullSiteDocument(
       customHtml,
       node.props?.title || node.name || 'الموقع',
@@ -86,8 +130,9 @@ export const CustomCodeRenderer: React.FC<CustomCodeRendererProps> = ({
           ref={iframeRef}
           title={`full-site-${node.id}`}
           className="w-full border-0 bg-white"
-          style={{ height: iframeHeight }}
+          style={{ height: Math.max(iframeHeight, 600) }}
           srcDoc={fullSiteDoc}
+          onLoad={restoreSelection}
         />
       </div>
     );

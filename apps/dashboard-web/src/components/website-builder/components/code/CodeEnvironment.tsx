@@ -45,6 +45,7 @@ import { json as jsonLang } from '@codemirror/lang-json';
 import { oneDark } from '@codemirror/theme-one-dark';
 import { useBuilder } from '../../context/BuilderContext';
 import {
+  findPageFullSiteNode,
   listWebsiteFiles,
   readWebsiteFile,
   writeWebsiteFile,
@@ -270,12 +271,22 @@ export const CodeEnvironment: React.FC = () => {
     noticeTimerRef.current = window.setTimeout(() => setNotice(null), 3200);
   }, []);
 
+  // The active page's full-site code node (auto-unified) — its component
+  // files stay visible in the file tree even when nothing is selected, so
+  // the merchant can always reach the page's code through «الكود».
+  const activePageCodeNodeId = useMemo(
+    () => (activePage ? (findPageFullSiteNode(website, activePage)?.id ?? null) : null),
+    [website, activePage]
+  );
+
   const files = useMemo(
     () =>
       listWebsiteFiles(website, {
-        includeNodeIds: [selectedNodeId, createdNodeId].filter((id): id is string => Boolean(id)),
+        includeNodeIds: [selectedNodeId, createdNodeId, activePageCodeNodeId].filter(
+          (id): id is string => Boolean(id)
+        ),
       }),
-    [website, selectedNodeId, createdNodeId]
+    [website, selectedNodeId, createdNodeId, activePageCodeNodeId]
   );
 
   // First open: land on the file implied by the entry point (inspector CSS
@@ -296,6 +307,13 @@ export const CodeEnvironment: React.FC = () => {
             ? '.js'
             : '.html';
       const match = files.find((f) => f.nodeId === selectedNodeId && f.path.endsWith(ext));
+      if (match) target = match.path;
+    } else if (activePageCodeNodeId) {
+      // Nothing selected but the page carries a full-site code node — land
+      // directly on its HTML so «الكود» opens the merchant's site code.
+      const match = files.find(
+        (f) => f.nodeId === activePageCodeNodeId && f.path.endsWith('.html')
+      );
       if (match) target = match.path;
     }
     setActivePath(target);

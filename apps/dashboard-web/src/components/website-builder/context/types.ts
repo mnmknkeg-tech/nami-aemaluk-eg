@@ -151,13 +151,10 @@ export interface BuilderContextType {
   /** Apply one visual edit to the active page's code or the embedding
       full-site node's code (auto-committed). */
   applyCodeSiteEdit: (op: CodeEditOp, opts?: { nodeId?: string | null }) => void;
-  /**
-   * MERGE FLOW — convert the active page's full-site code (pages/<slug>/
-   * body.html) into ONE full-site node appended to the component tree, so
-   * ready-made sections and the merchant code live on the same page and the
-   * same pipeline. Returns false when there is no full-site code to merge.
-   */
-  mergeCodePageIntoTree: () => boolean;
+  /** The full-site node the current code selection belongs to (null when the
+      selection is page-level or nothing is selected) — canvas frames use it
+      to route selection-restore messages to the right document. */
+  codeSelectionNodeId: string | null;
   /** Last visual-edit feedback (errors/success), keyed by seq for toasts. */
   codeEditNotice: { tone: 'ok' | 'error'; text: string; seq: number } | null;
   /** Push visual-edit feedback (bridge messages, inspector results). */

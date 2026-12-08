@@ -7,15 +7,8 @@ import {
   ChevronRight,
   X,
   Check,
-  Plus,
-  Combine,
 } from 'lucide-react';
 import { useBuilder } from '../../context/BuilderContext';
-import {
-  isFullSiteCode,
-  readPageInjectionCode,
-  type CodeSectionBlock,
-} from '@ray-eg/shared/builder';
 import {
   LayoutSection,
   TypographySection,
@@ -23,16 +16,13 @@ import {
   PropsInspector,
 } from './InspectorSections';
 import { IntegratedSectionEditor } from './IntegratedSectionEditor';
-import { CodeElementInspector, CodeSectionGallery } from './CodeElementInspector';
+import { CodeElementInspector } from './CodeElementInspector';
 
 export const RightInspector: React.FC = () => {
   const {
     selectedNode,
     activePage,
-    previewWebsite,
     codeSelection,
-    applyCodeSiteEdit,
-    mergeCodePageIntoTree,
     viewport,
     setViewport,
     isFocusMode,
@@ -42,7 +32,6 @@ export const RightInspector: React.FC = () => {
 
   const [isInspectorOpen, setIsInspectorOpen] = useState(true);
   const [inspectorMode, setInspectorMode] = useState<'integrated' | 'style'>('integrated');
-  const [codeGalleryOpen, setCodeGalleryOpen] = useState(false);
 
   // Auto-open desktop inspector when an element is clicked
   React.useEffect(() => {
@@ -73,79 +62,9 @@ export const RightInspector: React.FC = () => {
   };
 
   const renderInspectorContent = () => {
-    // Full-site CODE page: the no-code editor takes over this panel — either
-    // the selected preview element, or the "click to edit" hint + the
-    // ready-sections gallery when nothing is selected yet.
-    // A selected element inside ANY code surface (the full-code page preview
-    // OR an embedded full-site node) — the code element inspector takes over.
+    // A selected element inside any code surface (embedded full-site code
+    // nodes) — the code element inspector takes over.
     if (codeSelection) return <CodeElementInspector />;
-    const isCodePage = activePage
-      ? isFullSiteCode(readPageInjectionCode(previewWebsite, activePage.id, 'body'))
-      : false;
-    if (isCodePage) {
-      const insertBlock = (block: CodeSectionBlock) => {
-        applyCodeSiteEdit({
-          kind: 'insert-section',
-          position: 'append',
-          anchor: null,
-          html: block.html,
-        });
-        setCodeGalleryOpen(false);
-      };
-      return (
-        <div className="p-6 text-center space-y-4" style={{ direction: 'rtl' }}>
-          <div className="w-12 h-12 rounded-2xl bg-blue-50 text-blue-500 mx-auto flex items-center justify-center">
-            <Layers className="w-6 h-6" />
-          </div>
-          <div>
-            <h3 className="text-sm font-bold text-slate-800">
-              الموقع مكتوب بالكود — وبتتعدّل بدون كود
-            </h3>
-            <p className="text-xs text-slate-500 mt-1 leading-relaxed">
-              دوس على أي عنصر في المعاينة لتعديل نصه أو صورته أو لوجو أو روابطه، ودوس دبل كليك على
-              أي نص تكتبه مكانه مباشرة. كل تعديل بيتحفظ في كود الصفحة وبيتنشر مع الموقع.
-            </p>
-          </div>
-
-          <div className="text-right space-y-2">
-            <button
-              type="button"
-              onClick={() => setCodeGalleryOpen((v) => !v)}
-              className="w-full flex items-center justify-center gap-1.5 rounded-lg border border-blue-200 bg-blue-50 text-blue-800 text-xs font-bold py-2.5 hover:bg-blue-100"
-            >
-              <Plus className="w-4 h-4" />
-              {codeGalleryOpen ? 'إخفاء الأقسام الجاهزة' : 'إضافة قسم جاهز للموقع'}
-            </button>
-            {codeGalleryOpen && <CodeSectionGallery onInsert={insertBlock} />}
-            <button
-              type="button"
-              onClick={() => {
-                if (
-                  window.confirm(
-                    'دمج الكود مع الأقسام؟ كودك هيفضل زي ما هو بالظبط ويتحول لقسم جوه شجرة المكونات — ' +
-                      'تضيف أقسام جاهزة حواليه وتنسّق بحرية، وتراجع بالـ Undo لو احتجت.'
-                  )
-                ) {
-                  mergeCodePageIntoTree();
-                }
-              }}
-              className="w-full flex items-center justify-center gap-1.5 rounded-lg border border-emerald-200 bg-emerald-50 text-emerald-800 text-xs font-bold py-2.5 hover:bg-emerald-100"
-              title="حوّل كود الموقع لقسم داخل شجرة المكونات عشان الكود والأقسام الجاهزة يبقوا نظام واحد"
-            >
-              <Combine className="w-4 h-4" />
-              دمج الكود مع الأقسام الجاهزة
-            </button>
-            <div className="p-3 bg-slate-50 rounded-xl border border-slate-200 text-right space-y-1.5">
-              <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider block">
-                الصفحة الحالية
-              </span>
-              <div className="text-xs font-bold text-slate-800">{activePage.name}</div>
-              <div className="text-[11px] font-mono text-slate-500">/{activePage.slug}</div>
-            </div>
-          </div>
-        </div>
-      );
-    }
 
     if (!selectedNode) {
       return (

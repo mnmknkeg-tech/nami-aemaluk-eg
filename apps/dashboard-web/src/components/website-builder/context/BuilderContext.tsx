@@ -48,8 +48,8 @@ import {
   anchorAbsoluteChildren,
   applyCodeEditOp,
   applyWebsiteFileDrafts,
-  isFullSiteCode,
   nodeFilePath,
+  normalizeWebsiteCodePages,
   readWebsiteFile,
   writeWebsiteFile,
   type CodeEditOp,
@@ -152,7 +152,10 @@ export const BuilderProvider: React.FC<{
         }
       : EMPTY_TENANT
   );
-  const [website, setWebsiteState] = useState<Website>(initialBuilderData.website);
+  // PERMANENT UNIFICATION: full-site code pages become tree nodes before any
+  // state consumer (canvas, history, autosave) ever sees a legacy shape.
+  const initialWebsite = normalizeWebsiteCodePages(initialBuilderData.website).website;
+  const [website, setWebsiteState] = useState<Website>(initialWebsite);
   const [activeTemplateId, setActiveTemplateId] = useState(initialBuilderData.templateId);
   const [templateError, setTemplateError] = useState<string | null>(
     initialBuilderData.templateError
@@ -225,7 +228,7 @@ export const BuilderProvider: React.FC<{
     undo: _undoRaw,
     redo: _redoRaw,
   } = useBuilderHistory(
-    initialBuilderData.website,
+    initialWebsite,
     websiteRef,
     builderShopId,
     editingModeRef,
@@ -441,6 +444,9 @@ export const BuilderProvider: React.FC<{
   // (instant preview) → debounced commit → one undoable history entry →
   // autosave. The merchant's code file stays the single source of truth.
   const [codeSelection, setCodeSelection] = useState<CodeSelectionInfo | null>(null);
+  // The full-site node the selection belongs to (null = page-level or none) —
+  // canvas frames use it to route selection-restore messages.
+  const [codeSelectionNodeId, setCodeSelectionNodeId] = useState<string | null>(null);
   const [codeEditNotice, setCodeEditNotice] = useState<{
     tone: 'ok' | 'error';
     text: string;
@@ -522,6 +528,7 @@ export const BuilderProvider: React.FC<{
     (info: CodeSelectionInfo | null, opts?: { nodeId?: string | null }) => {
       codeSelectionNodeIdRef.current = opts?.nodeId ?? null;
       setCodeSelection(info);
+      setCodeSelectionNodeId(info ? opts?.nodeId ?? null : null);
       if (info) {
         setNodeSelection(null);
         // Match tree-node selection UX: the inspector opens on mobile too.
@@ -532,78 +539,39 @@ export const BuilderProvider: React.FC<{
   );
 
   /**
-   * MERGE FLOW — the unification this builder was missing: a full-code page
-   * (pages/<slug>/body.html carrying an entire site) becomes ONE full-site
-   * node appended to the component tree. Ready-made sections, the inspector,
-   * dragging, undo and the code environment (the node's component files) then
-   * all operate on the SAME page, and the published page renders sections and
-   * the code document together through PublicSiteRenderer. The original code
-   * is preserved verbatim inside the node; undoable via history.
+   * PERMANENT UNIFICATION — code and sections are ONE document, always. Any
+   * page whose body code is a full site is silently represented in the tree
+   * as a full-site code node (the Elementor/Webflow model: code is a node
+   * type, not a separate mode with a merge button). Runs on load, after
+   * template application, and whenever the code environment produces a full
+   * site. Afterwards the node owns the code — the code environment edits the
+   * node's component files — and the page-level body copy is cleared so the
+   * published route renders the unified tree exactly once.
    */
-  const mergeCodePageIntoTree = useCallback((): boolean => {
-    const page = activePage;
-    if (!page) return false;
-    const pagePath = `pages/${page.slug || page.id}/body.html`;
-    // Merge from the DRAFT-COMPOSITED state so unsaved code-env keystrokes
-    // are carried into the node instead of being lost.
+  const autoNormalizeCodePages = useCallback((): boolean => {
+    // Read the DRAFT-COMPOSITED state so unsaved code-env keystrokes are
+    // carried into the node instead of being lost.
     const base = applyWebsiteFileDrafts(websiteRef.current, codeDraftsRef.current);
-    const code = readWebsiteFile(base, pagePath) ?? '';
-    if (!isFullSiteCode(code)) {
-      pushCodeEditNotice('error', 'مفيش كود موقع كامل في الصفحة دي نقدر ندمجه');
-      return false;
-    }
-    const rootNodeId = page.rootNodeId;
-    const root = base.components?.[rootNodeId];
-    if (!root) {
-      pushCodeEditNotice('error', 'شجرة الصفحة غير موجودة');
-      return false;
-    }
-    const nodeId = `site_code_${Date.now().toString(36)}`;
-    const node: ComponentNode = {
-      id: nodeId,
-      name: 'كود الموقع الكامل',
-      type: 'custom-code',
-      category: 'interactive',
-      parentId: rootNodeId,
-      childrenIds: [],
-      props: {
-        html: code,
-        title: page.metadata?.title || base.name || 'موقعي',
-      },
-      styles: { desktop: {} },
-      customCode: { enabled: true, tsxSnippet: code, fullSite: true },
-    };
-    const next: Website = {
-      ...base,
-      components: {
-        ...base.components,
-        [nodeId]: node,
-        [rootNodeId]: { ...root, childrenIds: [...(root.childrenIds || []), nodeId] },
-      },
-      pages: (base.pages || []).map((p) =>
-        p.id === page.id ? ({ ...p, customBodyCode: '' } as typeof p) : p
-      ),
-    };
-    flushCodeSiteEdits();
-    recordHistory('دمج كود الموقع الكامل مع شجرة الأقسام', next);
-    // The body code now lives inside the node — drop its draft so the
+    const { website: next, pageIds } = normalizeWebsiteCodePages(base);
+    if (pageIds.length === 0) return false;
+    // Commit any pending code edit first (it is already inside `next`), then
+    // swap in the normalized website and drop the page-body drafts so the
     // preview cannot resurrect the old page-level copy.
-    setCodeDraftFile(pagePath, null);
-    codeSelectionNodeIdRef.current = null;
-    setNodeSelection(nodeId);
-    pushCodeEditNotice(
-      'ok',
-      'تم الدمج ✅ كودك بقى قسم جوه الشجرة — أضف أقسام حواليه، وعدّل الكود في أي وقت من زرار «الكود»'
-    );
+    flushCodeSiteEdits();
+    setWebsite(next);
+    for (const pageId of pageIds) {
+      const page = (next.pages || []).find((candidate) => candidate.id === pageId);
+      if (page) setCodeDraftFile(`pages/${page.slug || page.id}/body.html`, null);
+    }
     return true;
-  }, [
-    activePage,
-    recordHistory,
-    setCodeDraftFile,
-    setNodeSelection,
-    pushCodeEditNotice,
-    flushCodeSiteEdits,
-  ]);
+  }, [flushCodeSiteEdits, setCodeDraftFile, setWebsite]);
+
+  // The pass is identity-preserving: it only acts when a page still needs
+  // unification, so re-running on every website change is cheap and any
+  // update loop terminates after one swap.
+  useEffect(() => {
+    autoNormalizeCodePages();
+  }, [autoNormalizeCodePages, website]);
 
   // Tree selection and code-element selection are mutually exclusive.
   useEffect(() => {
@@ -838,11 +806,11 @@ export const BuilderProvider: React.FC<{
         previewWebsite,
         hasCodeDrafts,
 
-        // Visual editing of full-site code pages
+        // Visual editing of full-site code (always tree-embedded)
         codeSelection,
+        codeSelectionNodeId,
         selectCodeElement,
         applyCodeSiteEdit,
-        mergeCodePageIntoTree,
         codeEditNotice,
         pushCodeEditNotice,
         builderShopId,
