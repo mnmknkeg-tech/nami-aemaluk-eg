@@ -1,6 +1,6 @@
 import { Metadata } from 'next';
 import Image from 'next/image';
-import { notFound } from 'next/navigation';
+import { notFound, redirect } from 'next/navigation';
 import { MapPin, MessageCircle, Store } from 'lucide-react';
 import { api } from '@/lib/api';
 import { getProducts } from '@/lib/services';
@@ -16,6 +16,7 @@ import {
   normalizeWebsiteTree,
   splitHeadCode,
   readPageInjectionCode,
+  isFullSiteCode,
 } from '@ray-eg/shared/builder';
 import { SiteCartBridge } from '@/merchant-site/components/SiteCartBridge';
 import { serializeJsonLd } from '@/lib/jsonld';
@@ -279,6 +280,14 @@ export default async function PublishedSitePage({ params }: Props) {
     // Every builder page is served at its own URL (/{slug}/{pageSlug}); the bare
     // /{slug} always renders the home page. Unknown sub-URLs 404 honestly.
     const homePage = website.pages.find((p) => p.metadata?.isHomePage) || website.pages[0];
+    // Full-site merchant code (a complete website authored in the builder's
+    // body-code file) must be served as a real document — the innerHTML
+    // injection below keeps <style> alive but never executes <script>, so an
+    // interactive full-code site would render dead. Hand every site URL to
+    // the dedicated /app route, which serves the code standalone, no chrome.
+    if (isFullSiteCode(readPageInjectionCode(website, homePage.id, 'body'))) {
+      redirect(getPublishedSitePath(site.shop.slug, '/app'));
+    }
     const requestedPage = resolvePageFromPath(website, path?.[0]);
     if (path?.[0] && !requestedPage) notFound();
     const effectivePage = requestedPage || homePage;

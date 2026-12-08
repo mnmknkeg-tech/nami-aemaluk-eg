@@ -1,0 +1,105 @@
+// ---------------------------------------------------------------------------
+// fullSite.ts — full-site merchant code support
+//
+// Some merchants author their ENTIRE website as code (a self-contained page
+// with its own markup, <style> and <script>) in the builder's page-body file
+// (pages/<slug>/body.html). Rendering that through the published page keeps
+// <style> alive (style tags injected via innerHTML still apply) but the
+// <script> blocks stay inert forever — browsers never execute scripts that
+// were inserted via innerHTML — so an interactive full-code site comes out
+// visually fine but completely dead.
+//
+// The published page therefore detects such code and redirects to the
+// dedicated /{slug}/app route, which serves the code as a REAL standalone
+// document: no platform chrome around it, scripts execute natively.
+//
+// Trust model unchanged: the payload is the merchant's own authenticated
+// builder content — the same trust the head-code "rest" path already grants
+// ("merchant-trusted, render as-is").
+// ---------------------------------------------------------------------------
+
+import type { Website } from './types';
+
+const SCRIPT_TAG_RE = /<script[\s>]/i;
+const STYLE_TAG_RE = /<style[\s>]/i;
+/** Explicit marker the builder writes (and merchants can copy) for full sites. */
+const MARKER_RE = /نسخة خاصة بالمنشئ|full-site-code/i;
+
+/** Minimum size for a script+style body to count as a whole site, not a widget. */
+const FULL_SITE_MIN_LENGTH = 2000;
+
+/**
+ * Is this page-body code a complete website rather than a small snippet?
+ * True when the builder's explicit marker comment is present, or when the
+ * code carries BOTH executable scripts and its own stylesheet at real
+ * document scale (guards against tiny widgets hijacking the whole URL).
+ */
+export function isFullSiteCode(code: string): boolean {
+  const value = String(code || '');
+  if (!value.trim()) return false;
+  if (MARKER_RE.test(value)) return true;
+  return (
+    value.length >= FULL_SITE_MIN_LENGTH && SCRIPT_TAG_RE.test(value) && STYLE_TAG_RE.test(value)
+  );
+}
+
+/** Extract a pasted <title> (used for the standalone document's <head>). */
+export function extractCodeTitle(code: string): string | null {
+  const match = String(code || '').match(/<title[^>]*>([\s\S]*?)<\/title>/i);
+  const title = match ? match[1].trim() : '';
+  return title || null;
+}
+
+/**
+ * Normalize merchant code to body-level content: when a whole HTML document
+ * was pasted (<!DOCTYPE html>…<body>…</body>), keep only what is inside
+ * <body> — document-level tags would be invalid inside the wrapper we build.
+ */
+export function unwrapFullSiteBody(code: string): string {
+  let value = String(code || '');
+  const bodyMatch = value.match(/<body[^>]*>([\s\S]*)<\/body>/i);
+  if (bodyMatch) value = bodyMatch[1];
+  else value = value.replace(/<!DOCTYPE[^>]*>/i, '');
+  return value.trim();
+}
+
+function escapeHtml(value: string): string {
+  return value
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
+}
+
+/**
+ * Build the standalone HTML document served at /{slug}/app for a merchant's
+ * full-site code: minimal head (charset/viewport/title/canonical), merchant
+ * code as the entire body, no platform chrome.
+ */
+export function buildFullSiteDocument(
+  code: string,
+  fallbackTitle: string,
+  homeUrl?: string
+): string {
+  const body = unwrapFullSiteBody(code);
+  const title = escapeHtml(
+    extractCodeTitle(code) || String(fallbackTitle || '').trim() || 'الموقع'
+  );
+  const canonical = homeUrl ? `\n  <link rel="canonical" href="${escapeHtml(homeUrl)}">` : '';
+  return `<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>${title}</title>${canonical}
+</head>
+<body>
+${body}
+</body>
+</html>`;
+}
+
+/** Home page of a website (metadata flag, else first page) — shared resolution. */
+export function resolveHomePage(website: Website) {
+  return website.pages?.find((p) => p.metadata?.isHomePage) || website.pages?.[0];
+}
