@@ -220,6 +220,9 @@ type External struct {
 	ElasticsearchURL string `env:"ELASTICSEARCH_URL" envDefault:"http://localhost:9200"`
 	GeminiAPIKey     string `env:"GEMINI_API_KEY"`
 	GroqAPIKey       string `env:"GROQ_API_KEY"`
+	ZAIAPIKey         string `env:"ZAI_API_KEY"`
+	AIChatBaseURL     string `env:"AI_CHAT_BASE_URL" envDefault:"https://api.z.ai/api/paas/v4"`
+	AIChatModel       string `env:"AI_CHAT_MODEL" envDefault:"glm-4.6"`
 	OpenAIAPIKey     string `env:"OPENAI_API_KEY"`
 	SentryDSN        string `env:"SENTRY_DSN"`
 	JaegerEndpoint   string `env:"JAEGER_ENDPOINT"`
@@ -424,6 +427,7 @@ func (c *Config) validate() error {
 			{"GEMINI_API_KEY", c.External.GeminiAPIKey},
 			{"GROQ_API_KEY", c.External.GroqAPIKey},
 			{"OPENAI_API_KEY", c.External.OpenAIAPIKey},
+			{"ZAI_API_KEY", c.External.ZAIAPIKey},
 			{"METRICS_TOKEN", c.Security.MetricsToken},
 		} {
 			if v := strings.TrimSpace(kv[1]); v != "" {

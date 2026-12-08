@@ -9,6 +9,7 @@ import { CanvasArea } from './components/canvas/CanvasArea';
 import { RightInspector } from './components/inspector/RightInspector';
 import { CodeEnvironment } from './components/code/CodeEnvironment';
 import { AiAssistantModal } from './components/ai/AiAssistantModal';
+import { CopilotPanel, CopilotToggle } from './components/ai/CopilotPanel';
 import { DeveloperModeDrawer } from './components/dev/DeveloperModeDrawer';
 import { MobileBuilderTabBar } from './components/mobile/MobileBuilderTabBar';
 
@@ -19,6 +20,8 @@ const BuilderWorkspace: React.FC<{ fullScreen?: boolean }> = ({ fullScreen = fal
     restoreLocalDraft,
     dismissLocalDraftRecovery,
   } = useBuilder();
+  // The z.ai copilot docked beside the canvas — open by default on desktop.
+  const [copilotOpen, setCopilotOpen] = React.useState(true);
 
   return (
     <div
@@ -92,6 +95,10 @@ const BuilderWorkspace: React.FC<{ fullScreen?: boolean }> = ({ fullScreen = fal
 
       {/* Modals, Drawers & Overlays */}
       <PublishModal />
+      {/* The real z.ai copilot — sees the live site and edits it through the
+          validated AI-ops pipeline. Ships open beside the builder. */}
+      <CopilotPanel open={copilotOpen} onClose={() => setCopilotOpen(false)} />
+      <CopilotToggle open={copilotOpen} onToggle={() => setCopilotOpen((v) => !v)} />
       {/* Market-launch switch: the AI assistant is local-only for now. */}
       {!HIDE_UNPUBLISHED && <AiAssistantModal />}
       {!HIDE_UNPUBLISHED && <DeveloperModeDrawer />}

@@ -1,5 +1,9 @@
 import { useCallback } from 'react';
-import { componentSupportsChildren, isAllowedProductsParent, isRegisteredComponentType } from '@ray-eg/shared/builder';
+import {
+  componentSupportsChildren,
+  isAllowedProductsParent,
+  isRegisteredComponentType,
+} from '@ray-eg/shared/builder';
 import { ComponentNode, Page, Website } from '../../types/builder';
 import { StructuredAiPatch } from '../../types/ai';
 import { getPageReachableNodeIds } from './useBuilderComponentOperations';
@@ -161,6 +165,19 @@ export const useBuilderAI = ({
                 activePageNodeIds.add(newNode.id);
                 targetSelectId = newNode.id;
               }
+            }
+          }
+        } else if (opType === 'remove_child' && op.targetId && activePageNodeIds.has(op.targetId)) {
+          // Detach the node from its page (the record stays for recovery, the
+          // same policy as manual deletes) — lets the copilot remove sections.
+          const target = updatedComponents[op.targetId];
+          if (target?.parentId) {
+            const parent = updatedComponents[target.parentId];
+            if (parent && Array.isArray(parent.childrenIds)) {
+              updatedComponents[target.parentId] = {
+                ...parent,
+                childrenIds: parent.childrenIds.filter((id) => id !== target.id),
+              };
             }
           }
         } else if (opType === 'update_theme_token' && op.path) {
