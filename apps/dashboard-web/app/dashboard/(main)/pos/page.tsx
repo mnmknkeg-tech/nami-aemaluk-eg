@@ -97,6 +97,8 @@ import {
   isNetworkError,
 } from './offline-queue';
 import { playCashRegisterSound } from './audio';
+import { buildReceiptHtml } from './receipt-html';
+import { usePosSignaturePad } from './signature-pad';
 
 const POSSystemPage: React.FC = () => {
   const { shop } = useShop();
@@ -279,10 +281,17 @@ const POSSystemPage: React.FC = () => {
   // Tax exempt
   const [taxExempt, setTaxExempt] = useState(false);
 
-  // Signature capture
-  const [showSignature, setShowSignature] = useState(false);
-  const signatureCanvasRef = useRef<HTMLCanvasElement | null>(null);
-  const [signatureData, setSignatureData] = useState<string | null>(null);
+  // Signature capture — delegated to usePosSignaturePad (./signature-pad.ts)
+  const {
+    showSignature,
+    setShowSignature,
+    signatureCanvasRef,
+    signatureData,
+    setSignatureData,
+    startSignatureDrawing,
+    saveSignature,
+    clearSignature,
+  } = usePosSignaturePad(shopId);
 
   // Receipt email
   const [receiptEmail, setReceiptEmail] = useState('');
@@ -956,96 +965,34 @@ const POSSystemPage: React.FC = () => {
   const handlePrintReceipt = useCallback(() => {
     if (!shopId || cart.length === 0) return;
 
-    const escapeHtml = (value: any) =>
-      String(value ?? '')
-        .replace(/&/g, '&amp;')
-        .replace(/</g, '&lt;')
-        .replace(/>/g, '&gt;')
-        .replace(/"/g, '&quot;')
-        .replace(/'/g, '&#39;');
-    const fmt = (n: any) => (Number.isFinite(Number(n)) ? Number(n).toFixed(2) : '0.00');
-    const now = new Date();
-    const dateLabel = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')} ${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
-
-    const shopName = escapeHtml(shop?.name || '');
-    const phone = escapeHtml(shop?.phone || '');
-    const city = escapeHtml(shop?.city || '');
-    const address = escapeHtml(shop?.address || '');
-    const customerNameEsc = escapeHtml(customerName);
-    const customerPhoneEsc = escapeHtml(customerPhone);
-    const currency = escapeHtml(receiptTheme.currency || 'ج.م');
-    const paperWidth = receiptTheme.paperWidth || '80mm';
-    const logoUrl = receiptTheme.logoUrl || '';
-    const headerMsg = escapeHtml(receiptTheme.headerMessage || '');
-    const footerMsg = escapeHtml(receiptTheme.footerMessage || '');
-    const showCashier = receiptTheme.showCashier !== false;
-    const showQr = receiptTheme.showQrCode || false;
-
-    const linesHtml = cart
-      .map(
-        (i) => `
-      <tr><td style="padding: 6px 0;">${escapeHtml(i.name)}</td>
-      <td style="padding: 6px 0; text-align:left;">${i.quantity}x</td>
-      <td style="padding: 6px 0; text-align:left;">${fmt(i.price * i.quantity)}</td></tr>`
-      )
-      .join('');
-
-    const paymentLabel = usingSplitPayment
-      ? 'تقسيم: ' +
-        splitPayments
-          .map(
-            (p) =>
-              `${p.method === 'cash' ? 'كاش' : p.method === 'card' ? 'بطاقة' : p.method === 'wallet' ? 'محفظة' : 'آجل'} ${fmt(p.amount)}`
-          )
-          .join(' + ')
-      : paymentMethod === 'cash'
-        ? 'كاش'
-        : paymentMethod === 'card'
-          ? 'بطاقة'
-          : paymentMethod === 'wallet'
-            ? 'محفظة'
-            : 'آجل';
-
-    const html = `<!doctype html><html><head><meta charset="utf-8"/><title>Receipt</title>
-    <style>@page{margin:8mm}body{font-family:Arial,sans-serif;direction:rtl}.wrap{max-width:${paperWidth};margin:0 auto}h1{font-size:16px;text-align:center}.meta{font-size:11px;text-align:center;margin-bottom:10px}.sep{border-top:1px dashed #999;margin:10px 0}table{width:100%;border-collapse:collapse;font-size:12px}.row{display:flex;justify-content:space-between;padding:4px 0}.foot{font-size:11px;text-align:center;margin-top:10px}.logo{max-width:60mm;max-height:30mm;margin:0 auto 8px;display:block}</style>
-    </head><body><div class="wrap">
-    ${logoUrl ? `<img src="${escapeHtml(logoUrl)}" class="logo" alt="logo"/>` : ''}
-    <h1>${shopName || 'Receipt'}</h1>
-    ${headerMsg ? `<div class="meta" style="font-weight:700;margin-bottom:6px">${headerMsg}</div>` : ''}
-    <div class="meta">${phone ? `<div>${phone}</div>` : ''}${city ? `<div>${city}</div>` : ''}${address ? `<div>${address}</div>` : ''}
-    ${customerNameEsc || customerPhoneEsc ? `<div style="margin-top:6px;"><strong>العميل:</strong> ${customerNameEsc || '-'} ${customerPhoneEsc ? `- ${customerPhoneEsc}` : ''}</div>` : ''}
-    ${selectedTableId ? `<div><strong>الطاولة:</strong> ${escapeHtml(tables.find((t) => t.id === selectedTableId)?.name || selectedTableId)}</div>` : ''}
-    ${
-      showCashier
-        ? `<div style="margin-top:6px;"><strong>الكاشير / صاحب الوردية:</strong> ${escapeHtml(shiftOwnerName)}</div>${
-            activeShift?.openedAt || activeShift?.opened_at
-              ? `<div style="font-size:10px;color:#666;">الوردية مفتوحة من ${escapeHtml(
-                  String(activeShift.openedAt || activeShift.opened_at)
-                    .replace('T', ' ')
-                    .slice(0, 16)
-                )}</div>`
-              : ''
-          }`
-        : ''
-    }
-    <div>${dateLabel}</div></div>
-    <div class="sep"></div><table><tbody>${linesHtml}</tbody></table><div class="sep"></div>
-    <div class="row"><span>المجموع الفرعي</span><span>${currency} ${fmt(subtotal)}</span></div>
-    ${discountAmount > 0 ? `<div class="row" style="color:#dc2626;"><span>خصم</span><span>- ${currency} ${fmt(discountAmount)}</span></div>` : ''}
-    ${loyaltyRedeemValue > 0 ? `<div class="row" style="color:#d97706;"><span>نقاط ولاء</span><span>- ${currency} ${fmt(loyaltyRedeemValue)}</span></div>` : ''}
-    ${giftCardAmount > 0 ? `<div class="row" style="color:#059669;"><span>قسيمة</span><span>- ${currency} ${fmt(giftCardAmount)}</span></div>` : ''}
-    ${vatRatePct > 0 && !taxExempt ? `<div class="row"><span>ضريبة ${vatRatePct}%</span><span>${currency} ${fmt(vatAmount)}</span></div>` : ''}
-    ${taxExempt ? `<div class="row" style="color:#16a34a;font-size:10px;"><span>إعفاء ضريبي</span><span>${currency} 0.00</span></div>` : ''}
-    ${tipAmount > 0 ? `<div class="row" style="color:#059669;"><span>إكرامية</span><span>+ ${currency} ${fmt(tipAmount)}</span></div>` : ''}
-    <div class="row" style="font-weight:700;"><span>الإجمالي</span><span>${currency} ${fmt(total)}</span></div>
-    <div class="row" style="font-size:11px;color:#666;margin-top:4px;"><span>الدفع</span><span>${paymentLabel}</span></div>
-    ${loyaltyCfg.enabled && earnedPoints > 0 ? `<div class="row" style="font-size:10px;color:#d97706;"><span>نقاط مكتسبة</span><span>${earnedPoints}</span></div>` : ''}
-    ${footerMsg ? `<div class="foot" style="margin-top:12px;font-weight:700">${footerMsg}</div>` : ''}
-    ${showQr ? `<div style="text-align:center;margin-top:8px;font-size:9px;color:#999">█▀▀█ ▀▀█ ▀▀█ █▀█</div>` : ''}
-    </div></body></html>`;
-
     try {
-      printHtmlReceipt(html);
+      printHtmlReceipt(
+        buildReceiptHtml({
+          shop,
+          cart,
+          subtotal,
+          vatAmount,
+          vatRatePct,
+          total,
+          discountAmount,
+          paymentMethod,
+          customerName,
+          customerPhone,
+          receiptTheme,
+          usingSplitPayment,
+          splitPayments,
+          loyaltyRedeemValue,
+          giftCardAmount,
+          taxExempt,
+          tipAmount,
+          loyaltyCfg,
+          earnedPoints,
+          selectedTableId,
+          tables,
+          shiftOwnerName,
+          activeShift,
+        })
+      );
     } catch {}
   }, [
     shopId,
@@ -1330,79 +1277,8 @@ const POSSystemPage: React.FC = () => {
   };
 
   // ─── Signature capture ──────────────────────────────────────────────────
-  const startSignatureDrawing = useCallback(() => {
-    const canvas = signatureCanvasRef.current;
-    if (!canvas) return;
-    const ctx = canvas.getContext('2d');
-    if (!ctx) return;
-    ctx.fillStyle = '#fff';
-    ctx.fillRect(0, 0, canvas.width, canvas.height);
-    ctx.strokeStyle = '#0f172a';
-    ctx.lineWidth = 2;
-    ctx.lineJoin = 'round';
-    ctx.lineCap = 'round';
-    let drawing = false;
-    let last = { x: 0, y: 0 };
-    const getPos = (e: PointerEvent) => {
-      const rect = canvas.getBoundingClientRect();
-      return {
-        x: (e.clientX - rect.left) * (canvas.width / rect.width),
-        y: (e.clientY - rect.top) * (canvas.height / rect.height),
-      };
-    };
-    const down = (e: PointerEvent) => {
-      drawing = true;
-      last = getPos(e);
-      canvas.setPointerCapture(e.pointerId);
-    };
-    const move = (e: PointerEvent) => {
-      if (!drawing) return;
-      const p = getPos(e);
-      ctx.beginPath();
-      ctx.moveTo(last.x, last.y);
-      ctx.lineTo(p.x, p.y);
-      ctx.stroke();
-      last = p;
-    };
-    const up = (e: PointerEvent) => {
-      drawing = false;
-      try {
-        canvas.releasePointerCapture(e.pointerId);
-      } catch {}
-    };
-    canvas.addEventListener('pointerdown', down);
-    canvas.addEventListener('pointermove', move);
-    canvas.addEventListener('pointerup', up);
-    canvas.addEventListener('pointerleave', up);
-    // Cleanup stored on canvas dataset
-    (canvas as any).__cleanup = () => {
-      canvas.removeEventListener('pointerdown', down);
-      canvas.removeEventListener('pointermove', move);
-      canvas.removeEventListener('pointerup', up);
-      canvas.removeEventListener('pointerleave', up);
-    };
-  }, []);
-
-  const saveSignature = () => {
-    if (!signatureCanvasRef.current) return;
-    const data = canvasToDataUrl(signatureCanvasRef.current);
-    setSignatureData(data);
-    setShowSignature(false);
-    try {
-      localStorage.setItem(`pos_signature_${shopId}`, data);
-    } catch {}
-  };
-
-  const clearSignature = () => {
-    if (signatureCanvasRef.current) {
-      clearCanvas(signatureCanvasRef.current);
-      startSignatureDrawing();
-    }
-    setSignatureData(null);
-    try {
-      localStorage.removeItem(`pos_signature_${shopId}`);
-    } catch {}
-  };
+  // startSignatureDrawing / saveSignature / clearSignature moved verbatim
+  // into usePosSignaturePad (./signature-pad.ts) — destructured above.
 
   // ─── Scale integration ──────────────────────────────────────────────────
   const handleReadScale = async () => {
