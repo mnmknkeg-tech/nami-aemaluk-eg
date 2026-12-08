@@ -22,6 +22,8 @@ type LoginMode = 'phone' | 'email';
 
 /** Cookie-first login body: user + flag only — tokens stay in HttpOnly cookies. */
 type AuthSessionResponse = { user?: { id?: string }; authenticated?: boolean };
+/** كلمة المرور صحيحة لحساب بخطوتين: الخادم يطلب رمز التطبيق قبل إصدار الرمزين. */
+type AuthLoginResponse = AuthSessionResponse & { requires2FA?: boolean; challenge?: string };
 
 export default function LoginPage() {
   const router = useRouter();
@@ -29,6 +31,9 @@ export default function LoginPage() {
   const [phone, setPhone] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  // غير فارغة = الخادم طلب الخطوة الثانية وينتظر رمز التطبيق.
+  const [twofaChallenge, setTwofaChallenge] = useState('');
+  const [code, setCode] = useState('');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
 
@@ -41,6 +46,27 @@ export default function LoginPage() {
         typeof window !== 'undefined'
           ? new URLSearchParams(window.location.search).get('returnTo')
           : null;
+      // استكمال الدخول الثنائي: رمز التطبيق (أو رمز الاسترداد) يُستبدل برمزين
+      // عبر نقطة مخصصة، والجلسة تكمل من نفس الكوكيز.
+      if (twofaChallenge) {
+        const done = await api.post<{ data?: AuthSessionResponse }>('/auth/2fa/login', {
+          challenge: twofaChallenge,
+          code: code.trim(),
+        });
+        const doneData = done?.data;
+        if (doneData?.user?.id || doneData?.authenticated) {
+          markSessionActive();
+          try {
+            sessionStorage.setItem('mnmknk_welcome', JSON.stringify({ type: 'login' }));
+          } catch {
+            /* ignore */
+          }
+          router.push(safeReturnTo(returnTo));
+        } else {
+          setError('استجابة غير صحيحة من الخادم');
+        }
+        return;
+      }
       const payload =
         mode === 'phone'
           ? (() => {
@@ -51,8 +77,14 @@ export default function LoginPage() {
             })()
           : { email, password };
       // The backend always wraps payloads: { success, data: { user, ... } }.
-      const body = await api.post<{ data?: AuthSessionResponse }>('/auth/login', payload);
+      const body = await api.post<{ data?: AuthLoginResponse }>('/auth/login', payload);
       const data = body?.data;
+      // حساب بخطوتين؟ لا توجد رموز في الرد — انتقل لشاشة الرمز بدل رسالة خاطئة.
+      if (data?.requires2FA && data.challenge) {
+        setTwofaChallenge(data.challenge);
+        setCode('');
+        return;
+      }
       // Cookie-first: the HttpOnly cookies are the credential. The response
       // body only carries the session user — never tokens — so success here
       // is detected by the user payload, not by a token field.
@@ -98,41 +130,72 @@ export default function LoginPage() {
         </div>
 
         {/* مبدّل طريقة الدخول — الموبايل هي الطريقة الأساسية، والبريد للحسابات القديمة */}
-        <div className="grid grid-cols-2 gap-2 p-1 bg-slate-100 dark:bg-slate-800 rounded-xl mb-6">
-          <button
-            type="button"
-            onClick={() => {
-              setMode('phone');
-              setError('');
-            }}
-            className={`flex items-center justify-center gap-2 py-2.5 rounded-lg text-sm font-bold transition-colors ${
-              mode === 'phone'
-                ? 'bg-white dark:bg-slate-900 text-brand-cyan shadow-sm'
-                : 'text-slate-500 hover:text-slate-700 dark:hover:text-slate-300'
-            }`}
-          >
-            <Smartphone className="w-4 h-4" />
-            بالموبايل
-          </button>
-          <button
-            type="button"
-            onClick={() => {
-              setMode('email');
-              setError('');
-            }}
-            className={`flex items-center justify-center gap-2 py-2.5 rounded-lg text-sm font-bold transition-colors ${
-              mode === 'email'
-                ? 'bg-white dark:bg-slate-900 text-brand-cyan shadow-sm'
-                : 'text-slate-500 hover:text-slate-700 dark:hover:text-slate-300'
-            }`}
-          >
-            <AtSign className="w-4 h-4" />
-            بالبريد الإلكتروني
-          </button>
-        </div>
+        {!twofaChallenge && (
+          <div className="grid grid-cols-2 gap-2 p-1 bg-slate-100 dark:bg-slate-800 rounded-xl mb-6">
+            <button
+              type="button"
+              onClick={() => {
+                setMode('phone');
+                setError('');
+              }}
+              className={`flex items-center justify-center gap-2 py-2.5 rounded-lg text-sm font-bold transition-colors ${
+                mode === 'phone'
+                  ? 'bg-white dark:bg-slate-900 text-brand-cyan shadow-sm'
+                  : 'text-slate-500 hover:text-slate-700 dark:hover:text-slate-300'
+              }`}
+            >
+              <Smartphone className="w-4 h-4" />
+              بالموبايل
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setMode('email');
+                setError('');
+              }}
+              className={`flex items-center justify-center gap-2 py-2.5 rounded-lg text-sm font-bold transition-colors ${
+                mode === 'email'
+                  ? 'bg-white dark:bg-slate-900 text-brand-cyan shadow-sm'
+                  : 'text-slate-500 hover:text-slate-700 dark:hover:text-slate-300'
+              }`}
+            >
+              <AtSign className="w-4 h-4" />
+              بالبريد الإلكتروني
+            </button>
+          </div>
+        )}
 
         <form className="space-y-4" onSubmit={submit}>
-          {mode === 'phone' ? (
+          {twofaChallenge ? (
+            <div>
+              <label className="block text-sm font-semibold mb-2">رمز التحقق بخطوتين</label>
+              <input
+                type="text"
+                inputMode="numeric"
+                autoComplete="one-time-code"
+                dir="ltr"
+                maxLength={10}
+                value={code}
+                onChange={(e) => setCode(e.target.value)}
+                className="w-full bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl py-4 text-center font-bold text-lg tracking-[0.35em] focus:border-brand-cyan outline-none transition-colors"
+                placeholder="000000"
+              />
+              <p className="text-[11px] text-slate-400 font-semibold mt-1.5">
+                افتح تطبيق المصادقة واكتب الرمز المكوّن من 6 أرقام — رموز الاسترداد تعمل أيضاً.
+              </p>
+              <button
+                type="button"
+                onClick={() => {
+                  setTwofaChallenge('');
+                  setCode('');
+                  setError('');
+                }}
+                className="text-brand-cyan font-semibold text-xs hover:underline mt-2"
+              >
+                رجوع وتغيير الحساب
+              </button>
+            </div>
+          ) : mode === 'phone' ? (
             <div>
               <label className="block text-sm font-semibold mb-2">رقم الموبايل</label>
               <div className="flex" dir="ltr">
@@ -193,7 +256,7 @@ export default function LoginPage() {
             className="w-full py-4 rounded-xl bg-brand-gradient text-white font-semibold hover:shadow-glow-cyan transition-all flex items-center justify-center gap-2 disabled:opacity-60"
           >
             {loading ? <Loader2 className="w-5 h-5 animate-spin" /> : <LogIn className="w-5 h-5" />}
-            {loading ? 'جاري الدخول...' : 'دخول'}
+            {loading ? 'جاري الدخول...' : twofaChallenge ? 'تأكيد الدخول' : 'دخول'}
           </button>
         </form>
 

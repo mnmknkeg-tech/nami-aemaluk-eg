@@ -9,7 +9,6 @@ import {
   Truck,
   CheckCircle,
   Clock,
-  MapPin,
   Store,
   Phone,
   ArrowLeft,
@@ -39,19 +38,13 @@ interface OrderData {
   paymentMethod?: string;
   createdAt: string;
   updatedAt?: string;
-  shop?: { name: string; phone?: string; logo?: string };
+  shop?: { name: string; phone?: string; logo?: string; slug?: string };
   items?: OrderItem[];
-  customer?: {
-    name: string;
-    phone: string;
-    city: string;
-    district?: string;
-    address: string;
-    notes?: string;
-  };
-  courier?: { name: string; phone?: string };
   deliveryFee?: number;
   deliveryZone?: string;
+  // لا حقول عميل أو مندوب هنا: هذه واجهة عامة يصلها أي شخص صاحب رابط التتبع،
+  // والخادم لا يرسل هذه الحقول أصلاً — إبقاؤها في الواجهة يجعل أي توسعة
+  // مستقبلية للرد تسرب العنوان والهاتف علنية فورية.
 }
 
 const STATUS_STEPS = [
@@ -120,7 +113,7 @@ export default function TrackOrderPage() {
   );
 
   const fromParam = searchParams?.get('from');
-  const shopSlugParam = searchParams?.get('shopSlug') || (order as any)?.shop?.slug;
+  const shopSlugParam = searchParams?.get('shopSlug') || order?.shop?.slug;
   const isFromMerchantSite = Boolean(fromParam || shopSlugParam);
   const homeUrl = fromParam || (shopSlugParam ? `/site/${shopSlugParam}` : '/');
   const shopName = order?.shop?.name || '';
@@ -308,26 +301,6 @@ export default function TrackOrderPage() {
         </div>
       )}
 
-      {/* Courier info */}
-      {order.courier && currentStatus === 'OUT_FOR_DELIVERY' && (
-        <div className="bg-cyan-500/5 border border-cyan-500/20 rounded-2xl p-5 mb-6">
-          <div className="flex items-center gap-3">
-            <Truck className="w-6 h-6 text-cyan-500" />
-            <div>
-              <p className="font-bold text-sm">المندوب: {order.courier.name}</p>
-              {order.courier.phone && (
-                <a
-                  href={`tel:${order.courier.phone}`}
-                  className="text-cyan-500 text-xs font-bold hover:underline"
-                >
-                  {order.courier.phone}
-                </a>
-              )}
-            </div>
-          </div>
-        </div>
-      )}
-
       {/* Items */}
       <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-5 md:p-6 mb-6">
         <h2 className="text-lg font-bold mb-4">المنتجات</h2>
@@ -384,40 +357,6 @@ export default function TrackOrderPage() {
           </div>
         </div>
       </div>
-
-      {/* Delivery info */}
-      {order.customer && (
-        <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-5 md:p-6 mb-6">
-          <h2 className="flex items-center gap-2 text-lg font-bold mb-4">
-            <MapPin className="w-5 h-5 text-brand-cyan" />
-            بيانات التوصيل
-          </h2>
-          <div className="space-y-2 text-sm font-semibold">
-            <div className="flex gap-2">
-              <span className="text-slate-500">الاسم:</span>
-              <span>{order.customer.name}</span>
-            </div>
-            <div className="flex gap-2">
-              <span className="text-slate-500">الهاتف:</span>
-              <span dir="ltr">{order.customer.phone}</span>
-            </div>
-            <div className="flex gap-2">
-              <span className="text-slate-500">العنوان:</span>
-              <span>
-                {order.customer.city}
-                {order.customer.district ? ` - ${order.customer.district}` : ''} -{' '}
-                {order.customer.address}
-              </span>
-            </div>
-            {order.customer.notes && (
-              <div className="flex gap-2">
-                <span className="text-slate-500">ملاحظات:</span>
-                <span>{order.customer.notes}</span>
-              </div>
-            )}
-          </div>
-        </div>
-      )}
 
       <div className="text-center">
         <Link

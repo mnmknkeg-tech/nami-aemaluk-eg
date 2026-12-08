@@ -116,16 +116,9 @@ export function MarketProductConfigurator({
     return raw
       .filter(
         (s) =>
-          !(
-            s &&
-            typeof s === 'object' &&
-            Number.isFinite(Number(s.price)) &&
-            Number(s.price) > 0
-          )
+          !(s && typeof s === 'object' && Number.isFinite(Number(s.price)) && Number(s.price) > 0)
       )
-      .map((s: any) =>
-        typeof s === 'string' ? s : s?.name || s?.label || String(s)
-      )
+      .map((s: any) => (typeof s === 'string' ? s : s?.name || s?.label || String(s)))
       .filter(Boolean);
   }, [product]);
 
@@ -177,7 +170,9 @@ export function MarketProductConfigurator({
   }, [product]);
 
   const isColorValue = (v?: string): boolean =>
-    !!v && (/^#([0-9a-f]{3}|[0-9a-f]{4}|[0-9a-f]{6}|[0-9a-f]{8})$/i.test(v.trim()) || /^(rgb|hsl)a?\(/i.test(v.trim()));
+    !!v &&
+    (/^#([0-9a-f]{3}|[0-9a-f]{4}|[0-9a-f]{6}|[0-9a-f]{8})$/i.test(v.trim()) ||
+      /^(rgb|hsl)a?\(/i.test(v.trim()));
 
   // 2. استخراج الإضافات (addons)
   const normalizedAddons: AddonOption[] = useMemo(() => {
@@ -273,7 +268,15 @@ export function MarketProductConfigurator({
     const priced = pricedSizes.find((s) => s.id === selectedPricedSizeId);
     if (priced && typeof priced.price === 'number' && priced.price > 0) return priced.price;
     return basePrice;
-  }, [currentGroup, selectedSizeId, selectedPackId, packs, pricedSizes, selectedPricedSizeId, basePrice]);
+  }, [
+    currentGroup,
+    selectedSizeId,
+    selectedPackId,
+    packs,
+    pricedSizes,
+    selectedPricedSizeId,
+    basePrice,
+  ]);
 
   const addonsTotal = useMemo(() => {
     return Object.values(selectedAddons).reduce((sum, a) => sum + (Number(a.price) || 0), 0);
@@ -332,8 +335,7 @@ export function MarketProductConfigurator({
         price: curSize?.price,
       };
     } else if (pricedSizes.length > 0) {
-      const priced =
-        pricedSizes.find((s) => s.id === selectedPricedSizeId) || pricedSizes[0];
+      const priced = pricedSizes.find((s) => s.id === selectedPricedSizeId) || pricedSizes[0];
       variantSelection = {
         size: priced.label,
         sizeLabel: priced.label,
@@ -356,8 +358,12 @@ export function MarketProductConfigurator({
     }));
 
     if (customerNote.trim()) {
+      // سقف عملي لملاحظة الصنف: يمنع نصوصاً ضخمة من السفر داخل السلة إلى كل
+      // شاشات الطلب والتقارير. الحقن كإضافة سعرها صفر يبقى مسار التوافق
+      // الخلفي حتى يتسع الرد الخلفي لحقل ملاحظات مستقل.
+      const note = customerNote.trim().slice(0, 200);
       addonsPayload.push({
-        name: `ملاحظة: ${customerNote.trim()}`,
+        name: `ملاحظة: ${note}`,
         price: 0,
         variant: undefined,
       });
@@ -409,17 +415,13 @@ export function MarketProductConfigurator({
         <span className="min-w-7 text-center text-base font-black text-slate-900 dark:text-white">
           {quantity}
           {maxQuantity ? (
-            <span className="block text-[10px] font-bold text-slate-400">
-              متاح {maxQuantity}
-            </span>
+            <span className="block text-[10px] font-bold text-slate-400">متاح {maxQuantity}</span>
           ) : null}
         </span>
         <button
           type="button"
           onClick={() =>
-            setQuantity((value) =>
-              maxQuantity ? Math.min(value + 1, maxQuantity) : value + 1
-            )
+            setQuantity((value) => (maxQuantity ? Math.min(value + 1, maxQuantity) : value + 1))
           }
           className="grid h-10 w-10 place-items-center rounded-xl bg-slate-100 dark:bg-slate-700 text-slate-700 dark:text-slate-300 transition hover:bg-slate-200 dark:hover:bg-slate-600"
           aria-label="زيادة الكمية"
@@ -794,7 +796,11 @@ export function MarketProductConfigurator({
                         type="checkbox"
                         checked={isSelected}
                         onChange={() => {
-                          if (hasSubVariants && addon.variants?.[0]) {
+                          // إلغاء التحديد يحذف الاختيار الحالي أياً كان الخيار المختار —
+                          // تمرير الخيار الأول هنا كان يبدّله بصمت بدل حذفه.
+                          if (isSelected) {
+                            toggleAddon(addon);
+                          } else if (hasSubVariants && addon.variants?.[0]) {
                             toggleAddon(addon, addon.variants[0]);
                           } else {
                             toggleAddon(addon);
@@ -855,9 +861,15 @@ export function MarketProductConfigurator({
           type="text"
           value={customerNote}
           onChange={(e) => setCustomerNote(e.target.value)}
+          maxLength={200}
           placeholder="مثال: كاتشب زيادة، بدون بصل، خفيف شطة..."
           className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs font-semibold placeholder:text-slate-400 outline-none focus:border-brand-cyan transition-colors"
         />
+        {customerNote.length > 160 && (
+          <p className="text-[10px] text-amber-500 font-semibold text-left" dir="ltr">
+            {customerNote.length}/200
+          </p>
+        )}
       </div>
 
       {/* ── اقتراحات «ضيف على طلبك» — من نفس المتجر ── */}
@@ -912,7 +924,11 @@ export function MarketProductConfigurator({
                             : 'bg-brand-cyan text-black hover:opacity-85'
                         }`}
                       >
-                        {isQuickAdded ? <Check className="w-4 h-4" /> : <Plus className="w-4 h-4" />}
+                        {isQuickAdded ? (
+                          <Check className="w-4 h-4" />
+                        ) : (
+                          <Plus className="w-4 h-4" />
+                        )}
                       </button>
                     </div>
                   </div>

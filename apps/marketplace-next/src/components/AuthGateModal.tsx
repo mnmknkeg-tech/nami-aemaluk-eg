@@ -40,6 +40,9 @@ export function AuthGateModal({
   const [name, setName] = useState('');
   const [phone, setPhone] = useState('');
   const [password, setPassword] = useState('');
+  // غير فارغة = الدخول وصل لخطوة الرمز الثنائي وينتظر رمز التطبيق.
+  const [twofaChallenge, setTwofaChallenge] = useState('');
+  const [code, setCode] = useState('');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
 
@@ -50,6 +53,8 @@ export function AuthGateModal({
       setName('');
       setPhone('');
       setPassword('');
+      setTwofaChallenge('');
+      setCode('');
       setError('');
       setLoading(false);
     }
@@ -76,6 +81,21 @@ export function AuthGateModal({
       setError('');
       setLoading(true);
       try {
+        // استكمال الدخول الثنائي: رمز التطبيق يُستبدل برمزين عبر النقطة المخصصة.
+        if (twofaChallenge) {
+          const done = await api.post<{
+            data?: { user?: { id?: string }; authenticated?: boolean };
+          }>('/auth/2fa/login', { challenge: twofaChallenge, code: code.trim() });
+          if (!done?.data?.user?.id && !done?.data?.authenticated) {
+            setError('استجابة غير صحيحة من الخادم');
+            return;
+          }
+          markSessionActive();
+          window.dispatchEvent(new Event('ray-session-changed'));
+          onAuthSuccess();
+          onClose();
+          return;
+        }
         const normalized = normalizeEgyptianPhone(phone);
         if (!normalized) {
           throw new Error('رقم موبايل مصري غير صحيح — اكتب الرقم زي 01012345678');
@@ -88,7 +108,20 @@ export function AuthGateModal({
             role: 'CUSTOMER',
           });
         } else {
-          await api.post('/auth/login', { phone: normalized, password });
+          const body = await api.post<{
+            data?: {
+              user?: { id?: string };
+              authenticated?: boolean;
+              requires2FA?: boolean;
+              challenge?: string;
+            };
+          }>('/auth/login', { phone: normalized, password });
+          // حساب بخطوتين؟ كلمة المرور صحيحة — اطلب رمز التطبيق بدل رسالة خاطئة.
+          if (body?.data?.requires2FA && body.data.challenge) {
+            setTwofaChallenge(body.data.challenge);
+            setCode('');
+            return;
+          }
         }
         // كوكيز الجلسة HttpOnly بترجع مع الرد — علّم الجلسة نشطة وبلّغ
         // الناف بار إن الحالة اتغيرت.
@@ -102,7 +135,7 @@ export function AuthGateModal({
         setLoading(false);
       }
     },
-    [mode, name, phone, password, onAuthSuccess, onClose]
+    [twofaChallenge, code, mode, name, phone, password, onAuthSuccess, onClose]
   );
 
   if (!open) return null;
@@ -146,79 +179,117 @@ export function AuthGateModal({
         </div>
 
         {/* مبدّل: حساب جديد / دخول */}
-        <div className="grid grid-cols-2 gap-2 p-1 bg-slate-100 dark:bg-slate-800 rounded-xl mb-4">
-          <button
-            type="button"
-            onClick={() => {
-              setMode('signup');
-              setError('');
-            }}
-            className={`flex items-center justify-center gap-1.5 py-2 rounded-lg text-xs font-bold transition-colors ${
-              mode === 'signup'
-                ? 'bg-white dark:bg-slate-900 text-brand-cyan shadow-sm'
-                : 'text-slate-500'
-            }`}
-          >
-            <UserPlus className="w-3.5 h-3.5" />
-            حساب جديد
-          </button>
-          <button
-            type="button"
-            onClick={() => {
-              setMode('login');
-              setError('');
-            }}
-            className={`flex items-center justify-center gap-1.5 py-2 rounded-lg text-xs font-bold transition-colors ${
-              mode === 'login'
-                ? 'bg-white dark:bg-slate-900 text-brand-cyan shadow-sm'
-                : 'text-slate-500'
-            }`}
-          >
-            <LogIn className="w-3.5 h-3.5" />
-            تسجيل الدخول
-          </button>
-        </div>
+        {!twofaChallenge && (
+          <div className="grid grid-cols-2 gap-2 p-1 bg-slate-100 dark:bg-slate-800 rounded-xl mb-4">
+            <button
+              type="button"
+              onClick={() => {
+                setMode('signup');
+                setError('');
+              }}
+              className={`flex items-center justify-center gap-1.5 py-2 rounded-lg text-xs font-bold transition-colors ${
+                mode === 'signup'
+                  ? 'bg-white dark:bg-slate-900 text-brand-cyan shadow-sm'
+                  : 'text-slate-500'
+              }`}
+            >
+              <UserPlus className="w-3.5 h-3.5" />
+              حساب جديد
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setMode('login');
+                setError('');
+              }}
+              className={`flex items-center justify-center gap-1.5 py-2 rounded-lg text-xs font-bold transition-colors ${
+                mode === 'login'
+                  ? 'bg-white dark:bg-slate-900 text-brand-cyan shadow-sm'
+                  : 'text-slate-500'
+              }`}
+            >
+              <LogIn className="w-3.5 h-3.5" />
+              تسجيل الدخول
+            </button>
+          </div>
+        )}
 
         <form className="space-y-3" onSubmit={submit}>
-          {mode === 'signup' && (
-            <div className="relative">
-              <User className="absolute right-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
-              <input
-                type="text"
-                value={name}
-                onChange={(e) => setName(e.target.value)}
-                className={`${inputBase} pr-10`}
-                placeholder="اسمك"
-                required
-              />
+          {twofaChallenge ? (
+            <div>
+              <div className="relative">
+                <Lock className="absolute right-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
+                <input
+                  type="text"
+                  inputMode="numeric"
+                  autoComplete="one-time-code"
+                  dir="ltr"
+                  maxLength={10}
+                  value={code}
+                  onChange={(e) => setCode(e.target.value)}
+                  className={`${inputBase} pr-10 text-center tracking-[0.35em] font-bold`}
+                  placeholder="000000"
+                  required
+                />
+              </div>
+              <p className="text-[11px] text-slate-400 font-semibold mt-1.5">
+                افتح تطبيق المصادقة واكتب الرمز المكوّن من 6 أرقام — رموز الاسترداد تعمل أيضاً.
+              </p>
+              <button
+                type="button"
+                onClick={() => {
+                  setTwofaChallenge('');
+                  setCode('');
+                  setError('');
+                }}
+                className="text-brand-cyan font-semibold text-xs hover:underline mt-2"
+              >
+                رجوع
+              </button>
             </div>
+          ) : (
+            <>
+              {mode === 'signup' && (
+                <div className="relative">
+                  <User className="absolute right-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
+                  <input
+                    type="text"
+                    value={name}
+                    onChange={(e) => setName(e.target.value)}
+                    className={`${inputBase} pr-10`}
+                    placeholder="اسمك"
+                    required
+                  />
+                </div>
+              )}
+              <div className="flex" dir="ltr">
+                <span className="inline-flex items-center justify-center min-w-[58px] px-3 rounded-r-xl border border-l-0 border-slate-200 dark:border-slate-700 bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 font-bold text-sm select-none">
+                  +20
+                </span>
+                <input
+                  type="tel"
+                  inputMode="numeric"
+                  autoComplete="tel-national"
+                  value={phone}
+                  onChange={(e) => setPhone(e.target.value)}
+                  className={`${inputBase} rounded-l-none`}
+                  placeholder="01012345678"
+                  required
+                />
+              </div>
+              <div className="relative">
+                <Lock className="absolute right-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
+                <input
+                  type="password"
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  className={`${inputBase} pr-10`}
+                  placeholder="كلمة المرور"
+                  required
+                />
+              </div>
+            </>
           )}
-          <div className="flex" dir="ltr">
-            <span className="inline-flex items-center justify-center min-w-[58px] px-3 rounded-r-xl border border-l-0 border-slate-200 dark:border-slate-700 bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 font-bold text-sm select-none">
-              +20
-            </span>
-            <input
-              type="tel"
-              inputMode="numeric"
-              autoComplete="tel-national"
-              value={phone}
-              onChange={(e) => setPhone(e.target.value)}
-              className={`${inputBase} rounded-l-none`}
-              placeholder="01012345678"
-              required
-            />
-          </div>
-          <div className="relative">
-            <Lock className="absolute right-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
-            <input
-              type="password"
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              className={`${inputBase} pr-10`}
-              placeholder="كلمة المرور"
-              required
-            />
-          </div>
           {error && (
             <div className="flex items-center gap-2 text-red-500 text-xs font-semibold bg-red-50 dark:bg-red-900/20 p-3 rounded-lg">
               <AlertCircle className="w-4 h-4 flex-shrink-0" />
@@ -237,7 +308,13 @@ export function AuthGateModal({
             ) : (
               <LogIn className="w-4 h-4" />
             )}
-            {loading ? 'لحظة...' : mode === 'signup' ? 'اعمل الحساب وأضف للسلة' : 'دخول وأضف للسلة'}
+            {loading
+              ? 'لحظة...'
+              : twofaChallenge
+                ? 'تأكيد الدخول'
+                : mode === 'signup'
+                  ? 'اعمل الحساب وأضف للسلة'
+                  : 'دخول وأضف للسلة'}
           </button>
         </form>
 
