@@ -19,6 +19,7 @@ import {
 import { StructuredAiPatch } from '../types/ai';
 import type { ActivityTemplateMeta } from '../data/templates/allActivities/types';
 import type { BuilderPublishState } from './hooks/useBuilderPublishing';
+import type { CodeEditOp, CodeSelectionInfo } from '@ray-eg/shared/builder';
 
 export type EditingModeId = 'visual' | 'html_only' | 'css_only' | 'full_code';
 
@@ -134,6 +135,25 @@ export interface BuilderContextType {
   previewWebsite: Website;
   /** True when at least one unsaved code draft exists. */
   hasCodeDrafts: boolean;
+
+  // ── Visual editing of full-site code pages (no-code editor) ─────────────
+  // The bridge inside the preview iframe reports clicks/inline edits; edits
+  // are patched into pages/<slug>/body.html through the code-draft pipeline
+  // (preview overlay → history → autosave → publish).
+  /** Element currently selected on a code-page preview (null = none). */
+  codeSelection: CodeSelectionInfo | null;
+  /** Select/clear a preview element (clears node selection). */
+  selectCodeElement: (info: CodeSelectionInfo | null) => void;
+  /** Apply one visual edit to the active page's code (auto-committed). */
+  applyCodeSiteEdit: (op: CodeEditOp) => void;
+  /** Last visual-edit feedback (errors/success), keyed by seq for toasts. */
+  codeEditNotice: { tone: 'ok' | 'error'; text: string; seq: number } | null;
+  /** Push visual-edit feedback (bridge messages, inspector results). */
+  pushCodeEditNotice: (tone: 'ok' | 'error', text: string) => void;
+  /** Shop id of the builder's shop (used by media uploads in the inspector). */
+  builderShopId: string;
+  /** Exit the builder — commits pending code drafts first. */
+  exitBuilder: () => void;
 
   // Editing mode (Visual / HTML-only / CSS-only / Full-code).
   // The backend is the source of truth for mode capability policy; this

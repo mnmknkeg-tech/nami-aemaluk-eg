@@ -134,7 +134,8 @@ export const FULL_SITE_RUNTIME_JS = String.raw`
     var dishes = [];
     for (var i = 0; i < products.length; i++) dishes.push(mapDish(products[i], i));
 
-    /* نسخة من قالب كارت الموقع تدعم صور المنتجات الحقيقية */
+    /* نسخة من قالب كارت الموقع تدعم صور المنتجات الحقيقية — الكروت المولّدة
+       معلّمة data-ray-generated فمحرر المنشئ مش بيسمح بتحديدها (تتعديل من اللوحة) */
     window.dishCard = function (d) {
       var badge = d.badge
         ? '<span class="badge ' + esc(d.badgeType || '') + '">' + esc(d.badge) + '</span>'
@@ -143,7 +144,7 @@ export const FULL_SITE_RUNTIME_JS = String.raw`
         ? '<img src="' + esc(d.imageUrl) + '" alt="' + esc(d.name) + '" loading="lazy"'
           + ' style="position:absolute;inset:0;width:100%;height:100%;object-fit:cover">'
         : esc(d.emoji || '');
-      return '<article class="dish" data-id="' + esc(d.id) + '">'
+      return '<article class="dish" data-ray-generated="1" data-id="' + esc(d.id) + '">'
         + '<div class="thumb" style="position:relative;overflow:hidden;background:' + esc(d.grad || '#3a1c12') + '">'
         + thumbInner + badge + '</div>'
         + '<div class="d-info">'
@@ -165,9 +166,9 @@ export const FULL_SITE_RUNTIME_JS = String.raw`
     for (var c = 0; c < dishes.length; c++) if (cats.indexOf(dishes[c].cat) < 0) cats.push(dishes[c].cat);
     var filters = document.getElementById('filters');
     if (filters) {
-      var html = '<button class="filter active" data-cat="all">الكل</button>';
+      var html = '<button class="filter active" data-cat="all" data-ray-generated="1">الكل</button>';
       for (var f = 0; f < cats.length; f++) {
-        html += '<button class="filter" data-cat="' + esc(cats[f]) + '">' + esc(cats[f]) + '</button>';
+        html += '<button class="filter" data-cat="' + esc(cats[f]) + '" data-ray-generated="1">' + esc(cats[f]) + '</button>';
       }
       filters.innerHTML = html;
     }
@@ -403,6 +404,81 @@ export const FULL_SITE_RUNTIME_JS = String.raw`
     }
   }
 
+  /* ---------- أقسام المنتجات المولّدة (data-ray-products-grid) ----------
+     بلوك "قسم منتجات اللوحة" اللي التاجر بيضيفه من المحرر بيتملأ هنا بكروت
+     المنتجات الحقيقية + فلاتر التصنيفات، وزرار الإضافة بيستخدم نفس سلة
+     الموقع (window.cart) وإتمام الطلب الحقيقي. كل المولّد معلّم
+     data-ray-generated فالتحرير البصري مش بيقع عليه. */
+  function gridCard(p) {
+    var avail = isAvailable(p);
+    var cat = String(p.category || 'أطباق').trim() || 'أطباق';
+    var thumb = p.imageUrl
+      ? '<div class="ray-thumb"><img src="' + esc(p.imageUrl) + '" alt="' + esc(p.name) + '" loading="lazy"></div>'
+      : '<div class="ray-thumb">' + (EMOJI[cat] || '🍽️') + '</div>';
+    return '<article class="ray-card" data-ray-generated="1" data-id="' + esc(p.id) + '">'
+      + thumb
+      + '<div class="ray-body"><h3>' + esc(p.name) + '</h3>'
+      + (p.description ? '<p class="ray-desc">' + esc(p.description) + '</p>' : '')
+      + '<div class="ray-row"><span class="ray-price">' + money(p.price) + ' ج</span>'
+      + '<button class="ray-add" data-ray-add="' + esc(p.id) + '"'
+      + (avail ? '' : ' disabled')
+      + '>' + (avail ? 'أضف للطلب 🛒' : 'غير متاح') + '</button>'
+      + '</div></div></article>';
+  }
+  function renderGridCards(grid, cat) {
+    var all = state.products || [];
+    var html = '';
+    var shown = 0;
+    for (var i = 0; i < all.length; i++) {
+      var pcat = String(all[i].category || 'أطباق').trim() || 'أطباق';
+      if (cat && cat !== 'all' && pcat !== cat) continue;
+      html += gridCard(all[i]);
+      shown++;
+    }
+    grid.innerHTML = html
+      || '<p style="text-align:center;color:#d6d3d1;grid-column:1/-1">منتجاتك من اللوحة هتظهر هنا تلقائيًا — أضف منتجات وفعّلها على سطح الموقع 👌</p>';
+    return shown;
+  }
+  function renderGeneratedGrids() {
+    var grids = document.querySelectorAll('[data-ray-products-grid]');
+    if (!grids.length) return;
+    for (var g = 0; g < grids.length; g++) renderGridCards(grids[g], 'all');
+    var bars = document.querySelectorAll('[data-ray-products-filters]');
+    for (var b = 0; b < bars.length; b++) {
+      var bar = bars[b];
+      if (bar.getAttribute('data-ray-filters-done')) continue;
+      bar.setAttribute('data-ray-filters-done', '1');
+      var cats = [];
+      var all = state.products || [];
+      for (var i = 0; i < all.length; i++) {
+        var cat = String(all[i].category || 'أطباق').trim() || 'أطباق';
+        if (cats.indexOf(cat) < 0) cats.push(cat);
+      }
+      var html = '<button data-cat="all" data-ray-generated="1" class="ray-on">الكل</button>';
+      for (var c = 0; c < cats.length; c++) {
+        html += '<button data-cat="' + esc(cats[c]) + '" data-ray-generated="1">' + esc(cats[c]) + '</button>';
+      }
+      bar.innerHTML = html;
+      (function (barEl) {
+        barEl.addEventListener('click', function (ev) {
+          var btn = ev.target && ev.target.closest ? ev.target.closest('button[data-cat]') : null;
+          if (!btn || !barEl.contains(btn)) return;
+          var kids = barEl.querySelectorAll('button[data-cat]');
+          for (var k = 0; k < kids.length; k++) kids[k].className = (kids[k] === btn) ? 'ray-on' : '';
+          var section = barEl.closest('[data-ray-section]') || document;
+          var grid = section.querySelector ? section.querySelector('[data-ray-products-grid]') : null;
+          if (grid) renderGridCards(grid, btn.getAttribute('data-cat') || 'all');
+        });
+      })(bar);
+    }
+  }
+  document.addEventListener('click', function (ev) {
+    var btn = ev.target && ev.target.closest ? ev.target.closest('[data-ray-add]') : null;
+    if (!btn) return;
+    ev.preventDefault();
+    window.RaySite.addToCart(btn.getAttribute('data-ray-add'), 1);
+  });
+
   /* ---------- API عامة لمواقع الكود الجديدة ---------- */
   window.RaySite = {
     data: DATA,
@@ -413,6 +489,7 @@ export const FULL_SITE_RUNTIME_JS = String.raw`
       var d = null;
       if (typeof window.findDish === 'function') d = window.findDish(productId);
       if (!d && window.DISHES) { for (var i = 0; i < window.DISHES.length; i++) if (window.DISHES[i].id === productId) d = window.DISHES[i]; }
+      if (!d && state.products) { for (var j = 0; j < state.products.length; j++) { if (state.products[j].id === productId) { var pr = state.products[j]; d = { id: pr.id, name: pr.name, price: Number(pr.price) || 0, available: isAvailable(pr) }; } } }
       if (!d) { say('المنتج مش موجود'); return false; }
       if (window.cart && typeof window.renderCart === 'function') {
         var found = null;
@@ -432,8 +509,10 @@ export const FULL_SITE_RUNTIME_JS = String.raw`
   /* ---------- التشغيل ---------- */
   function init() {
     attachCheckoutOverride();
+    renderGeneratedGrids();
     loadProducts(function (products) {
       if (products && products.length) applyMenuBridge(products);
+      renderGeneratedGrids();
     });
   }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);

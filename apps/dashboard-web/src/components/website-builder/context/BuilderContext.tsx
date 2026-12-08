@@ -43,7 +43,15 @@ import { useBuilderAI } from './hooks/useBuilderAI';
 import { getHomePageId, getInitialBuilderState, normalizeWebsite } from './builderUtils';
 // استيراد نسبي مقصود (برنامج الـ typecheck الجذري بيخلي `@/*` على packages/shared)
 import { readUserId } from '../../../lib/session-keys';
-import { anchorAbsoluteChildren, applyWebsiteFileDrafts } from '@ray-eg/shared/builder';
+import {
+  anchorAbsoluteChildren,
+  applyCodeEditOp,
+  applyWebsiteFileDrafts,
+  readWebsiteFile,
+  writeWebsiteFile,
+  type CodeEditOp,
+  type CodeSelectionInfo,
+} from '@ray-eg/shared/builder';
 
 // Types
 import { BuilderContextType, type BuilderPreviewSnapshot } from './types';
@@ -407,6 +415,112 @@ export const BuilderProvider: React.FC<{
     await publishing.runPublishPipeline();
   }, [publishing, recordHistory]);
 
+  // ── Visual editing of full-site code pages (no-code editing) ─────────────
+  // The canvas preview of a full-site code page runs the editor bridge; it
+  // reports selections and inline text edits here. Every edit is patched
+  // into pages/<slug>/body.html via the code-draft pipeline: draft overlay
+  // (instant preview) → debounced commit → one undoable history entry →
+  // autosave. The merchant's code file stays the single source of truth.
+  const [codeSelection, setCodeSelection] = useState<CodeSelectionInfo | null>(null);
+  const [codeEditNotice, setCodeEditNotice] = useState<{
+    tone: 'ok' | 'error';
+    text: string;
+    seq: number;
+  } | null>(null);
+  const codeNoticeSeqRef = useRef(0);
+  const codeCommitTimerRef = useRef<number | null>(null);
+  const codeCommitRef = useRef<{ path: string; code: string } | null>(null);
+
+  const pushCodeEditNotice = useCallback((tone: 'ok' | 'error', text: string) => {
+    codeNoticeSeqRef.current += 1;
+    setCodeEditNotice({ tone, text, seq: codeNoticeSeqRef.current });
+  }, []);
+
+  /** Commit the latest pending visual edit(s) into history + autosave. */
+  const flushCodeSiteEdits = useCallback((): boolean => {
+    if (codeCommitTimerRef.current) {
+      window.clearTimeout(codeCommitTimerRef.current);
+      codeCommitTimerRef.current = null;
+    }
+    const pending = codeCommitRef.current;
+    codeCommitRef.current = null;
+    if (!pending) return false;
+    const result = writeWebsiteFile(websiteRef.current, pending.path, pending.code);
+    if (!result || result.error || !result.changed) {
+      if (result?.error) pushCodeEditNotice('error', result.error);
+      return false;
+    }
+    recordHistory('تعديل بصري على موقع الكود', result.website);
+    setCodeDraftFile(pending.path, null);
+    return true;
+  }, [recordHistory, setCodeDraftFile, pushCodeEditNotice]);
+
+  const applyCodeSiteEdit = useCallback(
+    (op: CodeEditOp) => {
+      const page = activePage;
+      if (!page) return;
+      const path = `pages/${page.slug || page.id}/body.html`;
+      const current = readWebsiteFile(previewWebsite, path) ?? '';
+      const result = applyCodeEditOp(current, op);
+      if (result.error) {
+        pushCodeEditNotice('error', result.error);
+        return;
+      }
+      // Draft overlay → canvas preview updates instantly; commit follows.
+      setCodeDraftFile(path, result.code);
+      codeCommitRef.current = { path, code: result.code };
+      if (codeCommitTimerRef.current) window.clearTimeout(codeCommitTimerRef.current);
+      codeCommitTimerRef.current = window.setTimeout(() => {
+        codeCommitTimerRef.current = null;
+        flushCodeSiteEdits();
+      }, 700);
+      pushCodeEditNotice('ok', 'تم التعديل ✅ بيتسجل في كود الصفحة وبيتحفظ تلقائيًا');
+    },
+    [activePage, previewWebsite, setCodeDraftFile, flushCodeSiteEdits, pushCodeEditNotice]
+  );
+
+  const { setSelectedNodeId: setNodeSelection } = componentOps;
+  const selectCodeElement = useCallback(
+    (info: CodeSelectionInfo | null) => {
+      setCodeSelection(info);
+      if (info) {
+        setNodeSelection(null);
+        // Match tree-node selection UX: the inspector opens on mobile too.
+        setIsMobileInspectorOpen(true);
+      }
+    },
+    [setNodeSelection, setIsMobileInspectorOpen]
+  );
+
+  // Tree selection and code-element selection are mutually exclusive.
+  useEffect(() => {
+    if (componentOps.selectedNodeId) setCodeSelection(null);
+  }, [componentOps.selectedNodeId]);
+  // Switching pages always drops the preview selection.
+  useEffect(() => {
+    setCodeSelection(null);
+  }, [activePageId]);
+
+  /** Exit: commit pending visual/code edits and persist before navigating. */
+  const exitBuilder = useCallback(() => {
+    void (async () => {
+      flushCodeSiteEdits();
+      const drafts = codeDraftsRef.current;
+      if (Object.keys(drafts).length > 0) {
+        const next = applyWebsiteFileDrafts(websiteRef.current, drafts);
+        if (next !== websiteRef.current) {
+          recordHistory('تطبيق تعديلات الكود غير المحفوظة قبل الخروج', next);
+        }
+      }
+      try {
+        await saveDraftWithWebsite(true);
+      } catch {
+        // Exit anyway — the local backup + autosave effect keep a copy.
+      }
+      onExit?.();
+    })();
+  }, [flushCodeSiteEdits, recordHistory, saveDraftWithWebsite, onExit]);
+
   // ── AI sub-hook ──────────────────────────────────────────────────────────
   const aiOps = useBuilderAI({
     website,
@@ -610,14 +724,24 @@ export const BuilderProvider: React.FC<{
         previewWebsite,
         hasCodeDrafts,
 
+        // Visual editing of full-site code pages
+        codeSelection,
+        selectCodeElement,
+        applyCodeSiteEdit,
+        codeEditNotice,
+        pushCodeEditNotice,
+        builderShopId,
+        exitBuilder,
+
         // AI
         ...aiOps,
 
         // Cart & Commerce
         ...cart,
 
-        // Layout & Real URLs
-        onExit,
+        // Layout & Real URLs (onExit = exitBuilder: pending code edits are
+        // committed and saved before navigating away)
+        onExit: exitBuilder,
         isFocusMode,
         setIsFocusMode,
         toggleFocusMode,

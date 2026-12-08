@@ -9,6 +9,7 @@ export * from './publishedParity';
 export * from './cartPolicy';
 export * from './codeFiles';
 export * from './fullSite';
+export * from './fullSiteVisual';
 export * from './responsiveViewport';
 export * from './previewViewport';
 export * from './websiteTree';

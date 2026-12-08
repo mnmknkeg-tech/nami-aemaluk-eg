@@ -1,4 +1,4 @@
-import React, { useCallback, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useBuilder } from '../../context/BuilderContext';
 import { ComponentRenderer } from './ComponentRenderer';
@@ -27,10 +27,16 @@ export const CanvasArea: React.FC = () => {
     selectNode,
     isRtl,
     isThemeLoading,
+    codeSelection,
+    selectCodeElement,
+    applyCodeSiteEdit,
+    pushCodeEditNotice,
+    codeEditNotice,
   } = useBuilder();
   const canvasContainerRef = useRef<HTMLDivElement>(null);
   const previewFrameRef = useRef<HTMLIFrameElement>(null);
   const [previewFrameRoot, setPreviewFrameRoot] = useState<HTMLElement | null>(null);
+  const fullSiteFrameRef = useRef<HTMLIFrameElement>(null);
   // Per-page opt-out: when a page's body code is a FULL site (own scripts),
   // the component tree is empty — the canvas previews the real standalone
   // document instead. The merchant can still flip back to the tree view.
@@ -49,11 +55,81 @@ export const CanvasArea: React.FC = () => {
             // Preview carries the shop id so the injected runtime pulls the
             // merchant's live dashboard products through the relative /api/v1
             // proxy — the same runtime the published site uses.
-            { shop: { id: website.tenantId, name: website.name || '' } }
+            { shop: { id: website.tenantId, name: website.name || '' } },
+            // The editor bridge powers the no-code layer: click to select,
+            // double-click to edit text. Published documents never get it.
+            { editor: true }
           )
         : '',
     [hasFullSiteCode, showTreeView, pageBodyCode, website.name, website.tenantId, activePage?.name]
   );
+
+  // ── Editor bridge ⇄ builder messages ──────────────────────────────────────
+  const codeSelectionRef = useRef(codeSelection);
+  useEffect(() => {
+    codeSelectionRef.current = codeSelection;
+  }, [codeSelection]);
+
+  useEffect(() => {
+    const onMessage = (event: MessageEvent) => {
+      const data = event.data as { source: string; type: string; payload?: any; op?: any } | null;
+      if (!data || typeof data !== 'object') return;
+      if (data.source === 'ray-code-bridge') {
+        if (data.type === 'select' && data.payload) {
+          selectCodeElement(data.payload as never);
+        } else if (data.type === 'editing' && data.payload) {
+          selectCodeElement(data.payload as never);
+        } else if (data.type === 'deselect') {
+          selectCodeElement(null);
+        } else if (data.type === 'generated') {
+          selectCodeElement(null);
+          pushCodeEditNotice(
+            'error',
+            data.payload?.message || 'العنصر بيتولّد من منتجات اللوحة — عدّله من اللوحة'
+          );
+        } else if (data.type === 'edit') {
+          // Bridge wraps the op in payload: { op: CodeEditOp }
+          const op = (data.op || data.payload?.op) as never;
+          if (op) applyCodeSiteEdit(op);
+        } else if (data.type === 'ready' && codeSelectionRef.current) {
+          // The preview just (re)loaded — restore the active selection.
+          try {
+            fullSiteFrameRef.current?.contentWindow?.postMessage(
+              { source: 'ray-code-editor', type: 'select', path: codeSelectionRef.current.path },
+              '*'
+            );
+          } catch {
+            // non-fatal
+          }
+        }
+      }
+    };
+    window.addEventListener('message', onMessage);
+    return () => window.removeEventListener('message', onMessage);
+  }, [selectCodeElement, applyCodeSiteEdit, pushCodeEditNotice]);
+
+  // After (re)loading the preview document, restore the active selection so
+  // the merchant keeps context across the draft-commit reload.
+  useEffect(() => {
+    if (!hasFullSiteCode || showTreeView || !codeSelection) return;
+    try {
+      fullSiteFrameRef.current?.contentWindow?.postMessage(
+        { source: 'ray-code-editor', type: 'select', path: codeSelection.path },
+        '*'
+      );
+    } catch {
+      // cross-context postMessage failures are non-fatal
+    }
+  }, [fullSiteDoc, hasFullSiteCode, showTreeView, codeSelection]);
+
+  // Toast auto-dismiss (the notice itself lives in the context).
+  const [noticeVisible, setNoticeVisible] = useState(false);
+  useEffect(() => {
+    if (!codeEditNotice) return;
+    setNoticeVisible(true);
+    const timer = window.setTimeout(() => setNoticeVisible(false), 3200);
+    return () => window.clearTimeout(timer);
+  }, [codeEditNotice]);
 
   const initializePreviewFrame = useCallback(() => {
     const frameDocument = previewFrameRef.current?.contentDocument;
@@ -134,8 +210,10 @@ export const CanvasArea: React.FC = () => {
           )}
 
           {/* Full-site code pages: banner + live standalone preview instead of
-              the (empty) component tree. Editing happens in the code
-              environment; this preview reloads as code drafts stream in. */}
+              the (empty) component tree. The no-code editor works right on
+              this preview: click = select (inspector on the right), double-
+              click = edit text in place. Code edits still happen in the code
+              environment; the preview reloads as code drafts stream in. */}
           {hasFullSiteCode && (
             <div
               className="w-full bg-amber-50 border-b border-amber-200 px-4 py-2 flex items-center justify-between gap-3 text-[11px] text-amber-900 shrink-0"
@@ -144,7 +222,7 @@ export const CanvasArea: React.FC = () => {
               <span className="min-w-0 flex-1">
                 {showTreeView
                   ? 'دي شجرة المكونات — لكن الموقع ده مكتوب بالكود بالكامل، فشجرتها فاضية.'
-                  : 'معاينة حية للموقع المكتوب بالكود — عدّل من بيئة الكود (pages/<slug>/body.html) والمعاينة بتتحدث فورًا، والمنيو بيجيب منتجات اللوحة تلقائيًا.'}
+                  : 'موقع مكتوب بالكود ومعروض حيًّا — دوس على أي عنصر تعدّله من المحرر (نص/صورة/لوجو/روابط)، ودوس دبل كليك تعدّل النص مكانه. أضف أقسام جاهزة من لوحة العناصر، والمنيو بيجيب منتجات اللوحة تلقائيًا.'}
               </span>
               <button
                 type="button"
@@ -161,9 +239,11 @@ export const CanvasArea: React.FC = () => {
           {hasFullSiteCode && !showTreeView ? (
             /* Real standalone document: merchant scripts execute natively, the
                injected runtime wires products + real orders exactly like the
-               published /{slug}/app route. */
+               published /{slug}/app route, and the editor bridge enables the
+               no-code selection layer. */
             <iframe
               key={`${activePage?.id || 'page'}:${viewport}`}
+              ref={fullSiteFrameRef}
               title="معاينة الموقع المكتوب بالكود"
               aria-label="معاينة حية للموقع الكامل"
               srcDoc={fullSiteDoc}
@@ -232,6 +312,22 @@ export const CanvasArea: React.FC = () => {
 
       {/* Breadcrumb / Path Overlay at bottom */}
       <SelectionOverlay />
+
+      {/* Visual-edit feedback toast (code-site no-code editing) */}
+      {codeEditNotice && noticeVisible && (
+        <div
+          key={codeEditNotice.seq}
+          role="status"
+          className={`fixed bottom-16 left-1/2 -translate-x-1/2 z-40 max-w-[90vw] rounded-full px-4 py-2 text-xs font-semibold shadow-lg border ${
+            codeEditNotice.tone === 'error'
+              ? 'bg-red-50 border-red-200 text-red-800'
+              : 'bg-emerald-50 border-emerald-200 text-emerald-800'
+          }`}
+          style={{ direction: 'rtl' }}
+        >
+          {codeEditNotice.text}
+        </div>
+      )}
     </main>
   );
 };

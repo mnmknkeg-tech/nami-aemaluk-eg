@@ -1,6 +1,20 @@
 import React, { useState } from 'react';
-import { Sparkles, Paintbrush, Layers, ChevronLeft, ChevronRight, X, Check } from 'lucide-react';
+import {
+  Sparkles,
+  Paintbrush,
+  Layers,
+  ChevronLeft,
+  ChevronRight,
+  X,
+  Check,
+  Plus,
+} from 'lucide-react';
 import { useBuilder } from '../../context/BuilderContext';
+import {
+  isFullSiteCode,
+  readPageInjectionCode,
+  type CodeSectionBlock,
+} from '@ray-eg/shared/builder';
 import {
   LayoutSection,
   TypographySection,
@@ -8,11 +22,15 @@ import {
   PropsInspector,
 } from './InspectorSections';
 import { IntegratedSectionEditor } from './IntegratedSectionEditor';
+import { CodeElementInspector, CodeSectionGallery } from './CodeElementInspector';
 
 export const RightInspector: React.FC = () => {
   const {
     selectedNode,
     activePage,
+    previewWebsite,
+    codeSelection,
+    applyCodeSiteEdit,
     viewport,
     setViewport,
     isFocusMode,
@@ -22,13 +40,14 @@ export const RightInspector: React.FC = () => {
 
   const [isInspectorOpen, setIsInspectorOpen] = useState(true);
   const [inspectorMode, setInspectorMode] = useState<'integrated' | 'style'>('integrated');
+  const [codeGalleryOpen, setCodeGalleryOpen] = useState(false);
 
   // Auto-open desktop inspector when an element is clicked
   React.useEffect(() => {
-    if (selectedNode) {
+    if (selectedNode || codeSelection) {
       setIsInspectorOpen(true);
     }
-  }, [selectedNode?.id]);
+  }, [selectedNode?.id, codeSelection]);
 
   const tabs = [
     {
@@ -52,6 +71,60 @@ export const RightInspector: React.FC = () => {
   };
 
   const renderInspectorContent = () => {
+    // Full-site CODE page: the no-code editor takes over this panel — either
+    // the selected preview element, or the "click to edit" hint + the
+    // ready-sections gallery when nothing is selected yet.
+    const isCodePage = activePage
+      ? isFullSiteCode(readPageInjectionCode(previewWebsite, activePage.id, 'body'))
+      : false;
+    if (isCodePage) {
+      if (codeSelection) return <CodeElementInspector />;
+      const insertBlock = (block: CodeSectionBlock) => {
+        applyCodeSiteEdit({
+          kind: 'insert-section',
+          position: 'append',
+          anchor: null,
+          html: block.html,
+        });
+        setCodeGalleryOpen(false);
+      };
+      return (
+        <div className="p-6 text-center space-y-4" style={{ direction: 'rtl' }}>
+          <div className="w-12 h-12 rounded-2xl bg-blue-50 text-blue-500 mx-auto flex items-center justify-center">
+            <Layers className="w-6 h-6" />
+          </div>
+          <div>
+            <h3 className="text-sm font-bold text-slate-800">
+              الموقع مكتوب بالكود — وبتتعدّل بدون كود
+            </h3>
+            <p className="text-xs text-slate-500 mt-1 leading-relaxed">
+              دوس على أي عنصر في المعاينة لتعديل نصه أو صورته أو لوجو أو روابطه، ودوس دبل كليك على
+              أي نص تكتبه مكانه مباشرة. كل تعديل بيتحفظ في كود الصفحة وبيتنشر مع الموقع.
+            </p>
+          </div>
+
+          <div className="text-right space-y-2">
+            <button
+              type="button"
+              onClick={() => setCodeGalleryOpen((v) => !v)}
+              className="w-full flex items-center justify-center gap-1.5 rounded-lg border border-blue-200 bg-blue-50 text-blue-800 text-xs font-bold py-2.5 hover:bg-blue-100"
+            >
+              <Plus className="w-4 h-4" />
+              {codeGalleryOpen ? 'إخفاء الأقسام الجاهزة' : 'إضافة قسم جاهز للموقع'}
+            </button>
+            {codeGalleryOpen && <CodeSectionGallery onInsert={insertBlock} />}
+            <div className="p-3 bg-slate-50 rounded-xl border border-slate-200 text-right space-y-1.5">
+              <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider block">
+                الصفحة الحالية
+              </span>
+              <div className="text-xs font-bold text-slate-800">{activePage.name}</div>
+              <div className="text-[11px] font-mono text-slate-500">/{activePage.slug}</div>
+            </div>
+          </div>
+        </div>
+      );
+    }
+
     if (!selectedNode) {
       return (
         <div className="p-6 text-center space-y-4">

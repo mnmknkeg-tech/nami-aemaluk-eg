@@ -20,6 +20,7 @@
 
 import type { Website } from './types';
 import { FULL_SITE_RUNTIME_JS } from './fullSiteRuntime';
+import { RAY_CODE_EDITOR_BRIDGE_JS } from './fullSiteVisual';
 
 const SCRIPT_TAG_RE = /<script[\s>]/i;
 const STYLE_TAG_RE = /<style[\s>]/i;
@@ -117,21 +118,28 @@ function siteDataScript(data: FullSiteData): string {
  * checkout button to real guest orders. Without it (plain preview), the
  * runtime still ships and fetches products client-side via the relative
  * /api/v1 proxy when a shop id is known.
+ *
+ * `options.editor` additionally injects the visual-editing bridge — the
+ * click/double-click selection layer the builder canvas uses for no-code
+ * edits. Published documents NEVER get the bridge.
  */
 export function buildFullSiteDocument(
   code: string,
   fallbackTitle: string,
   homeUrl?: string,
-  siteData?: FullSiteData
+  siteData?: FullSiteData,
+  options?: { editor?: boolean }
 ): string {
   const body = unwrapFullSiteBody(code);
   const title = escapeHtml(
     extractCodeTitle(code) || String(fallbackTitle || '').trim() || 'الموقع'
   );
   const canonical = homeUrl ? `\n  <link rel="canonical" href="${escapeHtml(homeUrl)}">` : '';
-  const injections = siteData
-    ? `\n${siteDataScript(siteData)}\n<script id="ray-site-runtime">${FULL_SITE_RUNTIME_JS}</script>\n`
-    : `\n<script id="ray-site-runtime">${FULL_SITE_RUNTIME_JS}</script>\n`;
+  const runtime = siteData ? `${siteDataScript(siteData)}\n` : '';
+  const editorScript = options?.editor
+    ? `<script>window.__RAY_EDITOR_MODE__ = true;</script>\n<script id="ray-editor-bridge">${RAY_CODE_EDITOR_BRIDGE_JS}</script>\n`
+    : '';
+  const injections = `\n${runtime}<script id="ray-site-runtime">${FULL_SITE_RUNTIME_JS}</script>\n${editorScript}`;
   return `<!DOCTYPE html>
 <html lang="ar" dir="rtl">
 <head>
