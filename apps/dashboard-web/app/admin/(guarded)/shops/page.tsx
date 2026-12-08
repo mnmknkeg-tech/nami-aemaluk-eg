@@ -52,16 +52,14 @@ import {
   type Tone,
 } from '@/components/admin/ui';
 import { cn } from '@/lib/cn';
-
-type StatusKey = 'all' | 'PENDING' | 'APPROVED' | 'REJECTED' | 'SUSPENDED';
-type ShopsTab = 'all' | 'new';
-
-const STATUS_META: Record<string, { label: string; tone: Tone }> = {
-  APPROVED: { label: 'نشط', tone: 'green' },
-  REJECTED: { label: 'مرفوض', tone: 'red' },
-  SUSPENDED: { label: 'معلّق إدارياً', tone: 'purple' },
-  PENDING: { label: 'قيد المراجعة', tone: 'amber' },
-};
+import {
+  type StatusKey,
+  type ShopsTab,
+  STATUS_META,
+  ownerPhone,
+  ownerName,
+  formatPhone,
+} from './_lib';
 
 function ShopsContent() {
   const { toast } = useToast();
@@ -368,21 +366,6 @@ function ShopsContent() {
   }, [newShops, daysFilter, searchTerm]);
 
   // رقم المالك الحقيقي من حساب التسجيل، ولو مش موجود رقم المتجر
-  const ownerPhone = (s: any) => {
-    const raw = String(s?.owner?.phone || s?.owner_phone || s?.phone || '');
-    const digits = raw.replace(/[^\d+]/g, '');
-    if (!digits) return '';
-    if (digits.startsWith('+')) return digits;
-    if (digits.startsWith('20')) return `+${digits}`;
-    if (digits.startsWith('0')) return `+2${digits}`;
-    return digits;
-  };
-  const ownerName = (s: any) => String(s?.owner?.name || s?.name || 'متجر');
-  const formatPhone = (p: string) => {
-    const m = p.match(/^\+20(1[0125])(\d{4})(\d{4})$/);
-    if (m) return `+20 ${m[1]} ${m[2]} ${m[3]}`;
-    return p;
-  };
 
   const selected = selectedShopDetails || selectedShop;
   const selectedStatus = String(selected?.status || '').toUpperCase();

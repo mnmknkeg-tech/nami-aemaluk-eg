@@ -80,6 +80,7 @@ import {
 } from './_overview/ui';
 import { useOverviewSections } from './_overview/useSections';
 import { OVERVIEW_SECTIONS } from './_overview/prefs';
+import { buildKpis, buildStatusDistribution, buildCombinedActivities } from './_lib';
 
 export default function DashboardOverview() {
   const router = useRouter();
@@ -328,68 +329,18 @@ export default function DashboardOverview() {
   }, [bookings]);
 
   const kpis = useMemo(
-    () => [
-      {
-        key: 'Revenue',
-        label: 'الإيرادات الإجمالية',
-        value: fmtEGP((statByLabel.Revenue || 0) + completedBookingsRevenue),
-        delta: pctDelta(statByLabel.Revenue || 0, prevByLabel.Revenue || 0),
-        spark: trend.map((t) => t.revenue),
-        icon: <DollarSign size={14} />,
-        href: analyticsHref('/dashboard/analytics/performance?tab=sales', '/dashboard/sales'),
-        sub:
-          completedBookingsRevenue > 0
-            ? `تشمل ${fmtEGP(completedBookingsRevenue)} حجوزات`
-            : undefined,
-      },
-      {
-        key: 'Orders',
-        label: 'الطلبات',
-        value: fmtNum(statByLabel.Orders || 0),
-        delta: pctDelta(statByLabel.Orders || 0, prevByLabel.Orders || 0),
-        spark: trend.map((t) => t.orders),
-        icon: <ShoppingCart size={14} />,
-        href: '/dashboard/sales',
-        sub: pendingCount > 0 ? `${pendingCount} قيد الانتظار` : undefined,
-      },
-      ...(bookingModuleEnabled
-        ? [
-            {
-              key: 'Bookings',
-              label: 'الحجوزات والمواعيد',
-              value: fmtNum(bookings.length),
-              delta: null,
-              spark: [] as number[],
-              icon: <CalendarDays size={14} />,
-              href: '/dashboard/bookings',
-              sub:
-                todayBookings.length > 0
-                  ? `${todayBookings.length} اليوم`
-                  : pendingBookingsCount > 0
-                    ? `${pendingBookingsCount} بانتظار التأكيد`
-                    : undefined,
-            },
-          ]
-        : []),
-      {
-        key: 'Customers',
-        label: 'العملاء',
-        value: fmtNum(statByLabel.Customers || 0),
-        delta: pctDelta(statByLabel.Customers || 0, prevByLabel.Customers || 0),
-        spark: [] as number[],
-        icon: <Users size={14} />,
-        href: analyticsHref('/dashboard/analytics/customers?tab=insights', '/dashboard/customers'),
-      },
-      {
-        key: 'Views',
-        label: 'زوار المتجر',
-        value: fmtNum(statByLabel.Views || 0),
-        delta: null,
-        spark: [] as number[],
-        icon: <Eye size={14} />,
-        href: analyticsHref('/dashboard/analytics/customers?tab=conversions', '/dashboard/website'),
-      },
-    ],
+    () =>
+      buildKpis({
+        statByLabel,
+        prevByLabel,
+        completedBookingsRevenue,
+        pendingCount,
+        pendingBookingsCount,
+        todayBookings,
+        bookings,
+        bookingModuleEnabled,
+        trend,
+      }),
     [
       statByLabel,
       prevByLabel,
@@ -440,90 +391,14 @@ export default function DashboardOverview() {
   );
 
   // توزيع حالات الطلبات — من بيانات الطلبات الحقيقية
-  const statusDistribution = useMemo(() => {
-    const counts = new Map<string, number>();
-    orders.forEach((o) => {
-      const s = String(o.status || '').toUpperCase();
-      counts.set(s, (counts.get(s) || 0) + 1);
-    });
-    const known = [
-      'DELIVERED',
-      'PENDING',
-      'CONFIRMED',
-      'PREPARING',
-      'READY',
-      'CANCELLED',
-      'REFUNDED',
-    ];
-    const out: { name: string; value: number; color: string }[] = [];
-    known.forEach((k) => {
-      const v = counts.get(k);
-      if (v) out.push({ name: statusMeta(k).label, value: v, color: statusMeta(k).color });
-    });
-    counts.forEach((v, k) => {
-      if (!known.includes(k)) out.push({ name: statusMeta(k).label, value: v, color: '#94A3B8' });
-    });
-    return out;
-  }, [orders]);
-
-  const combinedActivities = useMemo(() => {
-    const list: Array<{
-      id: string;
-      rawId?: string;
-      kind: 'order' | 'booking';
-      title: string;
-      customer: string;
-      phone?: string;
-      statusLabel: string;
-      statusChip: string;
-      dateIso?: string;
-      amount: number;
-      href: string;
-    }> = [];
-
-    if (recentTab === 'all' || recentTab === 'orders') {
-      orders.forEach((o) => {
-        const sm = statusMeta(o.status);
-        list.push({
-          id: `order-${o.id}`,
-          rawId: o.id,
-          kind: 'order',
-          title: fmtShortId(o.id),
-          customer: o.customerName || o.customerPhone || 'عميل متجر',
-          phone: o.customerPhone,
-          statusLabel: sm.label,
-          statusChip: sm.chip,
-          dateIso: o.createdAt,
-          amount: o.total || 0,
-          href: '/dashboard/sales',
-        });
-      });
-    }
-
-    if (recentTab === 'all' || recentTab === 'bookings') {
-      bookings.forEach((b) => {
-        const bm = bookingStatusMeta(b.status);
-        list.push({
-          id: `booking-${b.id}`,
-          rawId: b.id,
-          kind: 'booking',
-          title: b.itemName || 'حجز موعد',
-          customer: b.customerName || 'عميل حجز',
-          phone: b.customerPhone,
-          statusLabel: bm.label,
-          statusChip: bm.chip,
-          dateIso: b.when,
-          amount: b.price || 0,
-          href: '/dashboard/bookings',
-        });
-      });
-    }
-
-    return list.sort(
-      (a, b) => new Date(b.dateIso || 0).getTime() - new Date(a.dateIso || 0).getTime()
-    );
-  }, [orders, bookings, recentTab]);
-
+  const statusDistribution = useMemo(
+    () => buildStatusDistribution(orders, statusMeta),
+    [orders, statusMeta]
+  );
+  const combinedActivities = useMemo(
+    () => buildCombinedActivities(orders, bookings, recentTab, statusMeta),
+    [orders, bookings, recentTab, statusMeta]
+  );
   return (
     <div className="p-4 sm:p-6 lg:p-8 space-y-5 max-w-[1500px] mx-auto">
       {/* ===== Header — هوية الصفحة ===== */}
