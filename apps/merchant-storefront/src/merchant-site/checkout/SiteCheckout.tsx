@@ -194,6 +194,10 @@ export default function SiteCheckout() {
 
   const handlePlaceOrder = async (e: React.FormEvent) => {
     e.preventDefault();
+    // حارس التكرار: ضغطة Enter داخل أي حقل بتسلّم الفورم وتتخطى تعطيل زر
+    // التأكيد — من غير الحارس ده الدالة تتشغّل مرتين متوازيين وـ finally
+    // بتاعة التانية تفتح الأزرار وهو الأول لسه ماشي.
+    if (loading) return;
     if (!shop || items.length === 0) return;
     setLoading(true);
     setError('');

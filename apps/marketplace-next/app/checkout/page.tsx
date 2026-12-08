@@ -426,6 +426,10 @@ export default function CheckoutPage() {
 
   const handlePlaceOrder = async (e: React.FormEvent) => {
     e.preventDefault();
+    // حارس التكرار: زر التأكيد متعطّل أثناء الإرسال، لكن ضغطة Enter داخل أي
+    // حقل بتسلّم الفورم وتتخطى الـ disabled — من غير الحارس ده الدالة تتشغّل
+    // مرتين متوازيين، وـ finally بتاعة التانية تفتح الأزرار وهو الأول لسه ماشي.
+    if (loading) return;
     if (items.length === 0) return;
     if (deliverySettingsLoading) {
       setError('جاري تحميل مناطق ورسوم التوصيل، حاول بعد لحظات.');
