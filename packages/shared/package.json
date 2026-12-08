@@ -17,6 +17,7 @@
     "./builder/*": "./src/builder/*",
     "./booking": "./src/booking/index.ts",
     "./merchant/*": "./src/merchant/*",
+    "./lib/*": "./src/lib/*",
     "./utils/*": "./src/utils/*"
   },
   "scripts": {
