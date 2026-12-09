@@ -77,7 +77,7 @@ func TestMerchantMCPInitializeListsMerchantTools(t *testing.T) {
 	}
 	for _, raw := range tools {
 		schema := raw.(map[string]any)["inputSchema"].(map[string]any)
-		required := schema["required"].([]any)
+		required, _ := schema["required"].([]any)
 		for _, r := range required {
 			if r == "shopId" {
 				t.Fatal("merchant tools must never require shopId — the key scopes the shop")
