@@ -36,7 +36,6 @@ func (h *Handler) RegisterRoutes(app fiber.Router) {
 	ai.Get("/seo/shop/:shopId", auth, h.GetSEO)
 	ai.Get("/images/shop/:shopId", auth, h.ListImages)
 	ai.Get("/automations/shop/:shopId", auth, h.ListAutomations)
-	ai.Post("/builder/chat", auth, h.PostBuilderChat)
 }
 
 // shopScope mirrors the cartevent domain rule: merchants may only read their

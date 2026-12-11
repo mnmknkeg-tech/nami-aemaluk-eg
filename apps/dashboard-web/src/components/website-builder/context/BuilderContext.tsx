@@ -8,7 +8,6 @@
  *   • useBuilderTheme          – Design tokens & presets
  *   • useBuilderHistory        – Undo/Redo & autosave
  *   • useBuilderPublishing     – Version snapshots & publish pipeline
- *   • useBuilderAI             – AI patch application
  */
 import React, {
   createContext,
@@ -38,7 +37,6 @@ import {
 import { useBuilderTheme } from './hooks/useBuilderTheme';
 import { mergeWebsiteSettings, useBuilderHistory } from './hooks/useBuilderHistory';
 import { useBuilderPublishing } from './hooks/useBuilderPublishing';
-import { useBuilderAI } from './hooks/useBuilderAI';
 
 // Utilities
 import { getHomePageId, getInitialBuilderState, normalizeWebsite } from './builderUtils';
@@ -108,7 +106,6 @@ export const BuilderProvider: React.FC<{
   >('component.tsx');
   const [isLivePreviewOpen, setIsLivePreviewOpen] = useState(false);
   const [isPublishModalOpen, setIsPublishModalOpen] = useState(false);
-  const [isAiModalOpen, setIsAiModalOpen] = useState(false);
   const [isDevDrawerOpen, setIsDevDrawerOpen] = useState(false);
   const [isThemeLoading, setIsThemeLoading] = useState(false);
   const [isInitializing, setIsInitializing] = useState(!initialPreviewSnapshot);
@@ -603,24 +600,6 @@ export const BuilderProvider: React.FC<{
     })();
   }, [flushCodeSiteEdits, recordHistory, saveDraftWithWebsite, onExit]);
 
-  // ── AI sub-hook ──────────────────────────────────────────────────────────
-  const aiOps = useBuilderAI({
-    website,
-    websiteRef,
-    activePage,
-    selectedNodeId: componentOps.selectedNodeId,
-    recordHistory,
-    setSelectedNodeId: componentOps.setSelectedNodeId,
-    setWebsite,
-    setAutosaveStatus,
-    setActiveTemplateId,
-    setActivePageId,
-    setHoveredNodeId: componentOps.setHoveredNode,
-    resetHistory,
-    setHistoryLog,
-    setIsAiModalOpen,
-  });
-
   // ── Effects ──────────────────────────────────────────────────────────────
 
   // Auto-detect mobile
@@ -778,8 +757,6 @@ export const BuilderProvider: React.FC<{
         setIsLivePreviewOpen,
         isPublishModalOpen,
         setIsPublishModalOpen,
-        isAiModalOpen,
-        setIsAiModalOpen,
         isDevDrawerOpen,
         setIsDevDrawerOpen,
 
@@ -815,9 +792,6 @@ export const BuilderProvider: React.FC<{
         pushCodeEditNotice,
         builderShopId,
         exitBuilder,
-
-        // AI
-        ...aiOps,
 
         // Cart & Commerce
         ...cart,

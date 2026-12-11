@@ -16,7 +16,6 @@ import {
   PagePlacementMode,
   WebsiteSettings,
 } from '../types/builder';
-import { StructuredAiPatch } from '../types/ai';
 import type { ActivityTemplateMeta } from '../data/templates/allActivities/types';
 import type { BuilderPublishState } from './hooks/useBuilderPublishing';
 import type { CodeEditOp, CodeSelectionInfo } from '@ray-eg/shared/builder';
@@ -174,8 +173,6 @@ export interface BuilderContextType {
   setIsLivePreviewOpen: (open: boolean) => void;
   isPublishModalOpen: boolean;
   setIsPublishModalOpen: (open: boolean) => void;
-  isAiModalOpen: boolean;
-  setIsAiModalOpen: (open: boolean) => void;
   isDevDrawerOpen: boolean;
   setIsDevDrawerOpen: (open: boolean) => void;
 
@@ -211,10 +208,6 @@ export interface BuilderContextType {
   /** Draft-vs-published badge state (what visitors see vs what the editor has). */
   publishState: BuilderPublishState;
   refreshPublishState: () => Promise<void>;
-
-  // AI Modification Engine
-  applyAiPatch: (patch: StructuredAiPatch) => void;
-  loadCustomWebsite: (newWebsite: Website) => void;
 
   // Cart & Commerce Engine (Dual Mode: Standalone Store vs Unified Platform Cart)
   cartItems: CartItem[];
