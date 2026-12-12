@@ -82,14 +82,17 @@ jobs:
           RAILWAY_SERVICE: ${{ secrets.RAILWAY_SERVICE }}
           RAILWAY_PROJECT: ${{ secrets.RAILWAY_PROJECT }}
         run: |
+          # Clean the secret: a trailing newline or stray spaces break auth.
+          RAILWAY_TOKEN="$(printf '%s' "$RAILWAY_TOKEN" | tr -d '[:space:]')"
           if [ -z "$RAILWAY_TOKEN" ]; then
             echo "::notice::RAILWAY_TOKEN غير مضبوط — تخطي نشر الـ backend. أضف RAILWAY_TOKEN في GitHub Secrets لتفعيل النشر التلقائي."
             exit 0
           fi
-          echo "== التحقق من التوكن (railway whoami) =="
-          if ! railway whoami; then
-            echo "::error::RAILWAY_TOKEN مرفوض من Railway. أنشئ توكنًا جديدًا من railway.com/account → تبويب API Tokens → Create New Token، وانسخه كاملًا فورًا (يُعرض مرة واحدة، بدون مسافات أو أسطر زائدة)، ثم حدّث السكريت RAILWAY_TOKEN وأعد التشغيل."
-            exit 1
+          echo "== تشخيص التوكن (معلومة فقط) =="
+          if railway whoami; then
+            echo "== التوكن صالح على مستوى الحساب =="
+          else
+            echo "::warning::whoami لم ينجح — قد يكون التوكن من نوع Project Token (مقبول للنشر) أو قيمة غير صالحة؛ الحَكَم هو railway up."
           fi
           ARGS=(--ci)
           [ -n "$RAILWAY_PROJECT" ] && ARGS+=(--project "$RAILWAY_PROJECT")
