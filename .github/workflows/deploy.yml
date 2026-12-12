@@ -1,8 +1,9 @@
-name: Deploy Cloudflare Workers + Go backend
+name: Deploy Cloudflare Workers
 
 # Deploy only after CI fully passes on main — never deploy a red commit.
 # workflow_dispatch lets the owner (or an agent with repo access) fire a
-# deploy on demand, e.g. right after adding the RAILWAY_TOKEN secret.
+# deploy on demand. The Go backend is NOT here — it auto-deploys from the
+# Railway GitHub connection (ray-backend-go watches main).
 on:
   workflow_run:
     workflows: ["CI"]
@@ -67,39 +68,8 @@ jobs:
           CLOUDFLARE_ACCOUNT_ID: 57e9233bd01740e09900dcc627592000
         run: npx wrangler deploy
 
-  backend:
-    if: github.event.workflow_run.conclusion == 'success' || github.event_name == 'workflow_dispatch'
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          ref: ${{ github.event.workflow_run.head_sha || github.ref }}
-      - name: Install Railway CLI
-        run: npm i -g @railway/cli
-      - name: Deploy Go backend to Railway (skips until RAILWAY_TOKEN secret is set)
-        env:
-          RAILWAY_TOKEN: ${{ secrets.RAILWAY_TOKEN }}
-          RAILWAY_SERVICE: ${{ secrets.RAILWAY_SERVICE }}
-          RAILWAY_PROJECT: ${{ secrets.RAILWAY_PROJECT }}
-        run: |
-          # Clean the secret: a trailing newline or stray spaces break auth.
-          RAILWAY_TOKEN="$(printf '%s' "$RAILWAY_TOKEN" | tr -d '[:space:]')"
-          if [ -z "$RAILWAY_TOKEN" ]; then
-            echo "::notice::RAILWAY_TOKEN غير مضبوط — تخطي نشر الـ backend. أضف RAILWAY_TOKEN في GitHub Secrets لتفعيل النشر التلقائي."
-            exit 0
-          fi
-          echo "== تشخيص التوكن (معلومة فقط) =="
-          if railway whoami; then
-            echo "== التوكن صالح على مستوى الحساب =="
-          else
-            echo "::warning::whoami لم ينجح — قد يكون التوكن من نوع Project Token (مقبول للنشر) أو قيمة غير صالحة؛ الحَكَم هو railway up."
-          fi
-          ARGS=(--ci)
-          [ -n "$RAILWAY_PROJECT" ] && ARGS+=(--project "$RAILWAY_PROJECT")
-          # The CLI requires an explicit environment whenever --project is used.
-          [ -n "$RAILWAY_PROJECT" ] && ARGS+=(--environment "${RAILWAY_ENVIRONMENT:-production}")
-          if [ -n "$RAILWAY_SERVICE" ]; then
-            ARGS+=(--service "$RAILWAY_SERVICE")
-            echo "== النشر إلى الخدمة: $RAILWAY_SERVICE =="
-          fi
-          railway up "${ARGS[@]}"
+  # The Go backend deploys itself: the ray-backend-go service on the new
+  # Railway workspace watches this repo (auto-deploy on main). The CLI
+  # path was dropped because workspace tokens (rlwy_wksp_*) are rejected
+  # by the CLI; with a real ACCOUNT token (rlwy_*) the deploy could run
+  # here again via the Railway CLI.
