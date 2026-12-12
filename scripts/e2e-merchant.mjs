@@ -21,7 +21,7 @@ import { Buffer } from 'node:buffer';
 const API =
   String(process.env.BACKEND_URL || '')
     .trim()
-    .replace(/\/+$/, '') || 'https://nami-aemaluk-eg-production.up.railway.app';
+    .replace(/\/+$/, '') || 'https://ray-backend-go-production.up.railway.app';
 const BUSINESS =
   String(process.env.BUSINESS_URL || '')
     .trim()

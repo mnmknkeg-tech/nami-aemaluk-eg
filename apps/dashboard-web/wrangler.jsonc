@@ -23,8 +23,8 @@
   // Runtime env for server-side fetches (OpenNext maps worker env to process.env).
   // NEXT_PUBLIC_* must ALSO be present at build time for client bundles.
   "vars": {
-    "BACKEND_URL": "https://nami-aemaluk-eg-production-f2a03c60.up.railway.app",
-    "NEXT_PUBLIC_BACKEND_URL": "https://nami-aemaluk-eg-production-f2a03c60.up.railway.app",
+    "BACKEND_URL": "https://ray-backend-go-production.up.railway.app",
+    "NEXT_PUBLIC_BACKEND_URL": "https://ray-backend-go-production.up.railway.app",
     "NEXT_PUBLIC_MARKETPLACE_URL": "https://nami-aemaluk-marketplace-eg.vercel.app",
     "NEXT_PUBLIC_BUSINESS_URL": "https://nami-aemaluk-eg.vercel.app"
   }

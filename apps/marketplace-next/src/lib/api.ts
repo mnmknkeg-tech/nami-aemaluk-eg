@@ -3,7 +3,7 @@ const RAW_BACKEND_URL =
   process.env.BACKEND_URL ||
   process.env.NEXT_PUBLIC_API_URL ||
   (process.env.NODE_ENV === 'production'
-    ? 'https://nami-aemaluk-eg-production.up.railway.app'
+    ? 'https://ray-backend-go-production.up.railway.app'
     : 'http://localhost:4000');
 
 const DEFAULT_API_TIMEOUT_MS = 15_000;

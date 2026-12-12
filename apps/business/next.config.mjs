@@ -12,7 +12,7 @@ const nextConfig = {
     const rawBackendUrl =
       process.env.BACKEND_URL ||
       process.env.NEXT_PUBLIC_BACKEND_URL ||
-      'https://nami-aemaluk-eg-production.up.railway.app';
+      'https://ray-backend-go-production.up.railway.app';
     const backendUrl = rawBackendUrl
       .replace(/[\u200B-\u200F\u202A-\u202E\u2060\u2066-\u2069\uFEFF]/g, '')
       .trim()
@@ -23,7 +23,7 @@ const nextConfig = {
       ? backendUrl.startsWith('http')
         ? backendUrl
         : `https://${backendUrl}`
-      : 'https://nami-aemaluk-eg-production.up.railway.app';
+      : 'https://ray-backend-go-production.up.railway.app';
     return [{ source: '/api/:path*', destination: `${backendOrigin}/api/:path*` }];
   },
   async headers() {

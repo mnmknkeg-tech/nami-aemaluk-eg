@@ -31,7 +31,7 @@ jobs:
         working-directory: apps/merchant-storefront
         env:
           BUILD_TARGET: cloudflare
-          NEXT_PUBLIC_BACKEND_URL: https://nami-aemaluk-eg-production-f2a03c60.up.railway.app
+          NEXT_PUBLIC_BACKEND_URL: https://ray-backend-go-production.up.railway.app
         run: npm run build:cf
       - name: Deploy storefront to Cloudflare Workers
         working-directory: apps/merchant-storefront
@@ -56,7 +56,7 @@ jobs:
         working-directory: apps/dashboard-web
         env:
           BUILD_TARGET: cloudflare
-          NEXT_PUBLIC_BACKEND_URL: https://nami-aemaluk-eg-production-f2a03c60.up.railway.app
+          NEXT_PUBLIC_BACKEND_URL: https://ray-backend-go-production.up.railway.app
           NEXT_PUBLIC_MARKETPLACE_URL: https://nami-aemaluk-marketplace-eg.vercel.app
           NEXT_PUBLIC_BUSINESS_URL: https://nami-aemaluk-eg.vercel.app
         run: npm run build:cf

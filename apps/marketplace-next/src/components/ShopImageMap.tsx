@@ -8,7 +8,7 @@ import type { ShopImageMapData, ShopImageMapHotspot } from '@/lib/services';
 // عند فشل رابط التخزين المباشر (نطاق R2/S3 العام معطل أو محجوب)، تُحمَّل
 // الصورة عبر بروكسي البث العام في الباكند بنفس مفتاح الكائن.
 const API_ORIGIN =
-  process.env.NEXT_PUBLIC_BACKEND_URL || 'https://nami-aemaluk-eg-production.up.railway.app';
+  process.env.NEXT_PUBLIC_BACKEND_URL || 'https://ray-backend-go-production.up.railway.app';
 
 function mediaProxyUrl(url: string): string | null {
   try {
