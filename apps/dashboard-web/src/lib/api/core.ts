@@ -166,7 +166,17 @@ export async function refreshSession(): Promise<string | null> {
         body?.data?.token?.accessToken || body?.token?.accessToken || null;
       if (!accessToken) return null;
 
-      const expiresAt = body?.data?.token?.expiresAt || body?.token?.expiresAt;
+      // SessionResponse shape: { user, authenticated, expiresAt } — the
+      // deadline sits directly under data (older token-envelope shapes kept
+      // for compatibility). Without it noteAuthSuccess never arms the
+      // proactive scheduler and every renewal after the first one falls
+      // back to reactive 401s — the "random logout" behavior.
+      const expiresAt =
+        body?.data?.token?.expiresAt ||
+        body?.token?.expiresAt ||
+        body?.data?.expiresAt ||
+        body?.expiresAt ||
+        null;
       noteAuthSuccess(expiresAt);
       // Cookies are now the source of truth — retire the one-way bridge
       // token that /auth/callback may have planted in localStorage.
@@ -294,8 +304,15 @@ async function execute(
     const fresh = await refreshSession();
     if (fresh || hadBridgeToken) {
       result = await performRequest(path, options);
-    } else {
-      if (result.res.status === 401 && !isMediaPath(path)) {
+    } else if (result.res.status === 401 && !isMediaPath(path)) {
+      // One bounded second chance: a transient store hiccup (a Redis/DB blip
+      // during a deploy) must never end a live session. After a short wait,
+      // try the silent refresh exactly one more time — never loops.
+      await new Promise((resolve) => setTimeout(resolve, 700));
+      const second = await refreshSession();
+      if (second) {
+        result = await performRequest(path, options);
+      } else {
         dispatchSessionExpired();
         const err = new Error('انتهت الجلسة، من فضلك سجل الدخول من جديد') as Error & {
           status?: number;
