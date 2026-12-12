@@ -54,14 +54,17 @@ jobs:
           upsert_env "$BIZ_ID" VITE_BACKEND_URL "$BACKEND" '["production"]'
           upsert_env "$BIZ_ID" NEXT_PUBLIC_DASHBOARD_URL "$DASHBOARD" '["production","preview"]'
 
-          echo "── 3) redeploy production"
+          echo "── 3) redeploy production (recreate from last READY deployment)"
           for PID in "$MAP_ID" "$BIZ_ID"; do
             NAME=$( [ "$PID" = "$MAP_ID" ] && echo marketplace || echo business )
+            LAST=$(curl -s -H "$AUTH" "$API/v6/deployments?projectId=$PID&target=production&state=READY&limit=1" | jq -r '.deployments[0].id // empty')
+            if [ -z "$LAST" ]; then echo "$NAME: no READY production deployment"; exit 1; fi
             RESP=$(curl -s -X POST -H "$AUTH" -H "Content-Type: application/json" \
               "$API/v13/deployments?skipAutoDetectionConfirmation=1" \
-              -d "{\"name\":\"$PID\",\"target\":\"production\"}")
+              -d "{\"name\":\"$PID\",\"deploymentId\":\"$LAST\",\"target\":\"production\"}")
             DEP=$(echo "$RESP" | jq -r '.id // empty')
-            echo "$NAME redeploy -> ${DEP:-FAILED:$(echo "$RESP" | head -c 200)}"
+            echo "$NAME redeploy(from $LAST) -> ${DEP:-FAILED:$(echo "$RESP" | head -c 200)}"
+            [ -n "$DEP" ] || exit 1
             echo "DEP_${NAME^^}=$DEP" >> "$GITHUB_ENV"
           done
 
