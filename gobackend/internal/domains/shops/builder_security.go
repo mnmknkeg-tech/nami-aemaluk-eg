@@ -222,15 +222,28 @@ func (s *BuilderService) SaveDraftVersion(
 	}
 	defer tx.Rollback(ctx)
 	var lockedShopID string
-	err = tx.QueryRow(ctx, `SELECT id FROM shops WHERE id = $1 FOR UPDATE`, shopID).Scan(&lockedShopID)
+	var oldConfigRaw []byte
+	err = tx.QueryRow(ctx, `SELECT id, builder_config FROM shops WHERE id = $1 FOR UPDATE`, shopID).Scan(&lockedShopID, &oldConfigRaw)
 	if err == pgx.ErrNoRows {
 		return nil, 0, "", errors.NotFound("shop_not_found", "المتجر غير موجود")
 	}
 	if err != nil {
 		return nil, 0, "", err
 	}
+	// The previously stored components power the round-trip passthrough in
+	// validateWebsiteTreeByMode: legacy content keeps saving, new content
+	// must satisfy the current mode's policy.
+	var oldComponents map[string]any
+	if len(oldConfigRaw) > 0 {
+		var oldConfig map[string]any
+		if json.Unmarshal(oldConfigRaw, &oldConfig) == nil {
+			if oldWebsite, ok := oldConfig["website"].(map[string]any); ok {
+				oldComponents, _ = oldWebsite["components"].(map[string]any)
+			}
+		}
+	}
 	if config.Website != nil {
-		if err := validateWebsiteTreeByMode(config.Website, mode); err != nil {
+		if err := validateWebsiteTreeByMode(config.Website, mode, oldComponents); err != nil {
 			return nil, 0, "", err
 		}
 	}
@@ -490,7 +503,32 @@ type VersionInfo struct {
 	CreatedAt     time.Time `json:"createdAt"`
 }
 
-func validateWebsiteTreeByMode(website map[string]any, mode EditingMode) error {
+// customCodeUnchanged reports whether the incoming customCode payload is
+// byte-identical to the stored component's validated fields. Unchanged
+// content is a passthrough; any edit re-enables policy enforcement.
+func customCodeUnchanged(incoming map[string]any, old any) bool {
+	if old == nil {
+		return false
+	}
+	oldNode, ok := old.(map[string]any)
+	if !ok {
+		return false
+	}
+	oldCC, ok := oldNode["customCode"].(map[string]any)
+	if !ok {
+		return false
+	}
+	for _, field := range []string{"tsxSnippet", "css", "js"} {
+		inStr, _ := incoming[field].(string)
+		oldStr, _ := oldCC[field].(string)
+		if inStr != oldStr {
+			return false
+		}
+	}
+	return true
+}
+
+func validateWebsiteTreeByMode(website map[string]any, mode EditingMode, oldComponents map[string]any) error {
 	if website == nil {
 		return nil
 	}
@@ -508,6 +546,15 @@ func validateWebsiteTreeByMode(website map[string]any, mode EditingMode) error {
 			continue
 		}
 		if customCode, ok := node["customCode"].(map[string]any); ok {
+			// Round-trip passthrough: content byte-identical to what is
+			// already stored was accepted by an earlier mode (seed, full-code
+			// editor, import). Re-validating it on every save would brick the
+			// builder for any site that ever contained custom code — the
+			// merchant could never save anything again. Only new or changed
+			// content must satisfy the current mode's policy.
+			if customCodeUnchanged(customCode, oldComponents[cid]) {
+				continue
+			}
 			if html, ok := customCode["tsxSnippet"].(string); ok && html != "" {
 				if err := dangerousHTMLError(html, mode); err != nil {
 					return errors.Validation("custom_code_html_"+cid, err.Error())
