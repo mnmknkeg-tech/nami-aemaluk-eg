@@ -63,3 +63,27 @@ jobs:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: 57e9233bd01740e09900dcc627592000
         run: npx wrangler deploy
+
+  backend:
+    if: github.event.workflow_run.conclusion == 'success'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.workflow_run.head_sha }}
+      - name: Install Railway CLI
+        run: npm i -g @railway/cli
+      - name: Deploy Go backend to Railway (skips until RAILWAY_TOKEN secret is set)
+        env:
+          RAILWAY_TOKEN: ${{ secrets.RAILWAY_TOKEN }}
+          RAILWAY_SERVICE: ${{ secrets.RAILWAY_SERVICE }}
+        run: |
+          if [ -z "$RAILWAY_TOKEN" ]; then
+            echo "::notice::RAILWAY_TOKEN غير مضبوط — تخطي نشر الـ backend. أضف RAILWAY_TOKEN (وRAILWAY_SERVICE اختياريًا) في GitHub Secrets لتفعيل النشر التلقائي."
+            exit 0
+          fi
+          if [ -n "$RAILWAY_SERVICE" ]; then
+            railway up --service "$RAILWAY_SERVICE" --ci
+          else
+            railway up --ci
+          fi
