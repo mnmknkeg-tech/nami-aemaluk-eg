@@ -96,6 +96,8 @@ jobs:
           fi
           ARGS=(--ci)
           [ -n "$RAILWAY_PROJECT" ] && ARGS+=(--project "$RAILWAY_PROJECT")
+          # The CLI requires an explicit environment whenever --project is used.
+          [ -n "$RAILWAY_PROJECT" ] && ARGS+=(--environment "${RAILWAY_ENVIRONMENT:-production}")
           if [ -n "$RAILWAY_SERVICE" ]; then
             ARGS+=(--service "$RAILWAY_SERVICE")
             echo "== النشر إلى الخدمة: $RAILWAY_SERVICE =="
