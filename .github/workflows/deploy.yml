@@ -1,11 +1,14 @@
-name: Deploy Cloudflare Workers
+name: Deploy Cloudflare Workers + Go backend
 
 # Deploy only after CI fully passes on main — never deploy a red commit.
+# workflow_dispatch lets the owner (or an agent with repo access) fire a
+# deploy on demand, e.g. right after adding the RAILWAY_TOKEN secret.
 on:
   workflow_run:
     workflows: ["CI"]
     types: [completed]
     branches: [main]
+  workflow_dispatch:
 
 concurrency:
   group: deploy
@@ -13,12 +16,12 @@ concurrency:
 
 jobs:
   storefront:
-    if: github.event.workflow_run.conclusion == 'success'
+    if: github.event.workflow_run.conclusion == 'success' || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: ${{ github.event.workflow_run.head_sha }}
+          ref: ${{ github.event.workflow_run.head_sha || github.ref }}
       - uses: actions/setup-node@v4
         with:
           node-version: 22
@@ -38,12 +41,12 @@ jobs:
         run: npx wrangler deploy
 
   dashboard:
-    if: github.event.workflow_run.conclusion == 'success'
+    if: github.event.workflow_run.conclusion == 'success' || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: ${{ github.event.workflow_run.head_sha }}
+          ref: ${{ github.event.workflow_run.head_sha || github.ref }}
       - uses: actions/setup-node@v4
         with:
           node-version: 22
@@ -65,12 +68,12 @@ jobs:
         run: npx wrangler deploy
 
   backend:
-    if: github.event.workflow_run.conclusion == 'success'
+    if: github.event.workflow_run.conclusion == 'success' || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: ${{ github.event.workflow_run.head_sha }}
+          ref: ${{ github.event.workflow_run.head_sha || github.ref }}
       - name: Install Railway CLI
         run: npm i -g @railway/cli
       - name: Deploy Go backend to Railway (skips until RAILWAY_TOKEN secret is set)
