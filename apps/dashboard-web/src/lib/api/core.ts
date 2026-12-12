@@ -135,19 +135,36 @@ function isMediaPath(path: string): boolean {
 // ---------------------------------------------------------------------------
 // Single-flight silent refresh
 // ---------------------------------------------------------------------------
-let refreshInFlight: Promise<string | null> | null = null;
+/** Structured refresh-failure codes that mean the token is definitively
+ *  dead — retrying cannot help and only adds latency before the guarded
+ *  logout. Anything else (network error, 5xx, session_error during a
+ *  deploy) is treated as transient and may be retried once. */
+const DEFINITIVE_REFRESH_CODES = new Set([
+  'invalid_refresh_token',
+  'session_expired',
+  'missing_refresh_token',
+]);
+
+interface RefreshOutcome {
+  token: string | null;
+  /** True when the refresh endpoint structurally rejected the token. */
+  definitive: boolean;
+}
+
+let refreshInFlight: Promise<RefreshOutcome> | null = null;
 
 /**
  * Silently exchanges the ray_session cookie for a fresh access token.
  * Concurrent callers share one in-flight promise, so ten parallel 401s
- * produce exactly one POST /auth/refresh. Returns the access token
- * (in-memory only — never persisted) or null.
+ * produce exactly one POST /auth/refresh.
  */
-export async function refreshSession(): Promise<string | null> {
-  if (typeof window === 'undefined') return null;
+function silentRefresh(): Promise<RefreshOutcome> {
+  if (typeof window === 'undefined') {
+    return Promise.resolve({ token: null, definitive: true });
+  }
   if (refreshInFlight) return refreshInFlight;
 
-  refreshInFlight = (async () => {
+  refreshInFlight = (async (): Promise<RefreshOutcome> => {
     try {
       const csrf = getCsrf();
       const res = await fetch(`${API_BASE}/auth/refresh`, {
@@ -160,11 +177,15 @@ export async function refreshSession(): Promise<string | null> {
         },
         body: '{}',
       });
-      if (!res.ok) return null;
+      if (!res.ok) {
+        const errBody = await res.json().catch(() => null);
+        const code = String(errBody?.error || errBody?.data?.error || '');
+        return { token: null, definitive: DEFINITIVE_REFRESH_CODES.has(code) };
+      }
       const body = await res.json().catch(() => null);
       const accessToken: string | null =
         body?.data?.token?.accessToken || body?.token?.accessToken || null;
-      if (!accessToken) return null;
+      if (!accessToken) return { token: null, definitive: false };
 
       // SessionResponse shape: { user, authenticated, expiresAt } — the
       // deadline sits directly under data (older token-envelope shapes kept
@@ -187,15 +208,21 @@ export async function refreshSession(): Promise<string | null> {
         writeUserJSON(JSON.stringify(user));
         window.dispatchEvent(new Event('ray-user-refreshed'));
       }
-      return accessToken;
+      return { token: accessToken, definitive: false };
     } catch {
-      return null;
+      // Network-level failure: state unknown, never definitive.
+      return { token: null, definitive: false };
     } finally {
       refreshInFlight = null;
     }
   })();
 
   return refreshInFlight;
+}
+
+/** Public wrapper — the plain access token (or null), as callers expect. */
+export async function refreshSession(): Promise<string | null> {
+  return (await silentRefresh()).token;
 }
 
 // ---------------------------------------------------------------------------
@@ -301,18 +328,22 @@ async function execute(
     // Clear any stale local bridge token immediately so retries rely on HttpOnly cookies
     clearToken();
 
-    const fresh = await refreshSession();
-    if (fresh || hadBridgeToken) {
+    const first = await silentRefresh();
+    if (first.token || hadBridgeToken) {
       result = await performRequest(path, options);
     } else if (result.res.status === 401 && !isMediaPath(path)) {
-      // One bounded second chance: a transient store hiccup (a Redis/DB blip
-      // during a deploy) must never end a live session. After a short wait,
-      // try the silent refresh exactly one more time — never loops.
-      await new Promise((resolve) => setTimeout(resolve, 700));
-      const second = await refreshSession();
-      if (second) {
-        result = await performRequest(path, options);
-      } else {
+      // A structurally rejected token is dead — end the session right away.
+      // A transient failure (network blip, 5xx, session_error mid-deploy)
+      // must never end a live session: after a short wait, try the silent
+      // refresh exactly one more time — never loops.
+      if (!first.definitive) {
+        await new Promise((resolve) => setTimeout(resolve, 700));
+        const second = await silentRefresh();
+        if (second.token) {
+          result = await performRequest(path, options);
+        }
+      }
+      if (!result.res.ok) {
         dispatchSessionExpired();
         const err = new Error('انتهت الجلسة، من فضلك سجل الدخول من جديد') as Error & {
           status?: number;
