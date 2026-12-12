@@ -449,14 +449,29 @@ func (s *BuilderService) ListVersions(
 	for rows.Next() {
 		var v VersionInfo
 		var id uuid.UUID
-		if err := rows.Scan(&id, &v.VersionNumber, &v.VersionKind, &v.Label,
-			&v.Description, &v.AuthorRole, &v.Checksum, &v.CreatedAt); err != nil {
+		// label/description/author_role are NULL for auto-saved drafts
+		// (author columns written as nil) — scanning them straight into
+		// *string crashed list_versions with "cannot scan NULL into
+		// *string", leaving the merchant unable to see or roll back.
+		var label, description, authorRole *string
+		if err := rows.Scan(&id, &v.VersionNumber, &v.VersionKind, &label,
+			&description, &authorRole, &v.Checksum, &v.CreatedAt); err != nil {
 			return nil, err
 		}
 		v.ID = id.String()
+		v.Label = derefString(label)
+		v.Description = derefString(description)
+		v.AuthorRole = derefString(authorRole)
 		versions = append(versions, v)
 	}
 	return versions, rows.Err()
+}
+
+func derefString(p *string) string {
+	if p == nil {
+		return ""
+	}
+	return *p
 }
 
 func (s *BuilderService) GetVersion(
