@@ -80,13 +80,21 @@ jobs:
         env:
           RAILWAY_TOKEN: ${{ secrets.RAILWAY_TOKEN }}
           RAILWAY_SERVICE: ${{ secrets.RAILWAY_SERVICE }}
+          RAILWAY_PROJECT: ${{ secrets.RAILWAY_PROJECT }}
         run: |
           if [ -z "$RAILWAY_TOKEN" ]; then
-            echo "::notice::RAILWAY_TOKEN غير مضبوط — تخطي نشر الـ backend. أضف RAILWAY_TOKEN (وRAILWAY_SERVICE اختياريًا) في GitHub Secrets لتفعيل النشر التلقائي."
+            echo "::notice::RAILWAY_TOKEN غير مضبوط — تخطي نشر الـ backend. أضف RAILWAY_TOKEN في GitHub Secrets لتفعيل النشر التلقائي."
             exit 0
           fi
-          if [ -n "$RAILWAY_SERVICE" ]; then
-            railway up --service "$RAILWAY_SERVICE" --ci
-          else
-            railway up --ci
+          echo "== التحقق من التوكن (railway whoami) =="
+          if ! railway whoami; then
+            echo "::error::RAILWAY_TOKEN مرفوض من Railway. أنشئ توكنًا جديدًا من railway.com/account → تبويب API Tokens → Create New Token، وانسخه كاملًا فورًا (يُعرض مرة واحدة، بدون مسافات أو أسطر زائدة)، ثم حدّث السكريت RAILWAY_TOKEN وأعد التشغيل."
+            exit 1
           fi
+          ARGS=(--ci)
+          [ -n "$RAILWAY_PROJECT" ] && ARGS+=(--project "$RAILWAY_PROJECT")
+          if [ -n "$RAILWAY_SERVICE" ]; then
+            ARGS+=(--service "$RAILWAY_SERVICE")
+            echo "== النشر إلى الخدمة: $RAILWAY_SERVICE =="
+          fi
+          railway up "${ARGS[@]}"
