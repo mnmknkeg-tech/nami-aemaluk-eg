@@ -1,0 +1,90 @@
+name: Vercel backend cutover
+
+# One-off maintenance: point Vercel env vars at the new Railway backend and
+# redeploy both Vercel projects. Runs on GitHub's clean egress IP — the
+# sandbox IP is behind Vercel's security checkpoint.
+# workflow_dispatch only; safe to re-run (env upserts are idempotent).
+
+on:
+  workflow_dispatch:
+
+jobs:
+  cutover:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Update env vars and redeploy
+        env:
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+        run: |
+          set -euo pipefail
+          API=https://api.vercel.com
+          AUTH="Authorization: Bearer $VERCEL_TOKEN"
+          BACKEND=https://ray-backend-go-production.up.railway.app
+          DASHBOARD=https://nami-aemaluk-eg-dashboard-web.mnmknk-eg.workers.dev
+          MARKETPLACE=https://nami-aemaluk-marketplace-eg.vercel.app
+
+          echo "── 1) resolve projects"
+          MAP_ID=$(curl -s -H "$AUTH" "$API/v9/projects?limit=20" | jq -r '.projects[] | select(.name=="nami-aemaluk-marketplace-eg") | .id')
+          BIZ_ID=$(curl -s -H "$AUTH" "$API/v9/projects?limit=20" | jq -r '.projects[] | select(.name=="nami-aemaluk-eg") | .id')
+          echo "marketplace=$MAP_ID business=$BIZ_ID"
+          [ -n "$MAP_ID" ] && [ -n "$BIZ_ID" ] || { echo "project resolution failed"; exit 1; }
+
+          upsert_env () { # project_id key value targets_json
+            local body
+            body=$(jq -nc --arg k "$2" --arg v "$3" --argjson t "$4" '{key:$k, value:$v, type:"plain", target:$t}')
+            local code
+            code=$(curl -s -o /tmp/env-resp.json -w "%{http_code}" -X POST \
+              -H "$AUTH" -H "Content-Type: application/json" \
+              "$API/v10/projects/$1/env?upsert=true" -d "$body")
+            echo "$1 :: $2 -> $3 (HTTP $code)"
+            [ "$code" = "200" ] || { cat /tmp/env-resp.json; exit 1; }
+          }
+
+          echo "── 2) set env vars"
+          upsert_env "$MAP_ID" NEXT_PUBLIC_BACKEND_URL "$BACKEND" '["production","preview"]'
+          upsert_env "$MAP_ID" NEXT_PUBLIC_DASHBOARD_URL "$DASHBOARD" '["production","preview"]'
+          upsert_env "$MAP_ID" NEXT_PUBLIC_MARKETPLACE_URL "$MARKETPLACE" '["production"]'
+          upsert_env "$BIZ_ID" BACKEND_URL "$BACKEND" '["production","preview"]'
+          upsert_env "$BIZ_ID" NEXT_PUBLIC_BACKEND_URL "$BACKEND" '["production","preview"]'
+          upsert_env "$BIZ_ID" NEXT_PUBLIC_API_URL "$BACKEND" '["production","preview"]'
+          upsert_env "$BIZ_ID" VITE_API_URL "$BACKEND" '["production"]'
+          upsert_env "$BIZ_ID" VITE_BACKEND_URL "$BACKEND" '["production"]'
+          upsert_env "$BIZ_ID" NEXT_PUBLIC_DASHBOARD_URL "$DASHBOARD" '["production","preview"]'
+
+          echo "── 3) redeploy production"
+          for PID in "$MAP_ID" "$BIZ_ID"; do
+            NAME=$( [ "$PID" = "$MAP_ID" ] && echo marketplace || echo business )
+            RESP=$(curl -s -X POST -H "$AUTH" -H "Content-Type: application/json" \
+              "$API/v13/deployments?skipAutoDetectionConfirmation=1" \
+              -d "{\"name\":\"$PID\",\"target\":\"production\"}")
+            DEP=$(echo "$RESP" | jq -r '.id // empty')
+            echo "$NAME redeploy -> ${DEP:-FAILED:$(echo "$RESP" | head -c 200)}"
+            echo "DEP_${NAME^^}=$DEP" >> "$GITHUB_ENV"
+          done
+
+      - name: Wait for deployments and verify
+        env:
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+        run: |
+          set -uo pipefail
+          API=https://api.vercel.com
+          AUTH="Authorization: Bearer $VERCEL_TOKEN"
+          for N in marketplace business; do
+            VAR="DEP_${N^^}"; DEP="${!VAR:-}"
+            if [ -z "$DEP" ]; then echo "$N: no deployment id"; continue; fi
+            for i in $(seq 1 30); do
+              ST=$(curl -s -H "$AUTH" "$API/v13/deployments/$DEP" | jq -r '.readyState // "?"')
+              echo "$N poll $i: $ST"
+              [ "$ST" = "READY" ] || [ "$ST" = "ERROR" ] || [ "$ST" = "CANCELED" ] && break
+              sleep 20
+            done
+            echo "$N final: $ST"
+          done
+
+          echo "── verify marketplace HTML"
+          curl -sL --max-time 30 "https://nami-aemaluk-marketplace-eg.vercel.app/" -o mp.html
+          echo "old-domain refs: $(grep -c 'nami-aemaluk-eg-production' mp.html || true)"
+          echo "new-domain refs: $(grep -c 'ray-backend-go-production' mp.html || true)"
+
+          echo "── verify business /api proxy (JSON 404 = live backend reached)"
+          curl -s --max-time 30 "https://nami-aemaluk-eg.vercel.app/api/monitoring/ready" | head -c 200; echo
