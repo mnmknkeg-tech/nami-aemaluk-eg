@@ -142,12 +142,6 @@ func setCSRFCookie(c *fiber.Ctx, value string, cfg *config.Config) {
 
 func isCSRFExempt(path string) bool {
 	path = strings.ToLower(path)
-	// Merchant MCP is authenticated by an unguessable token in the path/query
-	// (never cookies), so there is no cross-site surface to protect — and
-	// third-party MCP clients cannot be expected to keep a CSRF cookie.
-	if strings.HasPrefix(path, "/api/v1/mcp") {
-		return true
-	}
 	for _, p := range csrfExemptPaths {
 		if path == p {
 			return true

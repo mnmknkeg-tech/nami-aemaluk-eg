@@ -6,12 +6,6 @@ import {
   Undo2,
   Redo2,
   Code2,
-  Monitor,
-  Tablet,
-  Smartphone,
-  Undo2,
-  Redo2,
-  Code2,
   CloudUpload,
   Globe,
   CheckCircle2,
@@ -32,9 +26,7 @@ import {
   Minimize2,
   SlidersHorizontal,
   CircleDashed,
-  Cable,
 } from 'lucide-react';
-import { MCPConnectModal } from './MCPConnectModal';
 import { HIDE_UNPUBLISHED } from '@/config/sidebar';
 import { useBuilder } from '../../context/BuilderContext';
 
@@ -130,7 +122,6 @@ export const TopBar: React.FC = () => {
   const [isPageDropdownOpen, setIsPageDropdownOpen] = useState(false);
   const [isMoreToolsOpen, setIsMoreToolsOpen] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
-  const [isMCPModalOpen, setIsMCPModalOpen] = useState(false);
 
   const handleOpenStandalonePreview = () => {
     if (typeof window === 'undefined' || !liveWebsiteUrl) return;
@@ -440,16 +431,6 @@ export const TopBar: React.FC = () => {
           <span>معاينة</span>
         </button>
 
-        {/* MCP Connect — wire any chat to the merchant's site */}
-        <button
-          onClick={() => setIsMCPModalOpen(true)}
-          title="وصّل Claude أو أي شات ذكي بموقعك عبر MCP"
-          className="hidden md:flex items-center gap-1 sm:gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-lg text-xs font-bold bg-indigo-50 border border-indigo-200 hover:bg-indigo-100 text-indigo-800 shadow-xs transition-all shrink-0 cursor-pointer"
-        >
-          <Cable className="w-3.5 h-3.5 text-indigo-600" />
-          <span>وصّل الشات</span>
-        </button>
-
         {/* Publish Button */}
         <button
           id="open_publish_modal_btn"
@@ -622,23 +603,9 @@ export const TopBar: React.FC = () => {
               <span>الموقع المنشور</span>
             </button>
 
-            <button
-              onClick={() => {
-                setIsMCPModalOpen(true);
-                setIsMobileMenuOpen(false);
-              }}
-              title="وصّل Claude أو أي شات ذكي بموقعك عبر MCP"
-              className="flex items-center gap-2 p-2 rounded-lg bg-slate-50 border border-slate-200 text-xs font-medium text-slate-800"
-            >
-              <Cable className="w-4 h-4 text-indigo-600" />
-              <span>وصّل الشات (MCP)</span>
-            </button>
-
           </div>
         </div>
       )}
-
-      <MCPConnectModal isOpen={isMCPModalOpen} onClose={() => setIsMCPModalOpen(false)} />
     </header>
   );
 };
