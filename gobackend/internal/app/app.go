@@ -643,6 +643,13 @@ func (a *App) registerRoutes() {
                 // Builder domain routes (auth required — owner/admin gated inside handlers).
                 if a.builderHandler != nil {
                         a.builderHandler.RegisterBuilderRoutes(api, middleware.RequireAuth(a.Config, a.Config.Auth.Issuer, a.Config.Auth.Audience))
+                        // z.ai agent bridge (bearer-token gated; mounts nothing
+                        // until AGENT_API_TOKEN is configured).
+                        a.builderHandler.RegisterAgentBridgeRoutes(api, a.Config)
+                        // Merchant MCP product: per-merchant connect keys under
+                        // /shops/me/mcp/token + public POST /mcp/:token so any
+                        // chat client can operate the merchant's own site.
+                        a.builderHandler.RegisterMerchantMCPRoutes(api, a.Config)
                 }
         }
 

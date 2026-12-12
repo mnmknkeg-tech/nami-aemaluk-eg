@@ -120,7 +120,7 @@ type HTTPConfig struct {
 // AuthConfig holds authentication secrets and cookie settings.
 type AuthConfig struct {
 	JWTSecret          string        `env:"JWT_SECRET,required"`
-	AccessTokenExpiry  time.Duration `env:"AUTH_ACCESS_TOKEN_EXPIRY" envDefault:"15m"`
+	AccessTokenExpiry  time.Duration `env:"AUTH_ACCESS_TOKEN_EXPIRY" envDefault:"30m"`
 	RefreshTokenExpiry time.Duration `env:"AUTH_REFRESH_TOKEN_EXPIRY" envDefault:"168h"`
 	// SessionAbsoluteTTL caps the total lifetime of a session family from its
 	// first login, regardless of how often it is refreshed (sliding idle
@@ -218,6 +218,7 @@ type SMTPConfig struct {
 // External groups third-party service URLs and keys.
 type External struct {
 	ElasticsearchURL string `env:"ELASTICSEARCH_URL" envDefault:"http://localhost:9200"`
+	AgentAPIToken    string `env:"AGENT_API_TOKEN"`
 	SentryDSN        string `env:"SENTRY_DSN"`
 	JaegerEndpoint   string `env:"JAEGER_ENDPOINT"`
 	VAPIDSubject     string `env:"VAPID_SUBJECT"`
@@ -418,6 +419,7 @@ func (c *Config) validate() error {
 			{"REDIS_PASSWORD", c.Redis.Password},
 			{"SMTP_PASS", c.SMTP.Password},
 			{"S3_SECRET_ACCESS_KEY", c.S3.SecretAccessKey},
+			{"AGENT_API_TOKEN", c.External.AgentAPIToken},
 			{"METRICS_TOKEN", c.Security.MetricsToken},
 		} {
 			if v := strings.TrimSpace(kv[1]); v != "" {

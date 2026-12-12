@@ -344,8 +344,13 @@ func sha256Hex(s string) string {
 
 // killFamily revokes an entire session family after confirmed refresh-token
 // reuse and records a security event. The caller always returns the standard
-// 401 so an attacker learns nothing about why.
-func (s *Service) killFamily(ctx context.Context, familyID, userID string, meta RequestMeta) error {
+// 401 so an attacker learns nothing about why. The presented token's jti is
+// tombstoned in Postgres first, so the store-loss recovery path can never
+// resurrect a deliberately killed token after a Redis restart.
+func (s *Service) killFamily(ctx context.Context, familyID, userID, jti string, tokenExpiresAt time.Time, meta RequestMeta) error {
+	if s.repo != nil {
+		s.repo.StoreRefreshTombstone(ctx, jti, userID, tokenExpiresAt)
+	}
 	if s.sessions != nil && familyID != "" {
 		_ = s.sessions.DeleteSessionFamily(ctx, familyID)
 	}
@@ -363,6 +368,11 @@ func (s *Service) Refresh(ctx context.Context, token string, meta RequestMeta) (
 	}
 	if claims.Type != "refresh" {
 		return nil, errors.Unauthorized("invalid_refresh_token", "رمز التحديث غير صالح")
+	}
+	// The presented token's own expiry, used for durable tombstones.
+	var tokenExpiresAt time.Time
+	if claims.ExpiresAt != nil {
+		tokenExpiresAt = claims.ExpiresAt.Time
 	}
 
 	if s.sessions == nil {
@@ -396,14 +406,14 @@ func (s *Service) Refresh(ctx context.Context, token string, meta RequestMeta) (
 		}
 		switch decideRefresh(cur, hash, now, s.sessions.Grace()) {
 		case refreshReuse:
-			return nil, s.killFamily(ctx, cur.FamilyID, claims.Subject, meta)
+			return nil, s.killFamily(ctx, cur.FamilyID, claims.Subject, claims.ID, tokenExpiresAt, meta)
 		case refreshGrace:
 			user, err := s.repo.FindByID(ctx, claims.Subject)
 			if err != nil {
 				return nil, err
 			}
 			if user == nil || !user.IsActive {
-				return nil, s.killFamily(ctx, cur.FamilyID, claims.Subject, meta)
+				return nil, s.killFamily(ctx, cur.FamilyID, claims.Subject, claims.ID, tokenExpiresAt, meta)
 			}
 			// Re-sign the exact same refresh token (iat pinned to the
 			// session's IssuedAt) and mint a fresh access token — no
@@ -426,11 +436,36 @@ func (s *Service) Refresh(ctx context.Context, token string, meta RequestMeta) (
 			return nil, errors.Unauthorized("session_error", "خطأ في الجلسة")
 		}
 		if sess == nil {
-			return nil, errors.Unauthorized("session_expired", "انتهت صلاحية الجلسة. يرجى تسجيل الدخول مرة أخرى.")
+			// Deliberately revoked earlier (reuse kill / logout-all)? The
+			// tombstone lives in Postgres and survives store losses — stay
+			// dead. Otherwise recover (see below).
+			if s.repo != nil && s.repo.HasRefreshTombstone(ctx, claims.ID) {
+				return nil, errors.Unauthorized("session_expired", "انتهت صلاحية الجلسة. يرجى تسجيل الدخول مرة أخرى.")
+			}
+			// The refresh token itself is valid (signature, type and expiry
+			// were all checked above), but its server-side session record is
+			// gone — a Redis restart/eviction or an expired hash index.
+			// Killing the session here logs every merchant out on every
+			// store loss (the "random logout" reports). Recover instead:
+			// re-issue a fresh family for the still-trusted token holder.
+			user, uerr := s.repo.FindByID(ctx, claims.Subject)
+			if uerr != nil {
+				return nil, uerr
+			}
+			if user == nil || !user.IsActive {
+				return nil, errors.Unauthorized("invalid_refresh_token", "المستخدم غير موجود أو معطل")
+			}
+			resp, ierr := s.issueAuthResponse(ctx, *user, meta)
+			if ierr != nil {
+				return nil, ierr
+			}
+			s.recordAuthEvent(ctx, user, "session_store_recovery", "success", meta,
+				"reason", "valid refresh token with missing session record")
+			return resp, nil
 		}
 		if sess.CurrentTokenHash != "" && sess.CurrentTokenHash != hash {
 			// Same session id presented with a different token → replay.
-			return nil, s.killFamily(ctx, sess.FamilyID, claims.Subject, meta)
+			return nil, s.killFamily(ctx, sess.FamilyID, claims.Subject, claims.ID, tokenExpiresAt, meta)
 		}
 		target = sess
 	}
@@ -481,6 +516,16 @@ func (s *Service) Logout(ctx context.Context, token string, all bool, meta Reque
 			_ = s.sessions.DeleteSession(ctx, claims.ID)
 		}
 		if all && claims.Subject != "" {
+			// Tombstone the presented token so logout-all stays effective
+			// even after a session-store loss (recovery would otherwise
+			// resurrect this still-valid refresh token).
+			var expAt time.Time
+			if claims.ExpiresAt != nil {
+				expAt = claims.ExpiresAt.Time
+			}
+			if s.repo != nil {
+				s.repo.StoreRefreshTombstone(ctx, claims.ID, claims.Subject, expAt)
+			}
 			_, _ = s.sessions.DeleteAllUserSessions(ctx, claims.Subject)
 		}
 	}

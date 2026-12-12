@@ -26,6 +26,11 @@ type Repository struct {
 	recoveryCodesMu     sync.Mutex
 	recoveryCodesReady  bool
 	recoveryCodesFailed bool
+
+	// Refresh-tombstone table ensure state — mirrors the recovery-codes one.
+	tombstonesMu     sync.Mutex
+	tombstonesReady  bool
+	tombstonesFailed bool
 }
 
 // createRecoveryCodesTableSQL mirrors migration 000077. It is idempotent, so
@@ -84,6 +89,89 @@ func (r *Repository) ensureRecoveryCodesTable(ctx context.Context) {
 // NewRepository creates a new auth repository.
 func NewRepository(pool *db.Pool) *Repository {
 	return &Repository{pool: pool}
+}
+
+// ---------------------------------------------------------------------------
+// Refresh-token tombstones — a durable record of deliberately-revoked refresh
+// tokens (keyed by the JWT id). The session store (Redis) is volatile: after
+// a restart or eviction the auth service recovers sessions for still-valid
+// refresh tokens instead of logging every merchant out (the "random logout"
+// reports). Tombstones make sure tokens killed ON PURPOSE (refresh-reuse
+// detection, logout-all) stay dead even across store losses.
+// ---------------------------------------------------------------------------
+
+const createRefreshTombstonesTableSQL = `
+CREATE TABLE IF NOT EXISTS auth_refresh_tombstones (
+    jti        TEXT PRIMARY KEY,
+    user_id    TEXT NOT NULL,
+    expires_at TIMESTAMPTZ NOT NULL,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+)`
+
+// ensureRefreshTombstonesTable creates the tombstone table when it is
+// missing. Idempotent DDL, run at most once per process — same pattern as
+// ensureRecoveryCodesTable, so hosts without DB_MIGRATE_ON_BOOT still work.
+func (r *Repository) ensureRefreshTombstonesTable(ctx context.Context) {
+	r.tombstonesMu.Lock()
+	defer r.tombstonesMu.Unlock()
+
+	if r.tombstonesReady || r.tombstonesFailed {
+		return
+	}
+	if r.pool == nil {
+		r.tombstonesFailed = true
+		return
+	}
+	if _, err := r.pool.Exec(ctx, createRefreshTombstonesTableSQL); err != nil {
+		logger.Global().Warn("failed to ensure auth_refresh_tombstones table exists",
+			zap.Error(err))
+		r.tombstonesFailed = true
+	}
+	r.tombstonesReady = !r.tombstonesFailed
+}
+
+// StoreRefreshTombstone records a deliberately-revoked refresh token so the
+// store-loss recovery path can never resurrect it. Expired tombstones are
+// pruned opportunistically on every write (the table is tiny).
+func (r *Repository) StoreRefreshTombstone(ctx context.Context, jti, userID string, expiresAt time.Time) {
+	if jti == "" || r == nil || r.pool == nil {
+		return
+	}
+	r.ensureRefreshTombstonesTable(ctx)
+	if r.tombstonesFailed {
+		return
+	}
+	if _, err := r.pool.Exec(ctx, `
+		INSERT INTO auth_refresh_tombstones (jti, user_id, expires_at)
+		VALUES ($1, $2, $3)
+		ON CONFLICT (jti) DO NOTHING`, jti, userID, expiresAt); err != nil {
+		logger.Global().Warn("failed to store refresh tombstone", zap.String("jti", jti), zap.Error(err))
+		return
+	}
+	if _, err := r.pool.Exec(ctx,
+		`DELETE FROM auth_refresh_tombstones WHERE expires_at < NOW()`); err != nil {
+		logger.Global().Warn("failed to prune refresh tombstones", zap.Error(err))
+	}
+}
+
+// HasRefreshTombstone reports whether this refresh-token jti was
+// deliberately revoked. A lookup error conservatively returns false: the
+// recovery path then behaves as if the row were lost, which matches the
+// behavior for an evicted session record.
+func (r *Repository) HasRefreshTombstone(ctx context.Context, jti string) bool {
+	if jti == "" || r == nil || r.pool == nil {
+		return false
+	}
+	r.ensureRefreshTombstonesTable(ctx)
+	if r.tombstonesFailed {
+		return false
+	}
+	var exists bool
+	if err := r.pool.QueryRow(ctx,
+		`SELECT EXISTS(SELECT 1 FROM auth_refresh_tombstones WHERE jti = $1)`, jti).Scan(&exists); err != nil {
+		return false
+	}
+	return exists
 }
 
 // FindByEmail returns a user by email or nil if not found.
