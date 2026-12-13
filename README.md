@@ -4,14 +4,14 @@
 
 ## الروابط الحية (Production)
 
-| الخدمة | الرابط | مكان النشر |
-|---|---|---|
-| السوق (Marketplace) | https://nami-aemaluk-marketplace-eg.vercel.app | Vercel — `apps/marketplace-next` |
-| لوحة التاجر (Dashboard) | https://nami-aemaluk-eg-dashboard-web.vercel.app | Vercel — `apps/dashboard-web` |
-| تطبيق الأعمال (Business) | https://nami-aemaluk-eg.vercel.app | Vercel — `apps/business` |
-| API (Go backend) | https://nami-aemaluk-eg-production-f2a03c60.up.railway.app | Railway — `gobackend` |
-| فحص صحة الـ API | `/monitoring/health` على رابط الـ API | — |
-| متاجر التجّار | `https://nami-aemaluk-eg-fib3.vercel.app/{slug}` (مشروع متوقف — انظر ملاحظات النشر) | Vercel — `apps/merchant-storefront` |
+| الخدمة                   | الرابط                                                                              | مكان النشر                          |
+| ------------------------ | ----------------------------------------------------------------------------------- | ----------------------------------- |
+| السوق (Marketplace)      | https://nami-aemaluk-marketplace-eg.vercel.app                                      | Vercel — `apps/marketplace-next`    |
+| لوحة التاجر (Dashboard)  | https://nami-aemaluk-eg-dashboard-web.vercel.app                                    | Vercel — `apps/dashboard-web`       |
+| تطبيق الأعمال (Business) | https://nami-aemaluk-eg.vercel.app                                                  | Vercel — `apps/business`            |
+| API (Go backend)         | https://ray-backend-go-production.up.railway.app                                    | Railway — `gobackend`               |
+| فحص صحة الـ API          | `/monitoring/health` على رابط الـ API                                               | —                                   |
+| متاجر التجّار            | `https://nami-aemaluk-eg-fib3.vercel.app/{slug}` (مشروع متوقف — انظر ملاحظات النشر) | Vercel — `apps/merchant-storefront` |
 
 ## هيكل المستودع
 

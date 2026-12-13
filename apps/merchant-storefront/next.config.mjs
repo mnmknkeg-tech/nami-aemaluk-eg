@@ -1,7 +1,7 @@
 const backendUrl = (
   process.env.BACKEND_URL ||
   process.env.NEXT_PUBLIC_BACKEND_URL ||
-  'https://nami-aemaluk-eg-production-f2a03c60.up.railway.app'
+  'https://ray-backend-go-production.up.railway.app'
 ).replace(/\/+$/, '');
 
 const configuredSiteTemplate = process.env.NEXT_PUBLIC_MERCHANT_SITE_URL_TEMPLATE?.trim();
