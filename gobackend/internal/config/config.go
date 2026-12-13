@@ -22,6 +22,9 @@ type Config struct {
 	Redis
 	HTTP HTTPConfig
 	Auth AuthConfig
+
+	// Apps configures the external apps marketplace (SSO launch tokens).
+	Apps AppsConfig
 	Security
 	RateLimit
 	Log  LogConfig
@@ -118,6 +121,14 @@ type HTTPConfig struct {
 }
 
 // AuthConfig holds authentication secrets and cookie settings.
+// AppsConfig holds the external-apps integration settings.
+type AppsConfig struct {
+	// SSOSecret signs short-lived launch tokens handed to external apps
+	// (e.g. Tables). The external app must hold the same secret to verify
+	// the token and read shopId/role claims.
+	SSOSecret string `env:"APPS_SSO_SECRET"`
+}
+
 type AuthConfig struct {
 	JWTSecret          string        `env:"JWT_SECRET,required"`
 	AccessTokenExpiry  time.Duration `env:"AUTH_ACCESS_TOKEN_EXPIRY" envDefault:"30m"`

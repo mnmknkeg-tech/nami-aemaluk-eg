@@ -2,19 +2,26 @@ package apps
 
 import (
 	"context"
+	"crypto/rand"
+	"encoding/hex"
+	"fmt"
 	"strings"
+	"time"
 
+	"github.com/Sayedtaha55/ray-eg/gobackend/internal/config"
 	"github.com/Sayedtaha55/ray-eg/gobackend/internal/platform/errors"
+	"github.com/golang-jwt/jwt/v5"
 )
 
 // Service implements the Apps domain business logic.
 type Service struct {
 	repo *Repository
+	cfg  *config.Config
 }
 
 // NewService creates a new apps service.
-func NewService(repo *Repository) *Service {
-	return &Service{repo: repo}
+func NewService(repo *Repository, cfg *config.Config) *Service {
+	return &Service{repo: repo, cfg: cfg}
 }
 
 // ListApps returns all available apps.
@@ -156,6 +163,8 @@ func shapeApp(a App) AppResponse {
 		Name:        a.Name,
 		Description: a.Description,
 		Version:     a.Version,
+		Kind:        a.Kind,
+		LaunchURL:   a.LaunchURL,
 		Permissions: parseStringArray(a.Permissions),
 		Hooks:       parseStringArray(a.Hooks),
 		CreatedAt:   a.CreatedAt,
@@ -174,4 +183,77 @@ func shapeShopApp(sa ShopApp) ShopAppResponse {
 		AppName:     sa.AppName,
 		AppVersion:  sa.AppVersion,
 	}
+}
+
+// LaunchToken issues a short-lived SSO token for opening an external app.
+// The external app verifies the HS256 signature with the shared
+// APPS_SSO_SECRET and reads shopId/role from the claims, so no extra login
+// is needed inside the standalone app.
+func (s *Service) LaunchToken(ctx context.Context, shopID, userID, role, appKey string) (*LaunchTokenResponse, error) {
+	key := strings.ToLower(strings.TrimSpace(appKey))
+	if key == "" {
+		return nil, errors.Validation("app_key_required", "appKey مطلوب")
+	}
+	a, err := s.repo.FindByKey(ctx, key)
+	if err != nil {
+		return nil, err
+	}
+	if a == nil {
+		return nil, errors.NotFound("app", key)
+	}
+	if a.Kind != "external" {
+		return nil, errors.Validation("not_external_app", "هذا التطبيق ليس تطبيقًا خارجيًا")
+	}
+	if strings.TrimSpace(a.LaunchURL) == "" {
+		return nil, errors.Validation("app_url_not_configured", "لم يتم ضبط رابط التطبيق بعد")
+	}
+	sa, err := s.repo.FindShopApp(ctx, shopID, a.ID)
+	if err != nil {
+		return nil, err
+	}
+	if sa == nil || sa.Status != "INSTALLED" || !sa.IsActive {
+		return nil, errors.Validation("app_not_installed", "التطبيق غير مثبت أو معطل لهذا المتجر")
+	}
+	secret := s.cfg.Apps.SSOSecret
+	if secret == "" {
+		return nil, errors.Internal("sso_not_configured", fmt.Errorf("APPS_SSO_SECRET is not set"))
+	}
+	now := time.Now()
+	jti := make([]byte, 8)
+	if _, err := rand.Read(jti); err != nil {
+		return nil, errors.Internal("sso_sign_failed", err)
+	}
+	claims := jwt.MapClaims{
+		"sub":    userID,
+		"shopId": shopID,
+		"role":   role,
+		"app":    a.Key,
+		"iss":    "ray-backend-go",
+		"aud":    "external-apps",
+		"iat":    now.Unix(),
+		"exp":    now.Add(5 * time.Minute).Unix(),
+		"jti":    hex.EncodeToString(jti),
+	}
+	signed, err := jwt.NewWithClaims(jwt.SigningMethodHS256, claims).SignedString([]byte(secret))
+	if err != nil {
+		return nil, errors.Internal("sso_sign_failed", err)
+	}
+	return &LaunchTokenResponse{Token: signed, ExpiresIn: 300, URL: a.LaunchURL}, nil
+}
+
+// SetLaunchURL configures the external app URL (admin-only).
+func (s *Service) SetLaunchURL(ctx context.Context, appKey, launchURL string) (*AppResponse, error) {
+	key := strings.ToLower(strings.TrimSpace(appKey))
+	if key == "" {
+		return nil, errors.Validation("app_key_required", "appKey مطلوب")
+	}
+	a, err := s.repo.UpdateLaunchURL(ctx, key, launchURL)
+	if err != nil {
+		return nil, err
+	}
+	if a == nil {
+		return nil, errors.NotFound("app", key)
+	}
+	out := shapeApp(*a)
+	return &out, nil
 }

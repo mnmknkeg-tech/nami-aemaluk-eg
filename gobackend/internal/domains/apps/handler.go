@@ -29,6 +29,8 @@ func (h *Handler) RegisterRoutes(r fiber.Router) {
 	g.Post("/:key/uninstall", middleware.RequireAuth(h.cfg, h.cfg.Auth.Issuer, h.cfg.Auth.Audience), requireRolesMiddleware(auth.RoleMerchant, auth.RoleAdmin), h.Uninstall)
 	g.Post("/:key/enable", middleware.RequireAuth(h.cfg, h.cfg.Auth.Issuer, h.cfg.Auth.Audience), requireRolesMiddleware(auth.RoleMerchant, auth.RoleAdmin), h.Enable)
 	g.Post("/:key/disable", middleware.RequireAuth(h.cfg, h.cfg.Auth.Issuer, h.cfg.Auth.Audience), requireRolesMiddleware(auth.RoleMerchant, auth.RoleAdmin), h.Disable)
+	g.Post("/:key/launch", middleware.RequireAuth(h.cfg, h.cfg.Auth.Issuer, h.cfg.Auth.Audience), requireRolesMiddleware(auth.RoleMerchant, auth.RoleAdmin), h.Launch)
+	g.Patch("/:key", middleware.RequireAuth(h.cfg, h.cfg.Auth.Issuer, h.cfg.Auth.Audience), requireRolesMiddleware(auth.RoleAdmin), h.UpdateApp)
 }
 
 func (h *Handler) ListApps(c *fiber.Ctx) error {
@@ -145,4 +147,38 @@ func requireRolesMiddleware(allowed ...auth.Role) fiber.Handler {
 		}
 		return errors.Forbidden("insufficient_role", "ليس لديك صلاحية للوصول")
 	}
+}
+
+// Launch mints a short-lived SSO token and returns the external app URL.
+func (h *Handler) Launch(c *fiber.Ctx) error {
+	user, ok := middleware.AuthUserFromContext(c)
+	if !ok {
+		return errors.Unauthorized("unauthenticated", "يجب تسجيل الدخول")
+	}
+	key := c.Params("key")
+	shopID := user.ShopID
+	if isAdmin(user.Role) {
+		shopID = c.Query("shopId")
+	}
+	if shopID == "" {
+		return errors.Validation("shopId_required", "لا يوجد متجر مرتبط بهذا الحساب")
+	}
+	res, err := h.service.LaunchToken(c.UserContext(), shopID, user.ID, user.Role, key)
+	if err != nil {
+		return err
+	}
+	return c.JSON(fiber.Map{"success": true, "data": res})
+}
+
+// UpdateApp configures an app (launch URL) — admin only.
+func (h *Handler) UpdateApp(c *fiber.Ctx) error {
+	var body UpdateAppRequest
+	if err := c.BodyParser(&body); err != nil {
+		return errors.Validation("invalid_body", "صيغة الطلب غير صحيحة")
+	}
+	app, err := h.service.SetLaunchURL(c.UserContext(), c.Params("key"), body.LaunchURL)
+	if err != nil {
+		return err
+	}
+	return c.JSON(fiber.Map{"success": true, "data": app})
 }

@@ -426,7 +426,7 @@ func New(cfg *config.Config) (*App, error) {
 
 		// Initialize apps service
 		appsRepo := apps.NewRepository(pool)
-		appsSvc := apps.NewService(appsRepo)
+		appsSvc := apps.NewService(appsRepo, cfg)
 		appsHandler = apps.NewHandler(appsSvc, cfg)
 
 		// Initialize portal service

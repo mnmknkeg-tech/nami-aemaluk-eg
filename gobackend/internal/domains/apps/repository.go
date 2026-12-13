@@ -21,7 +21,7 @@ func NewRepository(pool *db.Pool) *Repository {
 	return &Repository{pool: pool}
 }
 
-const appColumns = "id, key, name, description, version, permissions, hooks, created_at, updated_at"
+const appColumns = "id, key, name, description, version, kind, launch_url, permissions, hooks, created_at, updated_at"
 
 // ListApps returns all apps.
 func (r *Repository) ListApps(ctx context.Context) ([]App, error) {
@@ -46,6 +46,14 @@ func (r *Repository) ListApps(ctx context.Context) ([]App, error) {
 // FindByKey returns an app by key.
 func (r *Repository) FindByKey(ctx context.Context, key string) (*App, error) {
 	row := r.pool.QueryRow(ctx, "SELECT "+appColumns+" FROM apps WHERE key = $1", strings.ToLower(strings.TrimSpace(key)))
+	return scanApp(row)
+}
+
+// UpdateLaunchURL sets the external launch URL for an app (admin action).
+func (r *Repository) UpdateLaunchURL(ctx context.Context, key, launchURL string) (*App, error) {
+	row := r.pool.QueryRow(ctx,
+		"UPDATE apps SET launch_url = $1, updated_at = CURRENT_TIMESTAMP WHERE key = $2 RETURNING "+appColumns,
+		strings.TrimSpace(launchURL), strings.ToLower(strings.TrimSpace(key)))
 	return scanApp(row)
 }
 
@@ -144,7 +152,7 @@ func (r *Repository) SetActive(ctx context.Context, id string, active bool) (*Sh
 func scanApp(row pgx.Row) (*App, error) {
 	var a App
 	var permissions, hooks []byte
-	err := row.Scan(&a.ID, &a.Key, &a.Name, &a.Description, &a.Version, &permissions, &hooks, &a.CreatedAt, &a.UpdatedAt)
+	err := row.Scan(&a.ID, &a.Key, &a.Name, &a.Description, &a.Version, &a.Kind, &a.LaunchURL, &permissions, &hooks, &a.CreatedAt, &a.UpdatedAt)
 	if err != nil {
 		if err == pgx.ErrNoRows {
 			return nil, nil
