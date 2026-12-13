@@ -17,11 +17,14 @@ import (
 type Service struct {
 	repo *Repository
 	cfg  *config.Config
+	// shopNameLookup resolves the merchant's display name for SSO tokens;
+	// injected by the composition root so apps stays decoupled from shops.
+	shopNameLookup func(ctx context.Context, shopID string) string
 }
 
 // NewService creates a new apps service.
-func NewService(repo *Repository, cfg *config.Config) *Service {
-	return &Service{repo: repo, cfg: cfg}
+func NewService(repo *Repository, cfg *config.Config, shopNameLookup func(ctx context.Context, shopID string) string) *Service {
+	return &Service{repo: repo, cfg: cfg, shopNameLookup: shopNameLookup}
 }
 
 // ListApps returns all available apps.
@@ -233,6 +236,11 @@ func (s *Service) LaunchToken(ctx context.Context, shopID, userID, role, appKey 
 		"iat":    now.Unix(),
 		"exp":    now.Add(5 * time.Minute).Unix(),
 		"jti":    hex.EncodeToString(jti),
+	}
+	if s.shopNameLookup != nil {
+		if name := strings.TrimSpace(s.shopNameLookup(ctx, shopID)); name != "" {
+			claims["shopName"] = name
+		}
 	}
 	signed, err := jwt.NewWithClaims(jwt.SigningMethodHS256, claims).SignedString([]byte(secret))
 	if err != nil {

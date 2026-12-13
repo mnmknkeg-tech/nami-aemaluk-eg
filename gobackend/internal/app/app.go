@@ -426,7 +426,13 @@ func New(cfg *config.Config) (*App, error) {
 
 		// Initialize apps service
 		appsRepo := apps.NewRepository(pool)
-		appsSvc := apps.NewService(appsRepo, cfg)
+		appsSvc := apps.NewService(appsRepo, cfg, func(ctx context.Context, shopID string) string {
+			sh, err := shopsRepo.FindByID(ctx, shopID)
+			if err != nil || sh == nil {
+				return ""
+			}
+			return sh.Name
+		})
 		appsHandler = apps.NewHandler(appsSvc, cfg)
 
 		// Initialize portal service
