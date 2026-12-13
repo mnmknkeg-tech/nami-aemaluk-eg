@@ -1,6 +1,6 @@
 'use client';
 
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   CalendarClock,
   Upload,
@@ -68,6 +68,12 @@ export default function BasicInfoCard({
   description,
   onDescriptionChange,
 }: BasicInfoCardProps) {
+  // روابط الصور الخارجية ممكن تكون مؤقتة مكسورة أثناء الكتابة — نرجع للأيقونة بدل الصورة المكسورة
+  const [imgFailed, setImgFailed] = useState(false);
+  useEffect(() => {
+    setImgFailed(false);
+  }, [imageUrl]);
+
   return (
     <div className="bg-white rounded-2xl border border-slate-200 p-5 sm:p-6 shadow-xs space-y-5">
       <div className="flex items-center justify-between border-b border-slate-100 pb-4">
@@ -109,12 +115,13 @@ export default function BasicInfoCard({
               onChange={onImageUpload}
               className="hidden"
             />
-            {imageUrl ? (
+            {imageUrl && !imgFailed ? (
               <div className="relative group w-full h-28">
                 <img
                   src={imageUrl}
                   alt="Booking"
                   className="w-full h-full object-contain rounded-lg"
+                  onError={() => setImgFailed(true)}
                 />
                 <div className="absolute inset-0 bg-black/40 opacity-0 group-hover:opacity-100 transition-opacity rounded-lg flex items-center justify-center text-white text-xs font-bold">
                   تغيير الصورة
@@ -135,7 +142,7 @@ export default function BasicInfoCard({
           <div className="flex flex-col justify-center gap-2 p-4 rounded-xl border border-slate-200 bg-slate-50/30">
             <label className="text-xs font-bold text-slate-700 flex items-center gap-1.5">
               <Youtube size={16} className="text-red-500" />
-              <span>رابط فيديو يوتيوب (اختياري)</span>
+              <span>رابط فيديو يوتيوب أو رابط صورة (اختياري)</span>
             </label>
             <input
               type="url"
@@ -146,7 +153,7 @@ export default function BasicInfoCard({
               dir="ltr"
             />
             <p className="text-[10px] text-slate-400">
-              يمكنك وضع رابط فيديو توضيحي للخدمة أو الجلسة
+              يمكنك وضع رابط فيديو توضيحي للخدمة، أو رابط صورة ليظهر في مربع الصورة
             </p>
           </div>
         </div>

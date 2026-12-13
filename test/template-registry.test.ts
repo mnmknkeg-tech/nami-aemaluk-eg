@@ -1,22 +1,107 @@
 import {
+  ensureTemplatesLoaded,
   getFullWebsiteTemplateMetadata,
   getFullWebsiteTemplates,
+  getLegacyFullWebsiteIds,
   getSectionTemplateRecords,
+  getTemplateRegistry,
   getTemplateRegistryAudit,
   getThemePresetRecords,
   loadFullWebsiteTemplate,
   loadSectionTemplate,
   loadThemePreset,
-  legacyFullWebsiteIds,
   resolveFullWebsiteTemplateId,
-  templateRegistry,
   validateTemplateEntries,
   validateTemplateEntry,
 } from '../apps/dashboard-web/src/components/website-builder/data/registry';
 import { getInitialBuilderState } from '../apps/dashboard-web/src/components/website-builder/context/builderUtils';
 import { sectionCategoriesList } from '../apps/dashboard-web/src/components/website-builder/data/sections';
+import { GENERIC_CONTENT_FIELDS } from '../apps/dashboard-web/src/components/website-builder/components/inspector/panels/contentFieldRegistry';
+import {
+  auditSectionTemplateComponentContracts,
+  inspectSectionTemplateComponentUsage,
+} from '../apps/dashboard-web/src/components/website-builder/data/registry/componentContractAudit';
+import {
+  COMPONENT_REGISTRY,
+  COMPONENT_TYPE_SET,
+  componentSupportsChildren,
+  getComponentDefinition,
+  getComponentVersion,
+  getPersistedComponentDefinition,
+  isComponentVersionCurrent,
+  isRegisteredComponentCategory,
+  isRegisteredComponentType,
+  resolveComponentType,
+} from '../packages/shared/src/builder/componentRegistry';
+
+// The template catalog is a lazily-split chunk now — hydrate it once for
+// every registry assertion below.
+let templateRegistry: ReturnType<typeof getTemplateRegistry>;
+let legacyFullWebsiteIds: ReturnType<typeof getLegacyFullWebsiteIds>;
+
+beforeAll(async () => {
+  await ensureTemplatesLoaded();
+  templateRegistry = getTemplateRegistry();
+  legacyFullWebsiteIds = getLegacyFullWebsiteIds();
+});
 
 describe('canonical website template registry', () => {
+  it('keeps generic inspector controls aligned with the implemented field catalog', () => {
+    expect(GENERIC_CONTENT_FIELDS.map((field) => field.key)).toEqual([
+      'text',
+      'title',
+      'subtitle',
+      'badge',
+      'icon',
+      'price',
+    ]);
+    GENERIC_CONTENT_FIELDS.forEach((field) => {
+      expect(field.visibility).toBe('when-present');
+      expect(['input', 'textarea']).toContain(field.control);
+      if (field.control === 'textarea') expect(field.rows).toBeGreaterThan(0);
+    });
+  });
+
+  it('keeps the canonical component registry complete and backward compatible', () => {
+    expect(Object.keys(COMPONENT_REGISTRY).length).toBe(COMPONENT_TYPE_SET.size);
+    expect(isRegisteredComponentType('hero')).toBe(true);
+    expect(isRegisteredComponentType('unknown-widget')).toBe(false);
+    expect(isRegisteredComponentCategory('commerce')).toBe(true);
+    expect(isRegisteredComponentCategory('form')).toBe(true);
+
+    expect(COMPONENT_REGISTRY.bento.aliases).toContain('bento-grid');
+    expect(COMPONENT_REGISTRY.services.aliases).toContain('services-grid');
+    expect(resolveComponentType('bento-grid')).toBe('bento');
+    expect(resolveComponentType('services-grid')).toBe('services');
+    expect(resolveComponentType('contact-section')).toBe('contact');
+    expect(resolveComponentType('trust_badges')).toBe('trust-badges');
+    expect(resolveComponentType('before_after')).toBe('before-after');
+    expect(resolveComponentType('promo_banner')).toBe('promo-banner');
+    expect(resolveComponentType('announcement_bar')).toBe('announcement-bar');
+    expect(resolveComponentType('hero')).toBe('hero');
+    expect(resolveComponentType('not-a-component')).toBeUndefined();
+
+    expect(componentSupportsChildren('container')).toBe(true);
+    expect(componentSupportsChildren('bento-grid')).toBe(true);
+    expect(componentSupportsChildren('heading')).toBe(false);
+    expect(componentSupportsChildren('not-a-component')).toBe(false);
+    expect(getComponentDefinition('bento-grid')).toBe(COMPONENT_REGISTRY.bento);
+    expect(getComponentDefinition('bento')).toBe(COMPONENT_REGISTRY.bento);
+    expect(getPersistedComponentDefinition('bento-grid')).toBe(COMPONENT_REGISTRY['bento-grid']);
+    expect(getComponentVersion('services-grid')).toBe(1);
+    expect(getComponentDefinition('not-a-component')).toBeUndefined();
+    expect(getComponentVersion('not-a-component')).toBeUndefined();
+    expect(isComponentVersionCurrent('hero', 1)).toBe(true);
+    expect(isComponentVersionCurrent('bento-grid', 1)).toBe(true);
+    expect(isComponentVersionCurrent('hero', 2)).toBe(false);
+    expect(isComponentVersionCurrent('hero', '1')).toBe(false);
+    expect(isComponentVersionCurrent('unknown-widget', 1)).toBe(false);
+    Object.values(COMPONENT_REGISTRY).forEach((definition) => {
+      expect(Number.isInteger(definition.version)).toBe(true);
+      expect(definition.version).toBeGreaterThan(0);
+    });
+  });
+
   it('loads every registered full website template with its stable id and page roots', () => {
     const entries = getFullWebsiteTemplates();
     expect(entries.length).toBeGreaterThan(0);
@@ -37,6 +122,104 @@ describe('canonical website template registry', () => {
 
     expect(metadata.map((entry) => entry.id)).toEqual(entries.map((entry) => entry.id));
     expect(new Set(metadata.map((entry) => entry.id)).size).toBe(metadata.length);
+  });
+
+  it('audits section component contracts without mutating legacy templates', () => {
+    const entries = getSectionTemplateRecords();
+    const before = JSON.stringify(entries);
+    const issues = auditSectionTemplateComponentContracts(entries.map((entry) => entry.template));
+
+    expect(Array.isArray(issues)).toBe(true);
+    expect(JSON.stringify(entries)).toBe(before);
+  });
+
+  it('reports reverse-parent mismatches without mutating section templates', () => {
+    const source = getSectionTemplateRecords()[0].template;
+    const root = source.nodes[source.rootNodeId];
+    const childId = root.childrenIds[0];
+    if (!childId) return;
+    const template = {
+      ...source,
+      id: 'audit-parent-link-mismatch',
+      nodes: {
+        ...source.nodes,
+        [childId]: { ...source.nodes[childId], parentId: 'stale-parent-id' },
+      },
+    };
+    const before = JSON.stringify(template);
+    const issues = auditSectionTemplateComponentContracts([template]);
+    expect(issues).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          code: 'declared-parent-mismatch',
+          templateId: template.id,
+          nodeId: childId,
+          relatedNodeId: source.rootNodeId,
+        }),
+      ])
+    );
+    expect(JSON.stringify(template)).toBe(before);
+  });
+
+  it('summarizes observed section props without inventing component schemas', () => {
+    const usage = inspectSectionTemplateComponentUsage(
+      getSectionTemplateRecords().map((entry) => entry.template)
+    );
+    expect(usage.length).toBeGreaterThan(0);
+    expect(usage).toEqual([...usage].sort((a, b) => a.type.localeCompare(b.type)));
+    usage.forEach((item) => {
+      expect(item.nodeCount).toBeGreaterThan(0);
+      expect(item.templateCount).toBeGreaterThan(0);
+      expect(item.observedPropKeys).toEqual([...item.observedPropKeys].sort());
+      expect(item.observedProps.map((prop) => prop.key)).toEqual(item.observedPropKeys);
+      item.observedProps.forEach((prop) => {
+        expect(prop.occurrenceCount).toBeGreaterThan(0);
+        expect(prop.valueKinds.length).toBeGreaterThan(0);
+      });
+    });
+  });
+
+  it('reports unsupported child ownership in a synthetic section without rewriting it', () => {
+    const template = {
+      ...getSectionTemplateRecords()[0].template,
+      id: 'audit-heading-with-child',
+      rootNodeId: 'heading',
+      nodes: {
+        heading: {
+          ...getSectionTemplateRecords()[0].template.nodes[
+            getSectionTemplateRecords()[0].template.rootNodeId
+          ],
+          id: 'heading',
+          type: 'heading',
+          category: 'typography',
+          parentId: null,
+          childrenIds: ['child'],
+        },
+        child: {
+          ...getSectionTemplateRecords()[0].template.nodes[
+            getSectionTemplateRecords()[0].template.rootNodeId
+          ],
+          id: 'child',
+          type: 'paragraph',
+          category: 'typography',
+          parentId: 'heading',
+          childrenIds: [],
+        },
+      },
+    };
+    const before = JSON.stringify(template);
+    const issues = auditSectionTemplateComponentContracts([template as any]);
+
+    expect(issues).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          code: 'children-not-supported',
+          templateId: 'audit-heading-with-child',
+          nodeId: 'heading',
+        }),
+      ])
+    );
+    expect(JSON.stringify(template)).toBe(before);
   });
 
   it('loads every section subtree and its root node through the section category', () => {
@@ -271,5 +454,8 @@ describe('canonical website template registry', () => {
     expect(audit.registryCounts.theme).toBe(getThemePresetRecords().length);
     expect(audit.overlappingWebsiteIds).toContain('site_al_majd_auto');
     expect(audit.legacyAliases.site_fashion_boutique).toBe('site_opal_fashion');
+    expect(audit.sectionComponentContracts.issues).toEqual(expect.any(Array));
+    expect(audit.sectionComponentContracts.usage.length).toBeGreaterThan(0);
+    expect(audit.sectionComponentContracts.usage[0].observedPropKeys).toEqual(expect.any(Array));
   });
 });

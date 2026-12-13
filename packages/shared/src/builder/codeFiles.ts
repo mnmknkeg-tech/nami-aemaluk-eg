@@ -426,6 +426,15 @@ const extFromPath = (path: string): 'html' | 'css' | 'js' | 'json' =>
 const componentPath = (node: ComponentNode, ext: 'html' | 'css' | 'js'): string =>
   `${COMPONENTS_GROUP}/${safeFileName(node.name)}--${node.id}.${ext}`;
 
+/**
+ * Public path of a node's component code file — lets callers (e.g. the
+ * builder's code-site edit router) target a specific node's code without
+ * re-deriving the naming rules. Same paths listWebsiteFiles exposes.
+ */
+export function nodeFilePath(node: ComponentNode, ext: 'html' | 'css' | 'js'): string {
+  return componentPath(node, ext);
+}
+
 interface ListFilesOptions {
   /** Always include all three files for these node ids (e.g. the selection). */
   includeNodeIds?: string[];

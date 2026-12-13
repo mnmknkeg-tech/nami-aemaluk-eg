@@ -45,6 +45,7 @@ import { json as jsonLang } from '@codemirror/lang-json';
 import { oneDark } from '@codemirror/theme-one-dark';
 import { useBuilder } from '../../context/BuilderContext';
 import {
+  findPageFullSiteNode,
   listWebsiteFiles,
   readWebsiteFile,
   writeWebsiteFile,
@@ -270,12 +271,22 @@ export const CodeEnvironment: React.FC = () => {
     noticeTimerRef.current = window.setTimeout(() => setNotice(null), 3200);
   }, []);
 
+  // The active page's full-site code node (auto-unified) — its component
+  // files stay visible in the file tree even when nothing is selected, so
+  // the merchant can always reach the page's code through «الكود».
+  const activePageCodeNodeId = useMemo(
+    () => (activePage ? (findPageFullSiteNode(website, activePage)?.id ?? null) : null),
+    [website, activePage]
+  );
+
   const files = useMemo(
     () =>
       listWebsiteFiles(website, {
-        includeNodeIds: [selectedNodeId, createdNodeId].filter((id): id is string => Boolean(id)),
+        includeNodeIds: [selectedNodeId, createdNodeId, activePageCodeNodeId].filter(
+          (id): id is string => Boolean(id)
+        ),
       }),
-    [website, selectedNodeId, createdNodeId]
+    [website, selectedNodeId, createdNodeId, activePageCodeNodeId]
   );
 
   // First open: land on the file implied by the entry point (inspector CSS
@@ -296,6 +307,13 @@ export const CodeEnvironment: React.FC = () => {
             ? '.js'
             : '.html';
       const match = files.find((f) => f.nodeId === selectedNodeId && f.path.endsWith(ext));
+      if (match) target = match.path;
+    } else if (activePageCodeNodeId) {
+      // Nothing selected but the page carries a full-site code node — land
+      // directly on its HTML so «الكود» opens the merchant's site code.
+      const match = files.find(
+        (f) => f.nodeId === activePageCodeNodeId && f.path.endsWith('.html')
+      );
       if (match) target = match.path;
     }
     setActivePath(target);
@@ -503,6 +521,39 @@ export const CodeEnvironment: React.FC = () => {
     flash('ok', 'تم إنشاء مكوّن جديد — افتح ملفاته وعدّلها.');
   }, [selectedNode, activePage, insertNode, flash]);
 
+  // Full-site code SECTION (merge model): a node that renders like the real
+  // published site (runtime + scripts) while sitting inside the component
+  // tree — ready-made sections can be added around it on the same page.
+  const handleCreateFullSiteSection = useCallback(() => {
+    const id = `site_code_${crypto.randomUUID()}`;
+    const parentId = selectedNode?.parentId || activePage.rootNodeId;
+    const starter =
+      '<!-- full-site-code — قسم كود كامل: بيشتغل زي الموقع المنشور بالظبط -->\n' +
+      '<section class="ray-full-site-section" dir="rtl">\n' +
+      '  <h2>قسم الكود الكامل</h2>\n' +
+      '  <p>افتح بيئة الكود وعدّل ملفات هذا القسم — HTML وCSS وJS بيتنفذوا زي الموقع الحقيقي، والمنيو بيجيب منتجات اللوحة تلقائيًا.</p>\n' +
+      '</section>\n' +
+      '<style>\n' +
+      '  .ray-full-site-section { padding: 3rem 1.5rem; text-align: center; }\n' +
+      '</style>';
+    insertNode(
+      {
+        id,
+        name: 'قسم كود كامل',
+        type: 'custom-code',
+        category: 'interactive',
+        parentId,
+        childrenIds: [],
+        props: { html: starter, title: 'قسم كود كامل' },
+        styles: { desktop: {} },
+        customCode: { enabled: true, tsxSnippet: starter, fullSite: true },
+      },
+      parentId
+    );
+    setCreatedNodeId(id);
+    flash('ok', 'تم إنشاء قسم كود كامل — افتح ملفاته من شجرة الملفات وعدّلها.');
+  }, [selectedNode, activePage, insertNode, flash]);
+
   const filteredFiles = useMemo(() => {
     const query = search.trim().toLowerCase();
     if (!query) return files;
@@ -683,6 +734,13 @@ export const CodeEnvironment: React.FC = () => {
               className="flex w-full items-center justify-center gap-2 rounded-lg border border-emerald-800 bg-emerald-950/60 px-3 py-2 text-xs font-bold text-emerald-300 hover:bg-emerald-900/60"
             >
               <FilePlus2 className="size-3.5" /> مكوّن كود جديد
+            </button>
+            <button
+              onClick={handleCreateFullSiteSection}
+              className="mt-1.5 flex w-full items-center justify-center gap-2 rounded-lg border border-cyan-800 bg-cyan-950/60 px-3 py-2 text-xs font-bold text-cyan-300 hover:bg-cyan-900/60"
+              title="قسم بيتعرض زي الموقع المنشور بالظبط — يتحط جوه شجرة المكونات وتضيف أقسام جاهزة حواليه"
+            >
+              <Code2 className="size-3.5" /> قسم موقع كود كامل
             </button>
             <p className="mt-2 px-1 text-[10px] leading-5 text-slate-500">
               اكتب الكود والمعاينة بتعرضه فورًا حتى بدون حفظ. اضغط حفظ لتثبيت التعديل، والنشر يتم من

@@ -1,4 +1,4 @@
-import React, { useCallback, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useBuilder } from '../../context/BuilderContext';
 import { ComponentRenderer } from './ComponentRenderer';
@@ -7,15 +7,16 @@ import { ContextToolbar } from './ContextToolbar';
 import {
   PREVIEW_VIEWPORT_WIDTHS,
   SiteSkeleton,
-  computeWebsiteBackgroundStyles,
   buildWebsiteStylesheet,
+  computeWebsiteBackgroundStyles,
 } from '@ray-eg/shared/builder';
 import { FloatingCartButton } from '../cart/FloatingCartButton';
 import { CartDrawer } from '../cart/CartDrawer';
 
 export const CanvasArea: React.FC = () => {
-  // The canvas renders the PREVIEW composite (saved website + unsaved code
-  // environment drafts) so merchant code shows live, before any save.
+  // ONE canvas path: the component tree. Full-site code pages are tree nodes
+  // (auto-unified in BuilderContext), so merchant code and ready-made
+  // sections always render — and edit — together.
   const {
     previewWebsite: website,
     activePage,
@@ -24,10 +25,76 @@ export const CanvasArea: React.FC = () => {
     selectNode,
     isRtl,
     isThemeLoading,
+    selectCodeElement,
+    applyCodeSiteEdit,
+    pushCodeEditNotice,
+    codeEditNotice,
   } = useBuilder();
   const canvasContainerRef = useRef<HTMLDivElement>(null);
   const previewFrameRef = useRef<HTMLIFrameElement>(null);
   const [previewFrameRoot, setPreviewFrameRoot] = useState<HTMLElement | null>(null);
+
+  // ── Editor bridge ⇄ builder messages ──────────────────────────────────────
+  // Embedded full-site NODE documents live inside the portal iframe, so their
+  // bridge posts land on the PORTAL window (the frame's direct parent) —
+  // listen on both windows; the payload checks make duplicates harmless.
+  const handleBridgeMessage = useCallback(
+    (event: MessageEvent) => {
+      const data = event.data as {
+        source: string;
+        type: string;
+        payload?: any;
+        op?: any;
+        // Full-site NODE bridge messages carry the node id so edits route to
+        // that node's component code file.
+        nodeId?: string | null;
+      } | null;
+      if (!data || typeof data !== 'object') return;
+      if (data.source !== 'ray-code-bridge') return;
+      const nodeTarget = { nodeId: data.nodeId ?? null };
+      if (data.type === 'select' && data.payload) {
+        selectCodeElement(data.payload as never, nodeTarget);
+      } else if (data.type === 'editing' && data.payload) {
+        selectCodeElement(data.payload as never, nodeTarget);
+      } else if (data.type === 'deselect') {
+        selectCodeElement(null);
+      } else if (data.type === 'generated') {
+        selectCodeElement(null);
+        pushCodeEditNotice(
+          'error',
+          data.payload?.message || 'العنصر بيتولّد من منتجات اللوحة — عدّله من اللوحة'
+        );
+      } else if (data.type === 'edit') {
+        // Bridge wraps the op in payload: { op: CodeEditOp }
+        const op = (data.op || data.payload?.op) as never;
+        if (op) applyCodeSiteEdit(op, nodeTarget);
+      }
+    },
+    [selectCodeElement, applyCodeSiteEdit, pushCodeEditNotice]
+  );
+
+  useEffect(() => {
+    window.addEventListener('message', handleBridgeMessage);
+    return () => window.removeEventListener('message', handleBridgeMessage);
+  }, [handleBridgeMessage]);
+
+  // The portal window only exists after the preview frame initializes —
+  // previewFrameRoot flips once that happened (and after any frame reload).
+  useEffect(() => {
+    const portalWindow = previewFrameRef.current?.contentWindow;
+    if (!portalWindow) return;
+    portalWindow.addEventListener('message', handleBridgeMessage);
+    return () => portalWindow.removeEventListener('message', handleBridgeMessage);
+  }, [handleBridgeMessage, previewFrameRoot]);
+
+  // Toast auto-dismiss (the notice itself lives in the context).
+  const [noticeVisible, setNoticeVisible] = useState(false);
+  useEffect(() => {
+    if (!codeEditNotice) return;
+    setNoticeVisible(true);
+    const timer = window.setTimeout(() => setNoticeVisible(false), 3200);
+    return () => window.clearTimeout(timer);
+  }, [codeEditNotice]);
 
   const initializePreviewFrame = useCallback(() => {
     const frameDocument = previewFrameRef.current?.contentDocument;
@@ -108,7 +175,9 @@ export const CanvasArea: React.FC = () => {
           )}
 
           {/* Real browsing context: CSS media queries now evaluate against the
-              selected device width, while the React portal retains BuilderContext. */}
+              selected device width, while the React portal retains BuilderContext.
+              Full-site code nodes render their own same-origin document frames
+              inside this tree (CustomCodeRenderer). */}
           <iframe
             ref={previewFrameRef}
             title="معاينة الموقع حسب حجم الجهاز"
@@ -118,7 +187,8 @@ export const CanvasArea: React.FC = () => {
             className="block w-full border-0 bg-white"
             style={{
               width: '100%',
-              height: viewport === 'mobile' ? '844px' : viewport === 'tablet' ? '1024px' : '900px',
+              height:
+                viewport === 'mobile' ? '844px' : viewport === 'tablet' ? '1024px' : '900px',
             }}
           />
           {previewFrameRoot &&
@@ -148,7 +218,32 @@ export const CanvasArea: React.FC = () => {
                     backgroundColor={website.theme?.colors?.background || '#ffffff'}
                   />
                 ) : (
-                  <ComponentRenderer nodeId={activePage.rootNodeId} />
+                  <>
+                    {(() => {
+                      // Honest empty state: when every top-level section is
+                      // hidden (e.g. the merchant hid the code document), say
+                      // so instead of rendering a silent white page.
+                      const root = website.components?.[activePage.rootNodeId];
+                      const kids = (root?.childrenIds || [])
+                        .map((id) => website.components?.[id])
+                        .filter((c): c is NonNullable<typeof c> => Boolean(c));
+                      const visible = kids.filter(
+                        (c) =>
+                          !(
+                            c.isHidden ||
+                            c.props?.hidden ||
+                            (viewport === 'mobile' && c.props?.mobileHidden === true)
+                          )
+                      );
+                      if (kids.length === 0 || visible.length > 0) return null;
+                      return (
+                        <div className="mx-4 mt-6 rounded-xl border border-amber-200 bg-amber-50 text-amber-800 text-xs font-bold px-4 py-3 text-center">
+                          كل الأقسام مخفية حاليًا — اظهرها من شجرة الطبقات (أيقونة العين)
+                        </div>
+                      );
+                    })()}
+                    <ComponentRenderer nodeId={activePage.rootNodeId} />
+                  </>
                 )}
                 <FloatingCartButton contained />
                 <CartDrawer contained />
@@ -160,6 +255,22 @@ export const CanvasArea: React.FC = () => {
 
       {/* Breadcrumb / Path Overlay at bottom */}
       <SelectionOverlay />
+
+      {/* Visual-edit feedback toast (code-site no-code editing) */}
+      {codeEditNotice && noticeVisible && (
+        <div
+          key={codeEditNotice.seq}
+          role="status"
+          className={`fixed bottom-16 left-1/2 -translate-x-1/2 z-40 max-w-[90vw] rounded-full px-4 py-2 text-xs font-semibold shadow-lg border ${
+            codeEditNotice.tone === 'error'
+              ? 'bg-red-50 border-red-200 text-red-800'
+              : 'bg-emerald-50 border-emerald-200 text-emerald-800'
+          }`}
+          style={{ direction: 'rtl' }}
+        >
+          {codeEditNotice.text}
+        </div>
+      )}
     </main>
   );
 };

@@ -6,7 +6,6 @@ import {
   Undo2,
   Redo2,
   Code2,
-  Sparkles,
   CloudUpload,
   Globe,
   CheckCircle2,
@@ -27,7 +26,9 @@ import {
   Minimize2,
   SlidersHorizontal,
   CircleDashed,
+  Cable,
 } from 'lucide-react';
+import { MCPConnectModal } from './MCPConnectModal';
 import { HIDE_UNPUBLISHED } from '@/config/sidebar';
 import { useBuilder } from '../../context/BuilderContext';
 
@@ -108,8 +109,6 @@ export const TopBar: React.FC = () => {
     liveWebsiteUrl,
     isPublishModalOpen,
     setIsPublishModalOpen,
-    isAiModalOpen,
-    setIsAiModalOpen,
     isDevDrawerOpen,
     setIsDevDrawerOpen,
     isRtl,
@@ -125,6 +124,7 @@ export const TopBar: React.FC = () => {
   const [isPageDropdownOpen, setIsPageDropdownOpen] = useState(false);
   const [isMoreToolsOpen, setIsMoreToolsOpen] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
+  const [isMCPModalOpen, setIsMCPModalOpen] = useState(false);
 
   const handleOpenStandalonePreview = () => {
     if (typeof window === 'undefined' || !liveWebsiteUrl) return;
@@ -434,6 +434,16 @@ export const TopBar: React.FC = () => {
           <span>معاينة</span>
         </button>
 
+        {/* MCP Connect — wire any chat to the merchant's site */}
+        <button
+          onClick={() => setIsMCPModalOpen(true)}
+          title="وصّل Claude أو أي شات ذكي بموقعك عبر MCP"
+          className="hidden md:flex items-center gap-1 sm:gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-lg text-xs font-bold bg-indigo-50 border border-indigo-200 hover:bg-indigo-100 text-indigo-800 shadow-xs transition-all shrink-0 cursor-pointer"
+        >
+          <Cable className="w-3.5 h-3.5 text-indigo-600" />
+          <span>وصّل الشات</span>
+        </button>
+
         {/* Publish Button */}
         <button
           id="open_publish_modal_btn"
@@ -463,17 +473,6 @@ export const TopBar: React.FC = () => {
                 <div className="px-2 py-1 text-[10px] font-bold text-slate-400 uppercase tracking-wider border-b border-slate-100 mb-1">
                   أدوات متقدمة
                 </div>
-
-                {/* AI Assistant — market-launch switch: AI is local-only for now. */}
-                {!HIDE_UNPUBLISHED && (
-                  <button
-                    onClick={() => setIsAiModalOpen(true)}
-                    className="flex items-center gap-2 px-2.5 py-2 rounded-lg hover:bg-blue-50 hover:text-blue-600 text-slate-700 font-semibold transition-colors w-full text-right"
-                  >
-                    <Sparkles className="w-4 h-4 text-indigo-500" />
-                    <span>مساعد الذكاء الاصطناعي</span>
-                  </button>
-                )}
 
                 {/* Standalone full-site preview */}
                 <button
@@ -617,22 +616,23 @@ export const TopBar: React.FC = () => {
               <span>الموقع المنشور</span>
             </button>
 
-            {/* Market-launch switch: AI assistant is local-only for now. */}
-            {!HIDE_UNPUBLISHED && (
-              <button
-                onClick={() => {
-                  setIsAiModalOpen(true);
-                  setIsMobileMenuOpen(false);
-                }}
-                className="flex items-center gap-2 p-2 rounded-lg bg-slate-50 border border-slate-200 text-xs font-medium text-slate-800"
-              >
-                <Sparkles className="w-4 h-4 text-indigo-600" />
-                <span>مساعد الذكاء</span>
-              </button>
-            )}
+            <button
+              onClick={() => {
+                setIsMCPModalOpen(true);
+                setIsMobileMenuOpen(false);
+              }}
+              title="وصّل Claude أو أي شات ذكي بموقعك عبر MCP"
+              className="flex items-center gap-2 p-2 rounded-lg bg-slate-50 border border-slate-200 text-xs font-medium text-slate-800"
+            >
+              <Cable className="w-4 h-4 text-indigo-600" />
+              <span>وصّل الشات (MCP)</span>
+            </button>
+
           </div>
         </div>
       )}
+
+      <MCPConnectModal isOpen={isMCPModalOpen} onClose={() => setIsMCPModalOpen(false)} />
     </header>
   );
 };

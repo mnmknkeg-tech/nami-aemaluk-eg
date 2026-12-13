@@ -204,7 +204,10 @@ export default function PurchasesView() {
                     <div className="col-span-3 pr-4 text-slate-600 text-xs sm:text-sm truncate">
                       {o.supplierName}
                     </div>
-                    <div className="col-span-2 pr-4 text-slate-600 text-xs sm:text-sm">
+                    <div
+                      className="col-span-2 pr-4 text-slate-600 text-xs sm:text-sm"
+                      suppressHydrationWarning
+                    >
                       {new Date(o.orderDate).toLocaleDateString('ar-EG')}
                     </div>
                     <div className="col-span-2 pr-4 font-bold text-slate-900 text-xs sm:text-sm">

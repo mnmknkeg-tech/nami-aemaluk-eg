@@ -1,6 +1,7 @@
 import React from 'react';
 import { BaseRendererProps } from './types';
 import { Star, MessageCircle } from 'lucide-react';
+import { buildWhatsAppLink } from '@ray-eg/shared/builder';
 
 export const UtilityRenderers: React.FC<BaseRendererProps> = (props) => {
   const {
@@ -433,10 +434,8 @@ export const UtilityRenderers: React.FC<BaseRendererProps> = (props) => {
     // ── WhatsApp Float ─────────────────────────────────────────────────────────
     case 'whatsapp-float':
     case 'whatsapp_button': {
-      const whatsappNumber = String(
-        node.props.phone || node.props.whatsapp || '201000000000'
-      ).replace(/[^0-9]/g, '');
-      const whatsappMessage = encodeURIComponent(
+      const waHref = buildWhatsAppLink(
+        String(node.props.phone || node.props.whatsapp || '201000000000'),
         node.props.message || `مرحباً، أود الاستفسار عن ${website.name || 'الخدمات'}`
       );
       return (
@@ -449,7 +448,7 @@ export const UtilityRenderers: React.FC<BaseRendererProps> = (props) => {
           className={`cursor-pointer transition-all ${outlineClass}`}
         >
           <a
-            href={`https://wa.me/${whatsappNumber}?text=${whatsappMessage}`}
+            href={waHref ?? undefined}
             target="_blank"
             rel="noopener noreferrer"
             onClick={(event) => event.stopPropagation()}

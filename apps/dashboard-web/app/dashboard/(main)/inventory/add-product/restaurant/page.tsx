@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { Loader2, Save } from 'lucide-react';
 import { useShop } from '@/hooks/useShop';
 import ExtendedProductSections, {
@@ -10,6 +10,7 @@ import ExtendedProductSections, {
 import { RichDescriptionEditor } from '@/components/products/RichDescriptionEditor';
 import { apiRequest } from '@/lib/auth';
 import { useRouter } from 'next/navigation';
+import { classifyMediaLink, isYouTubeLink } from '@/lib/mediaLink';
 import {
   RESTAURANT_SIZE_NONE,
   parseNumberInput,
@@ -250,6 +251,26 @@ export default function RestaurantAddProductPage() {
     }
   };
 
+  // رابط الصورة/يوتيوب: صورة → معاينة فورية واستخدامها كصورة المنتج، يوتيوب → فيديو المنتج
+  const linkAppliedImageUrlRef = useRef('');
+  const handleMediaLinkChange = (value: string) => {
+    setYoutubeUrl(value);
+    const kind = classifyMediaLink(value);
+    if (kind === 'image') {
+      const url = value.trim();
+      linkAppliedImageUrlRef.current = url;
+      setImageFile(null);
+      setImageUrl(url);
+      return;
+    }
+    // مسح الحقل بالكامل هو الوحيد اللي بيشيل معاينة الرابط — الكتابة الجزئية
+    // أثناء تعديل الرابط ما تمسحش الصورة عشان الحفظ في نص الكتابة ميفاجئهاش
+    if (kind === 'empty' && linkAppliedImageUrlRef.current && imageUrl === linkAppliedImageUrlRef.current) {
+      linkAppliedImageUrlRef.current = '';
+      setImageUrl('');
+    }
+  };
+
   const handleAddonImageUpload = async (
     addonId: string,
     e: React.ChangeEvent<HTMLInputElement>
@@ -427,7 +448,7 @@ export default function RestaurantAddProductPage() {
           brand: brand || undefined,
           googleCategory: googleCategory || undefined,
           localCategory: localCategory || undefined,
-          youtubeUrl: youtubeUrl || undefined,
+          youtubeUrl: isYouTubeLink(youtubeUrl) ? youtubeUrl.trim() : undefined,
         },
       };
 
@@ -490,7 +511,7 @@ export default function RestaurantAddProductPage() {
             onImageUpload={handleImageUpload}
             imageUrl={imageUrl}
             youtubeUrl={youtubeUrl}
-            onYoutubeUrlChange={setYoutubeUrl}
+            onYoutubeUrlChange={handleMediaLinkChange}
             name={name}
             onNameChange={setName}
             price={price}

@@ -222,15 +222,28 @@ func (s *BuilderService) SaveDraftVersion(
 	}
 	defer tx.Rollback(ctx)
 	var lockedShopID string
-	err = tx.QueryRow(ctx, `SELECT id FROM shops WHERE id = $1 FOR UPDATE`, shopID).Scan(&lockedShopID)
+	var oldConfigRaw []byte
+	err = tx.QueryRow(ctx, `SELECT id, builder_config FROM shops WHERE id = $1 FOR UPDATE`, shopID).Scan(&lockedShopID, &oldConfigRaw)
 	if err == pgx.ErrNoRows {
 		return nil, 0, "", errors.NotFound("shop_not_found", "المتجر غير موجود")
 	}
 	if err != nil {
 		return nil, 0, "", err
 	}
+	// The previously stored components power the round-trip passthrough in
+	// validateWebsiteTreeByMode: legacy content keeps saving, new content
+	// must satisfy the current mode's policy.
+	var oldComponents map[string]any
+	if len(oldConfigRaw) > 0 {
+		var oldConfig map[string]any
+		if json.Unmarshal(oldConfigRaw, &oldConfig) == nil {
+			if oldWebsite, ok := oldConfig["website"].(map[string]any); ok {
+				oldComponents, _ = oldWebsite["components"].(map[string]any)
+			}
+		}
+	}
 	if config.Website != nil {
-		if err := validateWebsiteTreeByMode(config.Website, mode); err != nil {
+		if err := validateWebsiteTreeByMode(config.Website, mode, oldComponents); err != nil {
 			return nil, 0, "", err
 		}
 	}
@@ -282,12 +295,18 @@ func (s *BuilderService) PublishDraft(
 	defer tx.Rollback(ctx)
 	var configJSON []byte
 	var updatedAt time.Time
-	err = tx.QueryRow(ctx, `SELECT builder_config, updated_at FROM shops WHERE id = $1 FOR UPDATE`, shopID).Scan(&configJSON, &updatedAt)
+	var shopStatus string
+	err = tx.QueryRow(ctx, `SELECT builder_config, updated_at, status FROM shops WHERE id = $1 FOR UPDATE`, shopID).Scan(&configJSON, &updatedAt, &shopStatus)
 	if err == pgx.ErrNoRows {
 		return nil, errors.NotFound("config_not_found", "المتجر غير موجود")
 	}
 	if err != nil {
 		return nil, err
+	}
+	// Publish gate: only approved shops may publish. PENDING, REJECTED and
+	// SUSPENDED merchants must not push builder content to their public site.
+	if shopStatus != "APPROVED" {
+		return nil, errors.Forbidden("shop_not_approved", "لا يمكن نشر الموقع إلا بعد اعتماد المتجر من الإدارة")
 	}
 	if len(configJSON) == 0 {
 		return nil, errors.NotFound("config_not_found", "لا توجد مسودة لنشرها")
@@ -333,6 +352,40 @@ func (s *BuilderService) PublishDraft(
 	return &PublishResult{VersionID: versionID.String(), VersionNumber: newVersion, Checksum: checksum, PublishedAt: publishedAt}, nil
 }
 
+// detectEditingMode infers the editing mode a saved config was authored under.
+// Rollbacks previously restored snapshots with ModeVisual, which made the
+// capability policy reject configs carrying custom JS/full-site code even
+// though that code came from an earlier validated version. A version whose
+// tree contains custom code (or a full-site node) is restored as full_code.
+func detectEditingMode(configJSON []byte) EditingMode {
+	var probe struct {
+		Website struct {
+			Components map[string]struct {
+				CustomCode struct {
+					FullSite   bool   `json:"fullSite"`
+					TsxSnippet string `json:"tsxSnippet"`
+					Tsx        string `json:"tsx"`
+					JsSnippet  string `json:"jsSnippet"`
+					Js         string `json:"js"`
+				} `json:"customCode"`
+			} `json:"components"`
+		} `json:"website"`
+	}
+	if err := json.Unmarshal(configJSON, &probe); err != nil {
+		return ModeVisual
+	}
+	for _, node := range probe.Website.Components {
+		if node.CustomCode.FullSite ||
+			strings.TrimSpace(node.CustomCode.TsxSnippet) != "" ||
+			strings.TrimSpace(node.CustomCode.Tsx) != "" ||
+			strings.TrimSpace(node.CustomCode.JsSnippet) != "" ||
+			strings.TrimSpace(node.CustomCode.Js) != "" {
+			return ModeFullCode
+		}
+	}
+	return ModeVisual
+}
+
 func (s *BuilderService) RollbackToVersion(
 	ctx context.Context,
 	shopID string,
@@ -340,7 +393,7 @@ func (s *BuilderService) RollbackToVersion(
 ) (*BuilderConfig, error) {
 	uid, err := uuid.Parse(versionID)
 	if err != nil {
-		return nil, errors.Validation("invalid_version_id", "잘못된 버전 ID입니다")
+		return nil, errors.Validation("invalid_version_id", "معرّف الإصدار غير صالح")
 	}
 	var configJSON []byte
 	var versionKind string
@@ -349,7 +402,7 @@ func (s *BuilderService) RollbackToVersion(
 		uid, shopID).Scan(&configJSON, &versionKind)
 	if err != nil {
 		if err == pgx.ErrNoRows {
-			return nil, errors.NotFound("version_not_found", "버전을 찾을 수 없습니다")
+			return nil, errors.NotFound("version_not_found", "الإصدار غير موجود")
 		}
 		return nil, err
 	}
@@ -364,7 +417,9 @@ func (s *BuilderService) RollbackToVersion(
 	if err != nil {
 		return nil, err
 	}
-	savedConfig, _, _, err := s.SaveDraftVersion(ctx, shopID, ModeVisual, &config, currentVersion)
+	// Restore under the mode the snapshot actually needs (see detectEditingMode):
+	// a full-code snapshot must not fail visual-mode validation.
+	savedConfig, _, _, err := s.SaveDraftVersion(ctx, shopID, detectEditingMode(configJSON), &config, currentVersion)
 	if err != nil {
 		return nil, err
 	}
@@ -394,14 +449,29 @@ func (s *BuilderService) ListVersions(
 	for rows.Next() {
 		var v VersionInfo
 		var id uuid.UUID
-		if err := rows.Scan(&id, &v.VersionNumber, &v.VersionKind, &v.Label,
-			&v.Description, &v.AuthorRole, &v.Checksum, &v.CreatedAt); err != nil {
+		// label/description/author_role are NULL for auto-saved drafts
+		// (author columns written as nil) — scanning them straight into
+		// *string crashed list_versions with "cannot scan NULL into
+		// *string", leaving the merchant unable to see or roll back.
+		var label, description, authorRole *string
+		if err := rows.Scan(&id, &v.VersionNumber, &v.VersionKind, &label,
+			&description, &authorRole, &v.Checksum, &v.CreatedAt); err != nil {
 			return nil, err
 		}
 		v.ID = id.String()
+		v.Label = derefString(label)
+		v.Description = derefString(description)
+		v.AuthorRole = derefString(authorRole)
 		versions = append(versions, v)
 	}
 	return versions, rows.Err()
+}
+
+func derefString(p *string) string {
+	if p == nil {
+		return ""
+	}
+	return *p
 }
 
 func (s *BuilderService) GetVersion(
@@ -411,7 +481,7 @@ func (s *BuilderService) GetVersion(
 ) (*BuilderConfig, error) {
 	uid, err := uuid.Parse(versionID)
 	if err != nil {
-		return nil, errors.Validation("invalid_version_id", "잘못된 버전 ID입니다")
+		return nil, errors.Validation("invalid_version_id", "معرّف الإصدار غير صالح")
 	}
 	var configJSON []byte
 	err = s.repo.pool.QueryRow(ctx,
@@ -419,7 +489,7 @@ func (s *BuilderService) GetVersion(
 		uid, shopID).Scan(&configJSON)
 	if err != nil {
 		if err == pgx.ErrNoRows {
-			return nil, errors.NotFound("version_not_found", "버전을 찾을 수 없습니다")
+			return nil, errors.NotFound("version_not_found", "الإصدار غير موجود")
 		}
 		return nil, err
 	}
@@ -448,7 +518,32 @@ type VersionInfo struct {
 	CreatedAt     time.Time `json:"createdAt"`
 }
 
-func validateWebsiteTreeByMode(website map[string]any, mode EditingMode) error {
+// customCodeUnchanged reports whether the incoming customCode payload is
+// byte-identical to the stored component's validated fields. Unchanged
+// content is a passthrough; any edit re-enables policy enforcement.
+func customCodeUnchanged(incoming map[string]any, old any) bool {
+	if old == nil {
+		return false
+	}
+	oldNode, ok := old.(map[string]any)
+	if !ok {
+		return false
+	}
+	oldCC, ok := oldNode["customCode"].(map[string]any)
+	if !ok {
+		return false
+	}
+	for _, field := range []string{"tsxSnippet", "css", "js"} {
+		inStr, _ := incoming[field].(string)
+		oldStr, _ := oldCC[field].(string)
+		if inStr != oldStr {
+			return false
+		}
+	}
+	return true
+}
+
+func validateWebsiteTreeByMode(website map[string]any, mode EditingMode, oldComponents map[string]any) error {
 	if website == nil {
 		return nil
 	}
@@ -458,7 +553,7 @@ func validateWebsiteTreeByMode(website map[string]any, mode EditingMode) error {
 	}
 	components, ok := rawComponents.(map[string]any)
 	if !ok {
-		return errors.Validation("invalid_components", "components는 객체여야 합니다")
+		return errors.Validation("invalid_components", "components يجب أن يكون كائناً")
 	}
 	for cid, c := range components {
 		node, ok := c.(map[string]any)
@@ -466,6 +561,15 @@ func validateWebsiteTreeByMode(website map[string]any, mode EditingMode) error {
 			continue
 		}
 		if customCode, ok := node["customCode"].(map[string]any); ok {
+			// Round-trip passthrough: content byte-identical to what is
+			// already stored was accepted by an earlier mode (seed, full-code
+			// editor, import). Re-validating it on every save would brick the
+			// builder for any site that ever contained custom code — the
+			// merchant could never save anything again. Only new or changed
+			// content must satisfy the current mode's policy.
+			if customCodeUnchanged(customCode, oldComponents[cid]) {
+				continue
+			}
 			if html, ok := customCode["tsxSnippet"].(string); ok && html != "" {
 				if err := dangerousHTMLError(html, mode); err != nil {
 					return errors.Validation("custom_code_html_"+cid, err.Error())

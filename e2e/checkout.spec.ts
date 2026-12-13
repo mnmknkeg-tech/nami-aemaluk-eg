@@ -4,14 +4,14 @@ test('guest orders from a published merchant site through the public checkout co
   page,
   request,
 }) => {
-  await page.goto('/site/checkout-restaurant');
+  await page.goto('/checkout-restaurant');
   await expect(page.locator('.published-site-renderer')).toBeVisible();
 
-  await page.goto('/site/checkout-restaurant/product/phase12-test-product');
+  await page.goto('/checkout-restaurant/product/phase12-test-product');
   await page.getByRole('button', { name: 'إضافة إلى السلة' }).click();
   await expect(page.getByRole('button', { name: 'تمت الإضافة للسلة' })).toBeVisible();
 
-  await page.goto('/site/checkout-restaurant/checkout');
+  await page.goto('/checkout-restaurant/checkout');
   await page.getByPlaceholder('الاسم').fill('عميل اختبار');
   await page.getByPlaceholder('01xxxxxxxxx').fill('201000000001');
   await page.getByPlaceholder('القاهرة، الإسكندرية...').fill('القاهرة');

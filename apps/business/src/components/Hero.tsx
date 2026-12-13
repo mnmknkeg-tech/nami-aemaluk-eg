@@ -69,7 +69,7 @@ export default function Hero() {
                 <span className="w-10" aria-hidden />
               </div>
               <img
-                src="/images/hero-dashboard.png"
+                src="/images/hero-dashboard.webp"
                 alt="لوحة تحكم Bluora — مبيعات وطلبات ومخزون في مكان واحد"
                 className="w-full h-auto object-cover"
               />

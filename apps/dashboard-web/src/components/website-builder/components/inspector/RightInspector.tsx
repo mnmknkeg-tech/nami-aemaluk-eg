@@ -1,5 +1,13 @@
 import React, { useState } from 'react';
-import { Sparkles, Paintbrush, Layers, ChevronLeft, ChevronRight, X, Check } from 'lucide-react';
+import {
+  Sparkles,
+  Paintbrush,
+  Layers,
+  ChevronLeft,
+  ChevronRight,
+  X,
+  Check,
+} from 'lucide-react';
 import { useBuilder } from '../../context/BuilderContext';
 import {
   LayoutSection,
@@ -8,11 +16,13 @@ import {
   PropsInspector,
 } from './InspectorSections';
 import { IntegratedSectionEditor } from './IntegratedSectionEditor';
+import { CodeElementInspector } from './CodeElementInspector';
 
 export const RightInspector: React.FC = () => {
   const {
     selectedNode,
     activePage,
+    codeSelection,
     viewport,
     setViewport,
     isFocusMode,
@@ -25,10 +35,10 @@ export const RightInspector: React.FC = () => {
 
   // Auto-open desktop inspector when an element is clicked
   React.useEffect(() => {
-    if (selectedNode) {
+    if (selectedNode || codeSelection) {
       setIsInspectorOpen(true);
     }
-  }, [selectedNode?.id]);
+  }, [selectedNode?.id, codeSelection]);
 
   const tabs = [
     {
@@ -52,6 +62,10 @@ export const RightInspector: React.FC = () => {
   };
 
   const renderInspectorContent = () => {
+    // A selected element inside any code surface (embedded full-site code
+    // nodes) — the code element inspector takes over.
+    if (codeSelection) return <CodeElementInspector />;
+
     if (!selectedNode) {
       return (
         <div className="p-6 text-center space-y-4">

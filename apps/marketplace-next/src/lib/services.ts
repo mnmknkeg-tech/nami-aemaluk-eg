@@ -65,6 +65,43 @@ export function getPublicBuilderConfig(
   return website.config;
 }
 
+/** خيار فرعي لإضافة المنتج (حجم كوب، مستوى شطة...). */
+export interface ProductAddonVariant {
+  id?: string;
+  label: string;
+  price: number;
+}
+
+/** إضافة على الطلب كما ترسلها الخلفية. */
+export interface ProductAddon {
+  id?: string;
+  name: string;
+  price?: number;
+  imageUrl?: string;
+  variants?: ProductAddonVariant[];
+}
+
+/**
+ * بيانات إضافية يضيفها التاجر للمنتج (SEO، سعرات، منتج رقمي، حجز...).
+ * الفهرس المفتوح يسمح بأي حقول مستقبلية من اللوحة بلا casts.
+ */
+export interface ProductExtraData {
+  seoTitle?: string;
+  seoDescription?: string;
+  seoKeywords?: string;
+  calories?: string | number;
+  preparationTime?: string | number;
+  prepTime?: string | number;
+  weight?: string | number;
+  brand?: string;
+  instructions?: string;
+  digital?: { instructions?: string; fileType?: string } & Record<string, unknown>;
+  digitalProduct?: unknown;
+  booking?: { duration?: string; capacity?: number } & Record<string, unknown>;
+  bookingDetails?: unknown;
+  [key: string]: unknown;
+}
+
 export interface Product {
   id: string;
   shopId: string;
@@ -88,12 +125,24 @@ export interface Product {
   tags?: string[];
   /** Optional override for the card link (e.g. shop-level offers). */
   href?: string;
-}
-
-function normalizeShop(raw: any): Shop {
-  const shop = (raw?.data ?? raw) || {};
-  const logoUrl = normalizeImageUrl(shop.logoUrl || shop.logo_url || shop.logo) || undefined;
-  return { ...shop, logoUrl, logo: normalizeImageUrl(shop.logo) || logoUrl } as Shop;
+  /** ظهور الصنف في تطبيق الماركت — مستقل عن ظهوره على موقع المتجر. */
+  appActive?: boolean;
+  /** إضافات الطلب القادمة من الخلفية. */
+  addons?: ProductAddon[];
+  /** خيارات الأحجام/الأنواع الخام القادمة من الخلفية. */
+  menuVariants?: unknown[];
+  /** أحجام المنتج كما ترسلها اللوحة (كائنات بسعر أو نصوص بسيطة). */
+  sizes?: Array<string | { id?: string; label?: string; name?: string; price?: number }>;
+  /** خيارات الباقات (6/12 قطعة...) كما ترسلها اللوحة. */
+  packOptions?: Array<Record<string, unknown>>;
+  /** ألوان المنتج كما ترسلها اللوحة. */
+  colors?: Array<string | { name?: string; label?: string; value?: string; hex?: string }>;
+  /** وحدة البيع — 'digital' أو 'booking' والباقي تجزئة عادية. */
+  unit?: string;
+  /** اسم العلامة التجارية إن وُجد. */
+  brand?: string;
+  /** بيانات يضيفها التاجر (سعرات، منتج رقمي...). */
+  extraData?: ProductExtraData;
 }
 
 function normalizeProduct(raw: any, index = 0): Product {
@@ -186,6 +235,57 @@ export async function getPublishedWebsiteBySlug(slug: string): Promise<Published
     return website?.shop ? (website as PublishedWebsite) : null;
   } catch {
     // A shop may have no published Builder snapshot; callers use legacy pageDesign.
+    return null;
+  }
+}
+
+export interface ShopImageMapHotspot {
+  id: string;
+  productId: string | null;
+  label: string | null;
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+  shape: string | null;
+}
+
+export interface ShopImageMapData {
+  name?: string;
+  imageUrl: string;
+  hotspots: ShopImageMapHotspot[];
+}
+
+/** الخريطة النشطة للمتجر (عامة) — صورة فضاء المتجر ونقاط ضغط على المنتجات.
+ *  ترجع null بهدوء إن لم توجد خريطة أو فشل الجلب فلا تعطل صفحة المتجر. */
+export async function getShopImageMap(slug: string): Promise<ShopImageMapData | null> {
+  if (!slug) return null;
+  try {
+    const data = await api.get<any>(`/shops/${encodeURIComponent(slug)}/image-map/active`, {
+      revalidate: 0,
+      tags: [`image-map:${slug}`],
+    });
+    const map = data?.data ?? data;
+    const imageUrl = normalizeImageUrl(map?.imageUrl ?? map?.image_url);
+    if (!imageUrl) return null;
+    const hotspotsRaw = Array.isArray(map?.hotspots) ? map.hotspots : [];
+    return {
+      name: typeof map?.name === 'string' && map.name.trim() ? map.name.trim() : undefined,
+      imageUrl,
+      hotspots: hotspotsRaw
+        .map((h: any, i: number) => ({
+          id: String(h?.id ?? i),
+          productId: h?.productId ?? h?.product_id ?? null,
+          label: typeof h?.label === 'string' && h.label.trim() ? h.label.trim() : null,
+          x: Number(h?.x) || 0,
+          y: Number(h?.y) || 0,
+          width: Number(h?.width) || 0,
+          height: Number(h?.height) || 0,
+          shape: typeof h?.shape === 'string' ? h.shape : null,
+        }))
+        .filter((h: ShopImageMapHotspot) => h.width > 0 && h.height > 0),
+    };
+  } catch {
     return null;
   }
 }

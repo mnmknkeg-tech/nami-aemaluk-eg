@@ -5,7 +5,12 @@ import {
   isCompleteChildBasedHero,
   resolveHeroContent,
 } from '@ray-eg/shared/builder/heroCompatibility';
-import { sectionBadgeStyle, sectionShellClass, sectionSubtitleClass } from '@ray-eg/shared/builder';
+import {
+  HERO_BANNER_HEIGHTS,
+  sectionBadgeStyle,
+  sectionShellClass,
+  sectionSubtitleClass,
+} from '@ray-eg/shared/builder';
 
 export const HeroRenderer: React.FC<BaseRendererProps> = ({
   node,
@@ -38,12 +43,7 @@ export const HeroRenderer: React.FC<BaseRendererProps> = ({
     heroStats.length
   );
   const heightPreset = node.props?.bannerHeight || 'medium';
-  const bannerHeights: Record<string, { desktop: number; mobile: number }> = {
-    small: { desktop: 220, mobile: 180 },
-    medium: { desktop: 340, mobile: 260 },
-    large: { desktop: 520, mobile: 360 },
-  };
-  const bannerHeight = bannerHeights[heightPreset] || bannerHeights.medium;
+  const bannerHeight = HERO_BANNER_HEIGHTS[heightPreset] || HERO_BANNER_HEIGHTS.medium;
   const showMediaOnly = Boolean(mediaUrl && (node.props?.bannerMediaOnly || !hasTextContent));
 
   if (showMediaOnly) {

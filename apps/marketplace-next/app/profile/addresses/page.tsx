@@ -12,7 +12,7 @@ import {
   AlertCircle,
   Loader2,
 } from 'lucide-react';
-import { api } from '@/lib/api';
+import { api, errorMessage } from '@/lib/api';
 import { useProfileUser } from '../layout';
 import { LocationPicker } from '@/components/LocationPicker';
 
@@ -62,7 +62,9 @@ export default function ProfileAddressesPage() {
 
   useEffect(() => {
     setAddresses(
-      Array.isArray((user as any)?.deliveryAddresses) ? (user as any).deliveryAddresses : []
+      Array.isArray((user as { deliveryAddresses?: Address[] })?.deliveryAddresses)
+        ? (user as { deliveryAddresses?: Address[] }).deliveryAddresses!
+        : []
     );
   }, [user]);
 
@@ -86,12 +88,12 @@ export default function ProfileAddressesPage() {
           isDefault: a.isDefault || false,
         })),
       });
-      const saved = (res as any)?.data ?? res;
+      const saved = (res as { data?: Address[] })?.data ?? (res as Address[] | undefined);
       setAddresses(Array.isArray(saved) ? saved : []);
       await refresh(); // keep the shared profile user in sync
       return true;
-    } catch (err: any) {
-      setPageError(err?.message || 'فشل حفظ العناوين');
+    } catch (err) {
+      setPageError(errorMessage(err, 'فشل حفظ العناوين'));
       return false;
     } finally {
       setSaving(false);
@@ -183,7 +185,9 @@ export default function ProfileAddressesPage() {
           <div className="text-center py-10 border-2 border-dashed border-slate-200 dark:border-slate-700 rounded-2xl">
             <MapPin className="w-10 h-10 text-slate-300 dark:text-slate-600 mx-auto mb-3" />
             <p className="font-bold text-sm text-slate-500 mb-1">مفيش عناوين محفوظة</p>
-            <p className="text-xs text-slate-400 mb-4">ضيف عنوانك الأول وهيتمل تلقائياً في كل طلب</p>
+            <p className="text-xs text-slate-400 mb-4">
+              ضيف عنوانك الأول وهيتمل تلقائياً في كل طلب
+            </p>
             <button
               onClick={openAdd}
               className="px-5 py-2.5 rounded-xl bg-brand-cyan text-black font-bold text-xs"

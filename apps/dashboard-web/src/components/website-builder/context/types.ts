@@ -16,9 +16,9 @@ import {
   PagePlacementMode,
   WebsiteSettings,
 } from '../types/builder';
-import { StructuredAiPatch } from '../types/ai';
-import { ActivityTemplateMeta } from '../data/allActivityTemplates';
+import type { ActivityTemplateMeta } from '../data/templates/allActivities/types';
 import type { BuilderPublishState } from './hooks/useBuilderPublishing';
+import type { CodeEditOp, CodeSelectionInfo } from '@ray-eg/shared/builder';
 
 export type EditingModeId = 'visual' | 'html_only' | 'css_only' | 'full_code';
 
@@ -135,6 +135,34 @@ export interface BuilderContextType {
   /** True when at least one unsaved code draft exists. */
   hasCodeDrafts: boolean;
 
+  // ── Visual editing of full-site code pages (no-code editor) ─────────────
+  // The bridge inside the preview iframe reports clicks/inline edits; edits
+  // are patched into pages/<slug>/body.html through the code-draft pipeline
+  // (preview overlay → history → autosave → publish). After the merge flow,
+  // bridge messages stamped with a node id route to that full-site NODE's
+  // component code file instead.
+  /** Element currently selected on a code-page preview (null = none). */
+  codeSelection: CodeSelectionInfo | null;
+  /** Select/clear a preview element (clears node selection). nodeId stamps
+      the embedding full-site node (merge flow) so later inspector edits
+      route to that node's code file. */
+  selectCodeElement: (info: CodeSelectionInfo | null, opts?: { nodeId?: string | null }) => void;
+  /** Apply one visual edit to the active page's code or the embedding
+      full-site node's code (auto-committed). */
+  applyCodeSiteEdit: (op: CodeEditOp, opts?: { nodeId?: string | null }) => void;
+  /** The full-site node the current code selection belongs to (null when the
+      selection is page-level or nothing is selected) — canvas frames use it
+      to route selection-restore messages to the right document. */
+  codeSelectionNodeId: string | null;
+  /** Last visual-edit feedback (errors/success), keyed by seq for toasts. */
+  codeEditNotice: { tone: 'ok' | 'error'; text: string; seq: number } | null;
+  /** Push visual-edit feedback (bridge messages, inspector results). */
+  pushCodeEditNotice: (tone: 'ok' | 'error', text: string) => void;
+  /** Shop id of the builder's shop (used by media uploads in the inspector). */
+  builderShopId: string;
+  /** Exit the builder — commits pending code drafts first. */
+  exitBuilder: () => void;
+
   // Editing mode (Visual / HTML-only / CSS-only / Full-code).
   // The backend is the source of truth for mode capability policy; this
   // state only tells the server which mode the client believes it is in.
@@ -145,8 +173,6 @@ export interface BuilderContextType {
   setIsLivePreviewOpen: (open: boolean) => void;
   isPublishModalOpen: boolean;
   setIsPublishModalOpen: (open: boolean) => void;
-  isAiModalOpen: boolean;
-  setIsAiModalOpen: (open: boolean) => void;
   isDevDrawerOpen: boolean;
   setIsDevDrawerOpen: (open: boolean) => void;
 
@@ -182,10 +208,6 @@ export interface BuilderContextType {
   /** Draft-vs-published badge state (what visitors see vs what the editor has). */
   publishState: BuilderPublishState;
   refreshPublishState: () => Promise<void>;
-
-  // AI Modification Engine
-  applyAiPatch: (patch: StructuredAiPatch) => void;
-  loadCustomWebsite: (newWebsite: Website) => void;
 
   // Cart & Commerce Engine (Dual Mode: Standalone Store vs Unified Platform Cart)
   cartItems: CartItem[];
@@ -226,3 +248,14 @@ export interface BuilderContextType {
   setIsThemeLoading: (loading: boolean) => void;
   updateWebsiteSettings: (settingsPatch: Partial<WebsiteSettings>) => void;
 }
+
+// ── Standalone preview snapshot (localStorage hand-off to /preview) ────────
+export type BuilderPreviewSnapshot = {
+  version: 1;
+  createdAt: number;
+  shopId: string;
+  shopName?: string;
+  website: Website;
+  activePageId: string;
+  isRtl: boolean;
+};

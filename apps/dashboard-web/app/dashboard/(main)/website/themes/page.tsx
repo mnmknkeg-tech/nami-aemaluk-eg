@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import {
@@ -24,6 +24,7 @@ import {
   ShoppingBag,
 } from 'lucide-react';
 import {
+  ensureTemplatesLoaded,
   getFullWebsiteTemplateMetadata,
   resolveFullWebsiteTemplateId,
 } from '@/components/website-builder/data/registry';
@@ -370,8 +371,10 @@ function getGradientByColor(color?: string, sectorId?: string): string {
   return 'from-slate-800 via-slate-900 to-black';
 }
 
-// 4. Transform all 85 catalog activities into ThemeItems and merge
-const ALL_CATALOG_THEMES: ThemeItem[] = (() => {
+// 4. Transform all 85 catalog activities into ThemeItems and merge.
+// Built lazily AFTER ensureTemplatesLoaded() — the template catalog is a
+// dynamically-imported chunk and no longer evaluates at module scope.
+function buildCatalogThemes(): ThemeItem[] {
   const normalizedFlagships = FLAGSHIP_THEMES.map((theme) => ({
     ...theme,
     id: resolveFullWebsiteTemplateId(theme.id) || theme.id,
@@ -440,7 +443,7 @@ const ALL_CATALOG_THEMES: ThemeItem[] = (() => {
   });
 
   return list;
-})();
+}
 
 const SECTORS = [
   { id: 'all', label: 'جميع الأنشطة (الكل)', icon: LayoutTemplate },
@@ -462,10 +465,23 @@ export default function ThemesGalleryPage() {
   const [previewTemplateId, setPreviewTemplateId] = useState<string | null>(null);
   const [applyError, setApplyError] = useState('');
 
+  // Template catalog is a lazily-split chunk — build the theme list after it arrives.
+  const [catalogThemes, setCatalogThemes] = useState<ThemeItem[] | null>(null);
+  useEffect(() => {
+    let mounted = true;
+    ensureTemplatesLoaded().then(() => {
+      if (mounted) setCatalogThemes(buildCatalogThemes());
+    });
+    return () => {
+      mounted = false;
+    };
+  }, []);
+
   // Filtered Themes based on Sector and Search query
   const filteredThemes = useMemo(() => {
+    if (!catalogThemes) return [];
     const q = searchQuery.trim().toLowerCase();
-    return ALL_CATALOG_THEMES.filter((theme) => {
+    return catalogThemes.filter((theme) => {
       // Sector filter
       if (selectedSector !== 'all' && theme.sectorId !== selectedSector) {
         return false;
@@ -476,19 +492,19 @@ export default function ThemesGalleryPage() {
         `${theme.nameAr} ${theme.nameEn || ''} ${theme.category} ${theme.categoryNameAr} ${theme.descriptionAr} ${theme.features.join(' ')}`.toLowerCase();
       return haystack.includes(q);
     });
-  }, [selectedSector, searchQuery]);
+  }, [catalogThemes, selectedSector, searchQuery]);
 
   // Sector counts
   const sectorCounts = useMemo(() => {
-    const counts: Record<string, number> = { all: ALL_CATALOG_THEMES.length };
-    ALL_CATALOG_THEMES.forEach((t) => {
+    const counts: Record<string, number> = { all: catalogThemes?.length ?? 0 };
+    catalogThemes?.forEach((t) => {
       counts[t.sectorId] = (counts[t.sectorId] || 0) + 1;
     });
     return counts;
-  }, []);
+  }, [catalogThemes]);
 
   const handleApplyTheme = async (themeId: string) => {
-    const theme = ALL_CATALOG_THEMES.find((item) => item.id === themeId);
+    const theme = catalogThemes?.find((item) => item.id === themeId);
     if (!theme) return;
     const canonicalTemplateId = resolveFullWebsiteTemplateId(themeId);
     if (!canonicalTemplateId) {
@@ -525,6 +541,17 @@ export default function ThemesGalleryPage() {
     }
   };
 
+  if (!catalogThemes) {
+    return (
+      <div className="min-h-[60vh] flex items-center justify-center" dir="rtl">
+        <div className="flex flex-col items-center gap-3 text-slate-500">
+          <div className="w-8 h-8 border-[3px] border-slate-300 border-t-blue-600 rounded-full animate-spin" />
+          <p className="text-xs font-bold">جاري تجهيز مكتبة قوالب الأنشطة…</p>
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div className="p-4 sm:p-6 md:p-8 max-w-[1440px] mx-auto space-y-8" dir="rtl">
       {/* Top Header */}
@@ -547,7 +574,7 @@ export default function ThemesGalleryPage() {
             </span>
             <span>قوالب وثيمات الأنشطة الجاهزة</span>
             <span className="text-xs font-bold bg-blue-600 text-white px-2.5 py-1 rounded-full">
-              {ALL_CATALOG_THEMES.length} نشاط جاهز
+              {catalogThemes.length} نشاط جاهز
             </span>
           </h1>
           <p className="text-sm font-semibold text-slate-500 mt-2 max-w-2xl leading-relaxed">

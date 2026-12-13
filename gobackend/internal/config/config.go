@@ -120,7 +120,7 @@ type HTTPConfig struct {
 // AuthConfig holds authentication secrets and cookie settings.
 type AuthConfig struct {
 	JWTSecret          string        `env:"JWT_SECRET,required"`
-	AccessTokenExpiry  time.Duration `env:"AUTH_ACCESS_TOKEN_EXPIRY" envDefault:"15m"`
+	AccessTokenExpiry  time.Duration `env:"AUTH_ACCESS_TOKEN_EXPIRY" envDefault:"30m"`
 	RefreshTokenExpiry time.Duration `env:"AUTH_REFRESH_TOKEN_EXPIRY" envDefault:"168h"`
 	// SessionAbsoluteTTL caps the total lifetime of a session family from its
 	// first login, regardless of how often it is refreshed (sliding idle
@@ -180,6 +180,11 @@ type RateLimit struct {
 	// database with accounts. Kept intentionally tiny (5/hour by default).
 	SignupMax    int           `env:"AUTH_SIGNUP_RATE_LIMIT_MAX" envDefault:"5"`
 	SignupWindow time.Duration `env:"AUTH_SIGNUP_RATE_LIMIT_WINDOW" envDefault:"1h"`
+	// Dedicated budget for POST /coupons/validate: a public lookup that takes
+	// a coupon code, so without its own tight budget an attacker could
+	// enumerate or brute-force live codes at global-limit speed.
+	ValidateMax    int           `env:"COUPON_VALIDATE_RATE_LIMIT_MAX" envDefault:"30"`
+	ValidateWindow time.Duration `env:"COUPON_VALIDATE_RATE_LIMIT_WINDOW" envDefault:"5m"`
 }
 
 // LogConfig holds logging configuration.
@@ -213,9 +218,7 @@ type SMTPConfig struct {
 // External groups third-party service URLs and keys.
 type External struct {
 	ElasticsearchURL string `env:"ELASTICSEARCH_URL" envDefault:"http://localhost:9200"`
-	GeminiAPIKey     string `env:"GEMINI_API_KEY"`
-	GroqAPIKey       string `env:"GROQ_API_KEY"`
-	OpenAIAPIKey     string `env:"OPENAI_API_KEY"`
+	AgentAPIToken    string `env:"AGENT_API_TOKEN"`
 	SentryDSN        string `env:"SENTRY_DSN"`
 	JaegerEndpoint   string `env:"JAEGER_ENDPOINT"`
 	VAPIDSubject     string `env:"VAPID_SUBJECT"`
@@ -346,6 +349,12 @@ func (c *Config) validate() error {
 	if err := validatePositiveDuration("AUTH_SIGNUP_RATE_LIMIT_WINDOW", c.RateLimit.SignupWindow); err != nil {
 		return err
 	}
+	if c.RateLimit.ValidateMax < 1 {
+		return fmt.Errorf("COUPON_VALIDATE_RATE_LIMIT_MAX must be greater than 0")
+	}
+	if err := validatePositiveDuration("COUPON_VALIDATE_RATE_LIMIT_WINDOW", c.RateLimit.ValidateWindow); err != nil {
+		return err
+	}
 	if c.S3.MaxUploadSizeMB < 1 {
 		return fmt.Errorf("MEDIA_MAX_UPLOAD_MB must be greater than 0")
 	}
@@ -410,9 +419,7 @@ func (c *Config) validate() error {
 			{"REDIS_PASSWORD", c.Redis.Password},
 			{"SMTP_PASS", c.SMTP.Password},
 			{"S3_SECRET_ACCESS_KEY", c.S3.SecretAccessKey},
-			{"GEMINI_API_KEY", c.External.GeminiAPIKey},
-			{"GROQ_API_KEY", c.External.GroqAPIKey},
-			{"OPENAI_API_KEY", c.External.OpenAIAPIKey},
+			{"AGENT_API_TOKEN", c.External.AgentAPIToken},
 			{"METRICS_TOKEN", c.Security.MetricsToken},
 		} {
 			if v := strings.TrimSpace(kv[1]); v != "" {

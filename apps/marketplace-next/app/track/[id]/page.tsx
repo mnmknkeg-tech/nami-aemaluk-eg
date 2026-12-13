@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import Image from 'next/image';
 import Link from 'next/link';
 import { useParams, useSearchParams } from 'next/navigation';
@@ -9,14 +9,15 @@ import {
   Truck,
   CheckCircle,
   Clock,
-  MapPin,
   Store,
   Phone,
   ArrowLeft,
   XCircle,
   AlertCircle,
+  PackageCheck,
+  RefreshCw,
 } from 'lucide-react';
-import { jsonRequest } from '@/lib/api';
+import { errorMessage, jsonRequest } from '@/lib/api';
 import { formatPrice, formatDate } from '@/lib/utils';
 import { PageHeaderSkeleton, Skeleton } from '@/components/Skeleton';
 
@@ -37,25 +38,20 @@ interface OrderData {
   paymentMethod?: string;
   createdAt: string;
   updatedAt?: string;
-  shop?: { name: string; phone?: string; logo?: string };
+  shop?: { name: string; phone?: string; logo?: string; slug?: string };
   items?: OrderItem[];
-  customer?: {
-    name: string;
-    phone: string;
-    city: string;
-    district?: string;
-    address: string;
-    notes?: string;
-  };
-  courier?: { name: string; phone?: string };
   deliveryFee?: number;
   deliveryZone?: string;
+  // لا حقول عميل أو مندوب هنا: هذه واجهة عامة يصلها أي شخص صاحب رابط التتبع،
+  // والخادم لا يرسل هذه الحقول أصلاً — إبقاؤها في الواجهة يجعل أي توسعة
+  // مستقبلية للرد تسرب العنوان والهاتف علنية فورية.
 }
 
 const STATUS_STEPS = [
   { key: 'PENDING', label: 'تم إنشاء الطلب', icon: Clock, color: 'amber' },
   { key: 'CONFIRMED', label: 'تم تأكيد الطلب', icon: CheckCircle, color: 'blue' },
   { key: 'PREPARING', label: 'جاري التجهيز', icon: Package, color: 'purple' },
+  { key: 'READY', label: 'جاهز للتسليم', icon: PackageCheck, color: 'blue' },
   { key: 'OUT_FOR_DELIVERY', label: 'في الطريق إليك', icon: Truck, color: 'cyan' },
   { key: 'DELIVERED', label: 'تم التوصيل', icon: CheckCircle, color: 'green' },
 ];
@@ -64,10 +60,13 @@ const STATUS_COLORS: Record<string, string> = {
   PENDING: 'bg-amber-500/10 text-amber-500 border-amber-500/20',
   CONFIRMED: 'bg-blue-500/10 text-blue-500 border-blue-500/20',
   PREPARING: 'bg-purple-500/10 text-purple-500 border-purple-500/20',
+  READY: 'bg-blue-500/10 text-blue-500 border-blue-500/20',
   OUT_FOR_DELIVERY: 'bg-cyan-500/10 text-cyan-500 border-cyan-500/20',
   DELIVERED: 'bg-green-500/10 text-green-500 border-green-500/20',
   CANCELLED: 'bg-red-500/10 text-red-500 border-red-500/20',
   REJECTED: 'bg-red-500/10 text-red-500 border-red-500/20',
+  REFUNDED: 'bg-red-500/10 text-red-500 border-red-500/20',
+  RETURNED: 'bg-red-500/10 text-red-500 border-red-500/20',
 };
 
 function getStatusIndex(status: string): number {
@@ -82,9 +81,39 @@ export default function TrackOrderPage() {
   const [order, setOrder] = useState<OrderData | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
+  const [refreshing, setRefreshing] = useState(false);
+  const [lastUpdated, setLastUpdated] = useState<Date | null>(null);
+  const requestInFlight = useRef(false);
+
+  const refreshOrder = useCallback(
+    async (background = false) => {
+      if (!orderId || requestInFlight.current) return;
+      requestInFlight.current = true;
+      if (!background) setRefreshing(true);
+      try {
+        // Public tracking endpoint — works for guests and returns a limited,
+        // customer-safe view. Never use the owner-only order endpoint here.
+        const data = await jsonRequest<OrderData>(`/orders/public/${orderId}`);
+        setOrder(data);
+        setError('');
+        setLastUpdated(new Date());
+      } catch (err) {
+        // A background refresh must not replace the last known order with an
+        // error screen; the customer can still use the last successful snapshot.
+        if (!background) setError(errorMessage(err, 'فشل تحميل الطلب'));
+      } finally {
+        requestInFlight.current = false;
+        if (!background) {
+          setRefreshing(false);
+          setLoading(false);
+        }
+      }
+    },
+    [orderId]
+  );
 
   const fromParam = searchParams?.get('from');
-  const shopSlugParam = searchParams?.get('shopSlug') || (order as any)?.shop?.slug;
+  const shopSlugParam = searchParams?.get('shopSlug') || order?.shop?.slug;
   const isFromMerchantSite = Boolean(fromParam || shopSlugParam);
   const homeUrl = fromParam || (shopSlugParam ? `/site/${shopSlugParam}` : '/');
   const shopName = order?.shop?.name || '';
@@ -96,20 +125,30 @@ export default function TrackOrderPage() {
 
   useEffect(() => {
     if (!orderId) return;
-    (async () => {
-      setLoading(true);
-      try {
-        // Public tracking endpoint — works for guests (no login) and shows a
-        // limited PII-free view. The authed /orders/:id stays owner-only.
-        const data = await jsonRequest<OrderData>(`/orders/public/${orderId}`);
-        setOrder(data);
-      } catch (err: any) {
-        setError(err?.message || 'فشل تحميل الطلب');
-      } finally {
-        setLoading(false);
-      }
-    })();
-  }, [orderId]);
+    setLoading(true);
+    void refreshOrder(false);
+  }, [orderId, refreshOrder]);
+
+  // Keep the customer's order status fresh without requiring a manual reload.
+  // Poll only while the page is visible, and stop permanently at a terminal state.
+  const hasOrder = Boolean(order);
+  const currentOrderStatus = String(order?.status || '').toUpperCase();
+  const isTerminalStatus = ['DELIVERED', 'CANCELLED', 'REJECTED', 'REFUNDED', 'RETURNED'].includes(
+    currentOrderStatus
+  );
+
+  useEffect(() => {
+    if (!hasOrder || isTerminalStatus) return;
+    const refreshWhenVisible = () => {
+      if (!document.hidden) void refreshOrder(true);
+    };
+    const interval = window.setInterval(refreshWhenVisible, 30_000);
+    document.addEventListener('visibilitychange', refreshWhenVisible);
+    return () => {
+      window.clearInterval(interval);
+      document.removeEventListener('visibilitychange', refreshWhenVisible);
+    };
+  }, [hasOrder, isTerminalStatus, refreshOrder]);
 
   if (loading) {
     return (
@@ -144,7 +183,7 @@ export default function TrackOrderPage() {
 
   const currentStatus = String(order.status || 'PENDING').toUpperCase();
   const currentStep = getStatusIndex(currentStatus);
-  const isCancelled = currentStatus === 'CANCELLED' || currentStatus === 'REJECTED';
+  const isCancelled = ['CANCELLED', 'REJECTED', 'REFUNDED', 'RETURNED'].includes(currentStatus);
 
   return (
     <div className="max-w-3xl mx-auto px-3 sm:px-4 md:px-6 py-5 sm:py-8 md:py-12">
@@ -171,14 +210,41 @@ export default function TrackOrderPage() {
               {formatDate(order.createdAt)}
             </p>
           </div>
-          <span
-            className={`inline-flex items-center gap-2 px-4 py-2 rounded-full text-sm font-bold border ${
-              STATUS_COLORS[currentStatus] || STATUS_COLORS.PENDING
-            }`}
-          >
-            {isCancelled ? <XCircle className="w-4 h-4" /> : <CheckCircle className="w-4 h-4" />}
-            {isCancelled ? 'ملغي' : STATUS_STEPS[currentStep]?.label || currentStatus}
-          </span>
+          <div className="flex flex-wrap items-center gap-3">
+            <span
+              className={`inline-flex items-center gap-2 px-4 py-2 rounded-full text-sm font-bold border ${
+                STATUS_COLORS[currentStatus] || STATUS_COLORS.PENDING
+              }`}
+            >
+              {isCancelled ? <XCircle className="w-4 h-4" /> : <CheckCircle className="w-4 h-4" />}
+              {currentStatus === 'RETURNED'
+                ? 'تم إرجاع الطلب'
+                : currentStatus === 'REFUNDED'
+                  ? 'تم رد المبلغ'
+                  : isCancelled
+                    ? 'ملغي'
+                    : STATUS_STEPS[currentStep]?.label || currentStatus}
+            </span>
+            <div className="flex items-center gap-2">
+              {lastUpdated && (
+                <span className="text-[10px] sm:text-xs text-slate-400 font-semibold">
+                  آخر تحديث{' '}
+                  {lastUpdated.toLocaleTimeString('ar-EG', { hour: '2-digit', minute: '2-digit' })}
+                </span>
+              )}
+              {!isTerminalStatus && (
+                <button
+                  type="button"
+                  onClick={() => void refreshOrder(false)}
+                  disabled={refreshing}
+                  className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 dark:border-slate-700 px-3 py-2 text-xs font-bold text-slate-600 dark:text-slate-300 hover:border-brand-cyan hover:text-brand-cyan disabled:opacity-50"
+                >
+                  <RefreshCw className={`h-3.5 w-3.5 ${refreshing ? 'animate-spin' : ''}`} />
+                  تحديث الحالة
+                </button>
+              )}
+            </div>
+          </div>
         </div>
       </div>
 
@@ -231,26 +297,6 @@ export default function TrackOrderPage() {
                 </div>
               );
             })}
-          </div>
-        </div>
-      )}
-
-      {/* Courier info */}
-      {order.courier && currentStatus === 'OUT_FOR_DELIVERY' && (
-        <div className="bg-cyan-500/5 border border-cyan-500/20 rounded-2xl p-5 mb-6">
-          <div className="flex items-center gap-3">
-            <Truck className="w-6 h-6 text-cyan-500" />
-            <div>
-              <p className="font-bold text-sm">المندوب: {order.courier.name}</p>
-              {order.courier.phone && (
-                <a
-                  href={`tel:${order.courier.phone}`}
-                  className="text-cyan-500 text-xs font-bold hover:underline"
-                >
-                  {order.courier.phone}
-                </a>
-              )}
-            </div>
           </div>
         </div>
       )}
@@ -311,40 +357,6 @@ export default function TrackOrderPage() {
           </div>
         </div>
       </div>
-
-      {/* Delivery info */}
-      {order.customer && (
-        <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-5 md:p-6 mb-6">
-          <h2 className="flex items-center gap-2 text-lg font-bold mb-4">
-            <MapPin className="w-5 h-5 text-brand-cyan" />
-            بيانات التوصيل
-          </h2>
-          <div className="space-y-2 text-sm font-semibold">
-            <div className="flex gap-2">
-              <span className="text-slate-500">الاسم:</span>
-              <span>{order.customer.name}</span>
-            </div>
-            <div className="flex gap-2">
-              <span className="text-slate-500">الهاتف:</span>
-              <span dir="ltr">{order.customer.phone}</span>
-            </div>
-            <div className="flex gap-2">
-              <span className="text-slate-500">العنوان:</span>
-              <span>
-                {order.customer.city}
-                {order.customer.district ? ` - ${order.customer.district}` : ''} -{' '}
-                {order.customer.address}
-              </span>
-            </div>
-            {order.customer.notes && (
-              <div className="flex gap-2">
-                <span className="text-slate-500">ملاحظات:</span>
-                <span>{order.customer.notes}</span>
-              </div>
-            )}
-          </div>
-        </div>
-      )}
 
       <div className="text-center">
         <Link

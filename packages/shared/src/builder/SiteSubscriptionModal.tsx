@@ -15,6 +15,7 @@ import {
   Check,
 } from 'lucide-react';
 import type { SiteShopContext, SiteSubscriptionPlan } from './types';
+import { buildWhatsAppLink } from './theme';
 
 interface SiteSubscriptionModalProps {
   isOpen: boolean;
@@ -125,12 +126,10 @@ export const SiteSubscriptionModal: React.FC<SiteSubscriptionModalProps> = ({
     }
   };
 
-  const waNumber = (shop.whatsapp || shop.phone || '').replace(/[^0-9]/g, '');
-  const waConfirmLink = waNumber
-    ? `https://wa.me/${waNumber.startsWith('2') ? waNumber : `2${waNumber}`}?text=${encodeURIComponent(
-        `مرحباً ${shop.name}، قمت للتو بالاشتراك في (${planName}) عبر الموقع باسم ${customerName} ورقم الهاتف ${customerPhone}. أود تأكيد التفعيل.`
-      )}`
-    : null;
+  const waConfirmLink = buildWhatsAppLink(
+    shop.whatsapp || shop.phone,
+    `مرحباً ${shop.name}، قمت للتو بالاشتراك في (${planName}) عبر الموقع باسم ${customerName} ورقم الهاتف ${customerPhone}. أود تأكيد التفعيل.`
+  );
 
   return (
     <div

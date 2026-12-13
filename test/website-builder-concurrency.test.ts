@@ -1,4 +1,9 @@
 import {
+  collectExclusivelyOwnedSubtreeIds,
+  getPageReachableNodeIds,
+  hasUnambiguousSubtreeOwnership,
+  findTreeParentIds,
+  reorderChildrenReducer,
   updateNodePropsReducer,
   updateNodeStyleReducer,
 } from '../apps/dashboard-web/src/components/website-builder/context/hooks/useBuilderComponentOperations';
@@ -28,6 +33,143 @@ const baseWebsite = {
 } as unknown as Website;
 
 describe('website builder concurrent mutations', () => {
+  it('resolves parent ownership from childrenIds even when parentId is stale', () => {
+    const inconsistent = {
+      ...baseWebsite,
+      components: {
+        root: { ...baseWebsite.components.node, id: 'root', childrenIds: ['child'] },
+        child: { ...baseWebsite.components.node, id: 'child', parentId: 'missing-parent' },
+      },
+    } as Website;
+    expect(findTreeParentIds(inconsistent, 'child')).toEqual(['root']);
+  });
+
+  it('preserves a shared legacy child when collecting a node subtree for deletion', () => {
+    const sharedTree = {
+      ...baseWebsite,
+      components: {
+        root: { ...baseWebsite.components.node, id: 'root', childrenIds: ['left', 'right'] },
+        left: { ...baseWebsite.components.node, id: 'left', parentId: 'root', childrenIds: ['shared'] },
+        right: { ...baseWebsite.components.node, id: 'right', parentId: 'root', childrenIds: ['shared'] },
+        shared: { ...baseWebsite.components.node, id: 'shared', parentId: 'left' },
+      },
+    } as Website;
+
+    expect(collectExclusivelyOwnedSubtreeIds(sharedTree, 'left', 'root')).toEqual(
+      new Set(['left'])
+    );
+  });
+
+  it('does not guess ownership when multiple parents list the same child', () => {
+    const inconsistent = {
+      ...baseWebsite,
+      components: {
+        first: { ...baseWebsite.components.node, id: 'first', childrenIds: ['child'] },
+        second: { ...baseWebsite.components.node, id: 'second', childrenIds: ['child'] },
+        child: { ...baseWebsite.components.node, id: 'child', parentId: 'first' },
+      },
+    } as Website;
+    expect(findTreeParentIds(inconsistent, 'child')).toEqual(['first', 'second']);
+  });
+
+  it('resolves parent identity from the component map key, not a stale node.id field', () => {
+    const mismatchedKeys = {
+      ...baseWebsite,
+      components: {
+        actual_parent_key: { ...baseWebsite.components.node, id: 'stale-parent-id', childrenIds: ['child'] },
+        child: { ...baseWebsite.components.node, id: 'child', parentId: 'actual_parent_key' },
+      },
+    } as Website;
+    expect(findTreeParentIds(mismatchedKeys, 'child')).toEqual(['actual_parent_key']);
+  });
+
+  it('allows duplication only when every descendant has one consistent owner', () => {
+    const validTree = {
+      ...baseWebsite,
+      components: {
+        root: { ...baseWebsite.components.node, id: 'root', childrenIds: ['child'] },
+        child: { ...baseWebsite.components.node, id: 'child', parentId: 'root', childrenIds: ['leaf'] },
+        leaf: { ...baseWebsite.components.node, id: 'leaf', parentId: 'child' },
+      },
+    } as Website;
+    expect(hasUnambiguousSubtreeOwnership(validTree, 'child')).toBe(true);
+
+    const sharedChild = {
+      ...validTree,
+      components: {
+        ...validTree.components,
+        other: { ...baseWebsite.components.node, id: 'other', childrenIds: ['leaf'] },
+      },
+    } as Website;
+    expect(hasUnambiguousSubtreeOwnership(sharedChild, 'child')).toBe(false);
+  });
+
+  it.each([
+    ['missing descendant', { childrenIds: ['missing'] }],
+    ['duplicate descendant edge', { childrenIds: ['leaf', 'leaf'] }],
+    ['cycle', { childrenIds: ['child'] }],
+  ])('rejects duplication of a subtree with a %s', (_label, mutation) => {
+    const cyclicTree = {
+      ...baseWebsite,
+      components: {
+        root: { ...baseWebsite.components.node, id: 'root', childrenIds: ['child'] },
+        child: { ...baseWebsite.components.node, id: 'child', parentId: 'root', childrenIds: ['leaf'] },
+        leaf: { ...baseWebsite.components.node, id: 'leaf', parentId: 'child', ...mutation },
+      },
+    } as Website;
+    expect(hasUnambiguousSubtreeOwnership(cyclicTree, 'child')).toBe(false);
+  });
+
+  it('keeps editor parent navigation scoped to real child edges', () => {
+    const tree = {
+      ...baseWebsite,
+      components: {
+        root: { ...baseWebsite.components.node, id: 'root', childrenIds: ['child'] },
+        child: { ...baseWebsite.components.node, id: 'child', parentId: 'stale-parent' },
+        stale: { ...baseWebsite.components.node, id: 'stale', childrenIds: [] },
+      },
+    } as Website;
+    expect(findTreeParentIds(tree, 'child')).toEqual(['root']);
+    expect(getPageReachableNodeIds(tree, 'root').has('stale')).toBe(false);
+  });
+
+  it('reorders an exact set of children without changing parent links', () => {
+    const withChildren = {
+      ...baseWebsite,
+      components: {
+        root: {
+          ...baseWebsite.components.node,
+          id: 'root',
+          childrenIds: ['first', 'second'],
+        },
+        first: { ...baseWebsite.components.node, id: 'first', parentId: 'root' },
+        second: { ...baseWebsite.components.node, id: 'second', parentId: 'root' },
+      },
+    } as Website;
+
+    const reordered = reorderChildrenReducer('root', ['second', 'first'])(withChildren);
+    expect(reordered.components.root.childrenIds).toEqual(['second', 'first']);
+    expect(reordered.components.first.parentId).toBe('root');
+    expect(reordered.components.second.parentId).toBe('root');
+  });
+
+  it.each([
+    ['missing child', ['first']],
+    ['unknown child', ['first', 'unknown']],
+    ['duplicate child', ['first', 'first']],
+  ])('rejects a reorder containing a %s', (_label, nextIds) => {
+    const withChildren = {
+      ...baseWebsite,
+      components: {
+        root: { ...baseWebsite.components.node, id: 'root', childrenIds: ['first', 'second'] },
+        first: { ...baseWebsite.components.node, id: 'first', parentId: 'root' },
+        second: { ...baseWebsite.components.node, id: 'second', parentId: 'root' },
+      },
+    } as Website;
+
+    expect(reorderChildrenReducer('root', nextIds as string[])(withChildren)).toBe(withChildren);
+  });
+
   it('composes a props update followed immediately by a style update without dropping either', () => {
     const withProps = updateNodePropsReducer('node', { title: 'Updated' })(baseWebsite);
     const withStyle = updateNodeStyleReducer(

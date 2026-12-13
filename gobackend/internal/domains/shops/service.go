@@ -18,6 +18,10 @@ import (
         "go.uber.org/zap"
 )
 
+// uuidRegexp: معرف متجر صالح — يمنع استعلام ID احتياطي لنصوص ليست معرفات.
+var uuidRegexp = regexp.MustCompile(
+	`^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$`)
+
 // Service implements the Shops domain business logic.
 type Service struct {
         cfg    *config.Config
@@ -182,19 +186,27 @@ func (s *Service) GetMyShop(ctx context.Context, userID, shopID string, isDev bo
         return nil, nil
 }
 
-// GetShopBySlug returns a public shop by slug.
+// GetShopBySlug returns a public shop by slug. A shop ID is also accepted:
+// product pages only know shopId (no slug in the product payload) and used to
+// fetch the whole shops list to find one shop. Slug always wins first.
 func (s *Service) GetShopBySlug(ctx context.Context, slug string) (*Shop, error) {
-        shop, err := s.repo.FindBySlug(ctx, slug)
-        if err != nil {
-                return nil, err
-        }
-        if shop == nil {
-                return nil, errors.NotFound("shop", slug)
-        }
-        if !canAccessPublicly(shop) {
-                return nil, errors.NotFound("shop", slug)
-        }
-        return shop, nil
+	shop, err := s.repo.FindBySlug(ctx, slug)
+	if err != nil {
+		return nil, err
+	}
+	if shop == nil && uuidRegexp.MatchString(slug) {
+		shop, err = s.repo.FindByID(ctx, slug)
+		if err != nil {
+			return nil, err
+		}
+	}
+	if shop == nil {
+		return nil, errors.NotFound("shop", slug)
+	}
+	if !canAccessPublicly(shop) {
+		return nil, errors.NotFound("shop", slug)
+	}
+	return shop, nil
 }
 
 // GetShopByID returns a shop by ID regardless of public visibility.

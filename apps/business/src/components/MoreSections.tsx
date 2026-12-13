@@ -517,7 +517,7 @@ export function FinalCta() {
             />
             <div className="relative">
               <img
-                src="/images/new/cta-store.png"
+                src="/images/new/cta-store.webp"
                 alt="متجر Bluora — تجارتك تكبر على أرض الواقع"
                 loading="lazy"
                 className="w-full h-auto object-contain drop-shadow-2xl"

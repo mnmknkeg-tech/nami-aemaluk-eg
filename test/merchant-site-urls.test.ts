@@ -35,9 +35,9 @@ describe('merchant storefront URL contract', () => {
     else process.env.NODE_ENV = originalNodeEnv;
   });
 
-  it('defaults to the independent Vercel storefront, never the Marketplace /site route', () => {
+  it('defaults to the independent Cloudflare storefront, never the Marketplace /site route', () => {
     expect(getMerchantStorefrontUrl('al-islam')).toBe(
-      'https://nami-aemaluk-eg-fib3.vercel.app/al-islam'
+      'https://merchant-storefront.mnmknk-eg.workers.dev/al-islam'
     );
   });
 
@@ -52,7 +52,7 @@ describe('merchant storefront URL contract', () => {
     process.env.NEXT_PUBLIC_MERCHANT_BASE_URL =
       'https://nami-aemaluk-marketplace-eg.vercel.app/site/{slug}';
     expect(getMerchantStorefrontUrl('al-islam')).toBe(
-      'https://nami-aemaluk-eg-fib3.vercel.app/al-islam'
+      'https://merchant-storefront.mnmknk-eg.workers.dev/al-islam'
     );
 
     process.env.NEXT_PUBLIC_MERCHANT_ALLOW_LEGACY_SITE_URL = 'true';
@@ -66,18 +66,24 @@ describe('merchant storefront URL contract', () => {
     expect(getMerchantStorefrontUrl('al-islam')).toBe('http://localhost:5180/al-islam');
   });
 
-  it('generates deployment-specific home, booking and order tracking paths', () => {
-    expect(getPublishedSitePath('al-islam', '/checkout')).toBe('/site/al-islam/checkout');
-    expect(getBookingTrackPath('al-islam')).toBe('/bookings/track');
-    expect(getMerchantOrderTrackPath('al-islam', 'order-123', '/site/al-islam')).toBe(
-      '/track/order-123?from=%2Fsite%2Fal-islam'
-    );
+  it('uses the local marketplace app port during development in marketplace mode', () => {
+    process.env.NODE_ENV = 'development';
+    process.env.NEXT_PUBLIC_MERCHANT_STOREFRONT_MODE = 'marketplace';
+    expect(getMerchantStorefrontUrl('al-islam')).toBe('http://localhost:5174/al-islam');
+  });
 
-    process.env.NEXT_PUBLIC_MERCHANT_STOREFRONT_MODE = 'standalone';
+  it('generates standalone paths by default and marketplace paths only on opt-in', () => {
     expect(getPublishedSitePath('al-islam', '/checkout')).toBe('/al-islam/checkout');
     expect(getBookingTrackPath('al-islam')).toBe('/al-islam/bookings/track');
     expect(getMerchantOrderTrackPath('al-islam', 'order-123', '/al-islam')).toBe(
       '/al-islam/track/order-123?from=%2Fal-islam'
+    );
+
+    process.env.NEXT_PUBLIC_MERCHANT_STOREFRONT_MODE = 'marketplace';
+    expect(getPublishedSitePath('al-islam', '/checkout')).toBe('/site/al-islam/checkout');
+    expect(getBookingTrackPath('al-islam')).toBe('/bookings/track');
+    expect(getMerchantOrderTrackPath('al-islam', 'order-123', '/site/al-islam')).toBe(
+      '/track/order-123?from=%2Fsite%2Fal-islam'
     );
   });
 });

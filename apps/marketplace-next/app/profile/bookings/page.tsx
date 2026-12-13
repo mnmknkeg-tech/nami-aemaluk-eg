@@ -3,7 +3,7 @@
 import { useState, useEffect } from 'react';
 import Link from 'next/link';
 import { CalendarDays, Clock, MapPin, ArrowRight } from 'lucide-react';
-import { api, extractList } from '@/lib/api';
+import { api, errorMessage, extractList } from '@/lib/api';
 
 /**
  * Customer bookings — content only (shell lives in app/profile/layout.tsx).
@@ -85,8 +85,8 @@ export default function ProfileBookingsPage() {
         // /bookings/me is a plain list (`{data: [...]}`) — extractList keeps
         // it safe even when the backend returns `data: null` for new users.
         setBookings(extractList<Booking>(res));
-      } catch (err: any) {
-        setError(err?.message || 'فشل تحميل الحجوزات');
+      } catch (err) {
+        setError(errorMessage(err, 'فشل تحميل الحجوزات'));
       } finally {
         setLoading(false);
       }
@@ -118,7 +118,9 @@ export default function ProfileBookingsPage() {
       <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 mb-6">
         <div>
           <h2 className="text-xl font-bold">حجوزاتي</h2>
-          <p className="text-sm text-slate-500 mt-1">كل حجوزاتك من المحلات والأنشطة — في مكان واحد</p>
+          <p className="text-sm text-slate-500 mt-1">
+            كل حجوزاتك من المحلات والأنشطة — في مكان واحد
+          </p>
         </div>
         <div className="flex items-center gap-2">
           {(['all', 'upcoming', 'completed', 'cancelled'] as const).map((key) => (

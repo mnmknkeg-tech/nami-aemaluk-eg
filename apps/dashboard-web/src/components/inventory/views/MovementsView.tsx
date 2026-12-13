@@ -313,7 +313,10 @@ export default function MovementsView({ initialType }: { initialType?: MovementT
                   <div className="col-span-2 pr-4 text-slate-600 text-xs sm:text-sm truncate">
                     {m.from || m.to ? `${m.from || '—'} → ${m.to || '—'}` : '—'}
                   </div>
-                  <div className="col-span-1 pr-4 text-slate-600 text-xs sm:text-sm whitespace-nowrap">
+                  <div
+                    className="col-span-1 pr-4 text-slate-600 text-xs sm:text-sm whitespace-nowrap"
+                    suppressHydrationWarning
+                  >
                     {new Date(m.date).toLocaleDateString('ar-EG')}
                   </div>
                 </InvRow>

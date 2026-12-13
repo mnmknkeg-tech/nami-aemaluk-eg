@@ -7,12 +7,49 @@ import {
   ViewportBreakpoint,
   Website,
 } from '../../types/builder';
-import { isAllowedProductsParent } from '@ray-eg/shared/builder';
+import {
+  canParentAcceptChild,
+  componentSupportsChildren,
+  withDefaultProps,
+} from '@ray-eg/shared/builder';
 import { loadSectionTemplate } from '../../data/registry';
 import { createTemplateMobileStyles, createUniqueBuilderId } from '../builderUtils';
+import type { RecordWebsiteHistory } from './componentOperationsEngine';
+import {
+  collectExclusivelyOwnedSubtreeIds,
+  countPageProducts,
+  findUniqueTreeParentId,
+  getPageReachableNodeIds,
+  hasUnambiguousSubtreeOwnership,
+  normalizeNodeStylesAfterMove,
+  reorderChildrenReducer,
+  replaceNode,
+  resolvePageScopedSelection,
+  subtreeContainsProducts,
+  topLevelInsertIndex,
+  updateNodePropsReducer,
+  updateNodeStyleReducer,
+  validateProductsPlacement,
+} from './componentOperationsEngine';
 
-export type WebsiteReducer = (website: Website) => Website;
-export type RecordWebsiteHistory = (actionDesc: string, website: Website | WebsiteReducer) => void;
+// ── تقسيم آخر هوك كبير في المنشئ: المنطق النقي انتقل إلى componentOperationsEngine ──
+// بنفس منهجية تقسيم useBuilderPageOperations؛ يبقي هذا الملف السطح العام كما هو
+// (الهوك + إعادة تصدير الصادرات النقية)، فلا يتغير أي مستهلك أو اختبار.
+
+export type { RecordWebsiteHistory, WebsiteReducer } from './componentOperationsEngine';
+
+export {
+  updateNodePropsReducer,
+  updateNodeStyleReducer,
+  findTreeParentIds,
+  hasUnambiguousSubtreeOwnership,
+  collectExclusivelyOwnedSubtreeIds,
+  reorderChildrenReducer,
+  validateProductsPlacement,
+  topLevelInsertIndex,
+  getPageReachableNodeIds,
+  resolvePageScopedSelection,
+} from './componentOperationsEngine';
 
 export interface UseBuilderComponentOperationsProps {
   website: Website;
@@ -24,195 +61,6 @@ export interface UseBuilderComponentOperationsProps {
   setTemplateError: (message: string | null) => void;
   initialSelectedNodeId?: string | null;
 }
-
-/** Pure reducers are exported so sequential UI changes can be regression-tested. */
-export const updateNodePropsReducer =
-  (id: string, newProps: Record<string, any>): WebsiteReducer =>
-  (website) => {
-    const target = website.components[id];
-    if (!target) return website;
-    return {
-      ...website,
-      components: {
-        ...website.components,
-        [id]: { ...target, props: { ...target.props, ...newProps } },
-      },
-    };
-  };
-
-export const updateNodeStyleReducer =
-  (id: string, stylePatch: Partial<StyleProperties>, bp: ViewportBreakpoint): WebsiteReducer =>
-  (website) => {
-    const target = website.components[id];
-    if (!target) return website;
-    const styles = { ...target.styles };
-    styles[bp] = { ...(styles[bp] || {}), ...stylePatch };
-    return {
-      ...website,
-      components: { ...website.components, [id]: { ...target, styles } },
-    };
-  };
-
-/**
- * When a node is dragged from one parent to another (e.g. Grid → Hero),
- * positional styles authored in the old context — `position: absolute`,
- * `top/right/bottom/left`, `zIndex`, percentage `width` — would otherwise
- * persist and render the node visually misplaced in the new parent.
- *
- * This normalizer is called after `parentId`/`childrenIds` are updated but
- * before the new node is committed. It:
- *   • clears absolute/fixed positioning and offsets
- *   • clears zIndex (keeps it only for elements that legitimately stack)
- *   • clears percentage-based width (Grid columns use %, but a Hero child
- *     should size from its own content/flex)
- *   • leaves non-positional styles (colors, typography, padding) untouched
- *
- * Header/footer are excluded because their transparent-overlay logic is
- * handled centrally in `responsiveStyles.ts` and depends on `position`.
- */
-const POSITIONAL_STYLE_KEYS = [
-  'position',
-  'top',
-  'right',
-  'bottom',
-  'left',
-  'zIndex',
-  'inset',
-  'insetInlineStart',
-  'insetInlineEnd',
-] as const;
-
-function normalizeNodeStylesAfterMove(node: ComponentNode): ComponentNode {
-  const styles = { ...node.styles };
-  for (const bp of ['desktop', 'tablet', 'mobile'] as const) {
-    const block = styles[bp];
-    if (!block) continue;
-    const cleaned: Record<string, any> = { ...block };
-    for (const key of POSITIONAL_STYLE_KEYS) {
-      if (key in cleaned) delete cleaned[key];
-    }
-    // Drop percentage widths authored for a grid column context.
-    if (typeof cleaned.width === 'string' && cleaned.width.endsWith('%')) {
-      delete cleaned.width;
-    }
-    // `display: absolute`-style leftovers shouldn't survive a move either.
-    if (cleaned.display === 'absolute' || cleaned.display === 'fixed') {
-      delete cleaned.display;
-    }
-    styles[bp] = cleaned;
-  }
-  return { ...node, styles };
-}
-
-const replaceNode = (
-  website: Website,
-  id: string,
-  update: (node: ComponentNode) => ComponentNode
-): Website => {
-  const target = website.components[id];
-  if (!target) return website;
-  return { ...website, components: { ...website.components, [id]: update(target) } };
-};
-
-// ── Products-section placement rules ────────────────────────────────────────
-// The public renderer normalizes every tree with `normalizeWebsiteTree`, which
-// detaches a products section whose parent is not a layout container, and any
-// SECOND products section on the same page. If the editor allowed those states
-// to be created, the section would look fine in the canvas and then silently
-// disappear on the next save/reload/publish — merchants experienced this as
-// "sections vanish / order jumps randomly". Every mutating operation therefore
-// validates against the SAME rules the normalizer enforces.
-
-/** True when the subtree rooted at `rootId` contains a `products` node. */
-const subtreeContainsProducts = (website: Website, rootId: string): boolean => {
-  const stack = [rootId];
-  while (stack.length) {
-    const id = stack.pop() as string;
-    const node = website.components[id];
-    if (!node) continue;
-    if (node.type === 'products') return true;
-    stack.push(...(node.childrenIds || []));
-  }
-  return false;
-};
-
-/** Count `products` nodes reachable from a page root, skipping one subtree. */
-const countPageProducts = (
-  website: Website,
-  pageRootId: string,
-  excludeSubtreeId?: string
-): number => {
-  let count = 0;
-  const stack = [pageRootId];
-  while (stack.length) {
-    const id = stack.pop() as string;
-    if (excludeSubtreeId && id === excludeSubtreeId) continue;
-    const node = website.components[id];
-    if (!node) continue;
-    if (node.type === 'products') count += 1;
-    stack.push(...(node.childrenIds || []));
-  }
-  return count;
-};
-
-/**
- * Shared validation for any operation that would place `draggedNode` (with its
- * subtree) under `newParent`. Returns an Arabic error message, or null when the
- * placement is allowed.
- */
-export const validateProductsPlacement = (
-  website: Website,
-  draggedNode: ComponentNode,
-  newParent: ComponentNode,
-  pageRootId: string
-): string | null => {
-  const draggedHasProducts =
-    draggedNode.type === 'products' || subtreeContainsProducts(website, draggedNode.id);
-  if (!draggedHasProducts) return null;
-
-  // The products node's effective parent after the move: the new parent when
-  // the dragged node IS the products section, otherwise the dragged container.
-  const productsParent = draggedNode.type === 'products' ? newParent : draggedNode;
-  if (!isAllowedProductsParent(productsParent as any, pageRootId)) {
-    return 'قسم المنتجات مسموح فقط داخل الصفحة الرئيسية أو داخل حاوية تخطيط (Layout) — لا يمكن وضعه داخل هيرو أو كارت أو جاليري.';
-  }
-  if (countPageProducts(website, pageRootId, draggedNode.id) >= 1) {
-    return 'يوجد قسم منتجات بالفعل في هذه الصفحة — يسمح بقسم منتجات واحد فقط لكل صفحة.';
-  }
-  return null;
-};
-
-/**
- * Index at which to insert a top-level child into `parent` so it lands ABOVE
- * the footer instead of after it. Sections added "at the end" of a page root
- * used to drop below the footer — merchants read that as sections jumping
- * to a random place.
- */
-export const topLevelInsertIndex = (website: Website, parent: ComponentNode): number => {
-  if (parent.type !== 'container') return parent.childrenIds.length;
-  const footerIndex = parent.childrenIds.findIndex(
-    (childId) => website.components[childId]?.type === 'footer'
-  );
-  return footerIndex === -1 ? parent.childrenIds.length : footerIndex;
-};
-
-export const getPageReachableNodeIds = (website: Website, rootId: string): Set<string> => {
-  const ids = new Set<string>();
-  const visit = (id: string) => {
-    if (ids.has(id) || !website.components[id]) return;
-    ids.add(id);
-    website.components[id].childrenIds?.forEach(visit);
-  };
-  visit(rootId);
-  return ids;
-};
-
-export const resolvePageScopedSelection = (
-  website: Website,
-  rootId: string,
-  selectedId: string | null
-): string | null =>
-  selectedId && getPageReachableNodeIds(website, rootId).has(selectedId) ? selectedId : null;
 
 export const useBuilderComponentOperations = ({
   website,
@@ -250,7 +98,8 @@ export const useBuilderComponentOperations = ({
       if (visited.has(curr.id)) break;
       visited.add(curr.id);
       crumbs.unshift(curr);
-      curr = curr.parentId ? website.components[curr.parentId] : undefined;
+      const parentId = findUniqueTreeParentId(website, curr.id);
+      curr = parentId ? website.components[parentId] : undefined;
     }
     return crumbs;
   }, [website.components, resolvedSelectedNodeId]);
@@ -274,11 +123,17 @@ export const useBuilderComponentOperations = ({
   useEffect(() => {
     const handleEscape = (event: KeyboardEvent) => {
       if (event.key !== 'Escape' || !selectedNodeId) return;
-      setSelectedNodeId(websiteRef.current.components[selectedNodeId]?.parentId ?? null);
+      const current = websiteRef.current;
+      const parentId = findUniqueTreeParentId(current, selectedNodeId);
+      setSelectedNodeId(
+        parentId && getPageReachableNodeIds(current, activePage.rootNodeId).has(parentId)
+          ? parentId
+          : activePage.rootNodeId
+      );
     };
     window.addEventListener('keydown', handleEscape);
     return () => window.removeEventListener('keydown', handleEscape);
-  }, [selectedNodeId, websiteRef]);
+  }, [activePage.rootNodeId, selectedNodeId, websiteRef]);
 
   const updateNodeProps = useCallback(
     (id: string, newProps: Record<string, any>) => {
@@ -305,7 +160,25 @@ export const useBuilderComponentOperations = ({
     (node: ComponentNode, parentId: string, index?: number) => {
       const current = websiteRef.current;
       if (!current.components[parentId] || current.components[node.id]) return;
+      if (!getPageReachableNodeIds(current, activePage.rootNodeId).has(parentId)) {
+        setTemplateError('لا يمكن إضافة المكون خارج الصفحة المفتوحة حاليًا.');
+        return;
+      }
       const parent = current.components[parentId];
+      if (!componentSupportsChildren(parent.type)) {
+        setTemplateError(
+          'هذا المكون لا يقبل إضافة عناصر بداخله. اختر حاوية أو قسمًا يدعم العناصر الفرعية.'
+        );
+        return;
+      }
+      // insertNode adds one standalone node; composite subtrees must go through
+      // the validated template path so every child receives a fresh ID.
+      if (!Array.isArray(node.childrenIds) || node.childrenIds.length > 0) {
+        setTemplateError(
+          'إضافة المكونات المركبة تتم من مكتبة القوالب لضمان سلامة روابط العناصر الداخلية.'
+        );
+        return;
+      }
       if (node.type === 'products' && parent) {
         const placementError = validateProductsPlacement(
           current,
@@ -318,6 +191,19 @@ export const useBuilderComponentOperations = ({
           return;
         }
       }
+      // Registry parent rules keep primitives out of contexts that cannot
+      // render them; unknown/legacy types stay permissive.
+      if (!canParentAcceptChild(parent.type, node.type)) {
+        setTemplateError(
+          `لا يمكن إضافة "${node.name}" داخل "${parent.name}" حسب قواعد تركيب المكونات.`
+        );
+        return;
+      }
+      // Fill registered defaults under the caller's props (never override).
+      const nodeWithDefaults: ComponentNode = {
+        ...node,
+        props: withDefaultProps(node.type, node.props),
+      };
       recordHistory(`إضافة عنصر (${node.name})`, (latest) => {
         const latestParent = latest.components[parentId];
         if (!latestParent) return latest;
@@ -330,7 +216,7 @@ export const useBuilderComponentOperations = ({
           components: {
             ...latest.components,
             [parentId]: { ...latestParent, childrenIds: children },
-            [node.id]: { ...node, parentId },
+            [node.id]: { ...nodeWithDefaults, parentId },
           },
         };
       });
@@ -349,6 +235,9 @@ export const useBuilderComponentOperations = ({
           throw new Error(
             `Cannot insert section "${templateId}": the active page root is missing.`
           );
+        }
+        if (!componentSupportsChildren(current.components[rootId].type)) {
+          throw new Error('الجذر الحالي لا يسمح بإضافة أقسام جديدة بداخله.');
         }
         const idMap: Record<string, string> = {};
         const usedIds = new Set(Object.keys(current.components));
@@ -437,31 +326,23 @@ export const useBuilderComponentOperations = ({
         );
         return;
       }
-      const parentId = target.parentId;
+      const parentId = findUniqueTreeParentId(websiteRef.current, id);
+      if (!parentId) {
+        setTemplateError('تعذر حذف العنصر لأن علاقته بالأب غير واضحة. راجع بنية الصفحة أولاً.');
+        return;
+      }
       recordHistory(`حذف (${target.name})`, (current) => {
         const node = current.components[id];
         if (!node) return current;
-        const remove = new Set<string>();
-        const collect = (nodeId: string) => {
-          if (remove.has(nodeId)) return;
-          remove.add(nodeId);
-          current.components[nodeId]?.childrenIds.forEach(collect);
-        };
-        collect(id);
+        const actualParentId = findUniqueTreeParentId(current, id);
+        if (!actualParentId) return current;
+        const remove = collectExclusivelyOwnedSubtreeIds(current, id, actualParentId);
+        if (!remove.has(id)) return current;
         const components = { ...current.components };
         remove.forEach((nodeId) => delete components[nodeId]);
-        if (!node.parentId) {
-          return {
-            ...current,
-            components,
-            pages: current.pages.map((page) =>
-              page.rootNodeId === id ? { ...page, rootNodeId: null as unknown as string } : page
-            ),
-          };
-        }
-        const parent = current.components[node.parentId];
+        const parent = current.components[actualParentId];
         if (!parent) return current;
-        components[node.parentId] = {
+        components[actualParentId] = {
           ...parent,
           childrenIds: parent.childrenIds.filter((childId) => childId !== id),
         };
@@ -476,12 +357,17 @@ export const useBuilderComponentOperations = ({
     (id: string) => {
       const current = websiteRef.current;
       const target = current.components[id];
-      if (!target?.parentId) return;
+      const actualParentId = target ? findUniqueTreeParentId(current, id) : null;
+      if (!target || !actualParentId) return;
       // A duplicated products subtree would create a SECOND products section on
       // this page — the public normalizer detaches it silently on next save.
       if (subtreeContainsProducts(current, id)) {
+        setTemplateError('يسمح بقسم منتجات واحد فقط لكل صفحة، لذلك لا يمكن تكرار قسم المنتجات.');
+        return;
+      }
+      if (!hasUnambiguousSubtreeOwnership(current, id)) {
         setTemplateError(
-          'يسمح بقسم منتجات واحد فقط لكل صفحة، لذلك لا يمكن تكرار قسم المنتجات.'
+          'لا يمكن تكرار هذا العنصر لأن بعض العناصر الداخلية لها علاقات أب غير واضحة أو غير مكتملة. أصلح بنية القسم أولاً.'
         );
         return;
       }
@@ -492,7 +378,7 @@ export const useBuilderComponentOperations = ({
         if (visited.has(nodeId) || !current.components[nodeId]) return;
         visited.add(nodeId);
         idMap[nodeId] = createUniqueBuilderId('dup', usedIds);
-        current.components[nodeId]?.childrenIds.forEach(collect);
+        current.components[nodeId].childrenIds.forEach(collect);
       };
       collect(id);
       const clones: Record<string, ComponentNode> = {};
@@ -503,14 +389,21 @@ export const useBuilderComponentOperations = ({
           ...original,
           id: idMap[origId],
           name: origId === id ? `${original.name} (نسخة)` : original.name,
-          parentId: origId === id ? target.parentId : idMap[original.parentId!],
+          parentId:
+            origId === id
+              ? actualParentId
+              : ((() => {
+                  const originalParentId = findUniqueTreeParentId(current, origId);
+                  return originalParentId ? idMap[originalParentId] : undefined;
+                })() ?? null),
           childrenIds: original.childrenIds.map((childId) => idMap[childId]),
         };
       });
       const newId = idMap[id];
       recordHistory(`تكرار (${target.name})`, (latest) => {
         const node = latest.components[id];
-        const parent = node?.parentId ? latest.components[node.parentId] : undefined;
+        const latestParentId = node ? findUniqueTreeParentId(latest, id) : null;
+        const parent = latestParentId ? latest.components[latestParentId] : undefined;
         if (!node || !parent) return latest;
         const children = [...parent.childrenIds];
         const index = children.indexOf(id);
@@ -533,12 +426,14 @@ export const useBuilderComponentOperations = ({
   const moveNode = useCallback(
     (id: string, direction: 'up' | 'down') => {
       const target = websiteRef.current.components[id];
-      if (!target?.parentId) return;
+      const actualParentId = target ? findUniqueTreeParentId(websiteRef.current, id) : null;
+      if (!target || !actualParentId) return;
       recordHistory(
         `تحريك (${target.name}) ${direction === 'up' ? 'للأعلى' : 'للأسفل'}`,
         (current) => {
           const node = current.components[id];
-          const parent = node?.parentId ? current.components[node.parentId] : undefined;
+          const actualParentId = node ? findUniqueTreeParentId(current, id) : null;
+          const parent = actualParentId ? current.components[actualParentId] : undefined;
           if (!node || !parent) return current;
           const index = parent.childrenIds.indexOf(id);
           const nextIndex = direction === 'up' ? index - 1 : index + 1;
@@ -564,23 +459,32 @@ export const useBuilderComponentOperations = ({
       if (!draggedId || !targetId || draggedId === targetId) return false;
       const dragged = current.components[draggedId];
       const target = current.components[targetId];
-      if (!dragged?.parentId || !target) return false;
-      let ancestor = target;
-      while (ancestor.parentId) {
-        if (ancestor.parentId === draggedId) return false;
-        ancestor = current.components[ancestor.parentId];
-        if (!ancestor) break;
+      const oldParentId = dragged ? findUniqueTreeParentId(current, draggedId) : null;
+      const targetParentId = target ? findUniqueTreeParentId(current, targetId) : null;
+      if (!dragged || !target || !oldParentId) return false;
+      const activePageIds = getPageReachableNodeIds(current, activePage.rootNodeId);
+      if (!activePageIds.has(draggedId) || !activePageIds.has(targetId)) return false;
+      // Walk authoritative parent edges to prevent moving a node into its own subtree.
+      const visitedAncestors = new Set<string>();
+      let ancestorId: string | null = targetId;
+      while (ancestorId && !visitedAncestors.has(ancestorId)) {
+        if (ancestorId === draggedId) return false;
+        visitedAncestors.add(ancestorId);
+        ancestorId = findUniqueTreeParentId(current, ancestorId);
       }
-      const oldParent = current.components[dragged.parentId];
+      const oldParent = current.components[oldParentId];
       if (!oldParent) return false;
       let newParentId: string;
       if (position === 'inside') newParentId = targetId;
       else {
-        if (!target.parentId || !current.components[target.parentId]) return false;
-        newParentId = target.parentId;
+        if (!targetParentId || !current.components[targetParentId]) return false;
+        newParentId = targetParentId;
       }
       const newParent = current.components[newParentId];
-      if (!newParent) return false;
+      if (!newParent || !componentSupportsChildren(newParent.type)) {
+        setTemplateError('المكان المحدد لا يقبل عناصر بداخله. اختر حاوية أو قسمًا مناسبًا.');
+        return false;
+      }
       // Reject moves that would place a products section where the public
       // normalizer would silently detach it (invalid parent or a second
       // products section on the same page).
@@ -598,9 +502,12 @@ export const useBuilderComponentOperations = ({
       recordHistory(`سحب وإفلات (${dragged.name}) إلى ${posLabel} (${target.name})`, (latest) => {
         const node = latest.components[draggedId];
         const targetNode = latest.components[targetId];
-        if (!node?.parentId || !targetNode) return latest;
-        const previousParent = latest.components[node.parentId];
-        const destinationId = position === 'inside' ? targetId : targetNode.parentId;
+        if (!node || !targetNode) return latest;
+        const latestPreviousParentId = findUniqueTreeParentId(latest, draggedId);
+        const latestTargetParentId = findUniqueTreeParentId(latest, targetId);
+        if (!latestPreviousParentId) return latest;
+        const previousParent = latest.components[latestPreviousParentId];
+        const destinationId = position === 'inside' ? targetId : latestTargetParentId;
         const destination = destinationId ? latest.components[destinationId] : undefined;
         if (!previousParent || !destination) return latest;
         const components = { ...latest.components };
@@ -628,9 +535,8 @@ export const useBuilderComponentOperations = ({
         // responsiveStyles.ts).
         const parentChanged = previousParent.id !== destination.id;
         const isFixedNode = node.type === 'header' || node.type === 'footer';
-        const cleanedNode = parentChanged && !isFixedNode
-          ? normalizeNodeStylesAfterMove(node)
-          : node;
+        const cleanedNode =
+          parentChanged && !isFixedNode ? normalizeNodeStylesAfterMove(node) : node;
         components[draggedId] = { ...cleanedNode, parentId: destination.id };
         return { ...latest, components };
       });
@@ -644,8 +550,9 @@ export const useBuilderComponentOperations = ({
     (parentId: string, newChildrenIds: string[]) => {
       const parent = websiteRef.current.components[parentId];
       if (!parent) return;
-      recordHistory(`إعادة ترتيب عناصر (${parent.name})`, (current) =>
-        replaceNode(current, parentId, (node) => ({ ...node, childrenIds: [...newChildrenIds] }))
+      recordHistory(
+        `إعادة ترتيب عناصر (${parent.name})`,
+        reorderChildrenReducer(parentId, newChildrenIds)
       );
     },
     [recordHistory, websiteRef]

@@ -20,6 +20,21 @@ import { isSessionActive } from './api';
 import { AuthGateModal } from '../components/AuthGateModal';
 import { trackCartEvent } from './cartEvents';
 
+/**
+ * اختيار الصيغة على سطر السلة (حجم/لون/باقة...). مفتوح المفاتيح لأن اللوحات
+ * ترسل أشكالاً متعددة، لكن بقيم أولية فقط — قابلة للتخزين والتجميع بـ JSON.
+ */
+export interface CartVariantSelection {
+  [key: string]: string | number | boolean | undefined;
+}
+
+/** سطر إضافة على الطلب داخل السلة. */
+export interface CartAddonLine {
+  name: string;
+  price: number;
+  variant?: string;
+}
+
 export interface CartItem {
   id: string;
   productId: string;
@@ -32,8 +47,8 @@ export interface CartItem {
   image: string;
   quantity: number;
   maxQuantity?: number;
-  variantSelection?: any;
-  addons?: any[];
+  variantSelection?: CartVariantSelection;
+  addons?: CartAddonLine[];
 }
 
 interface CartContextValue {
@@ -47,7 +62,11 @@ interface CartContextValue {
     product: Product,
     quantity?: number,
     openDrawer?: boolean,
-    options?: { variantSelection?: any; addons?: any[]; calculatedPrice?: number }
+    options?: {
+      variantSelection?: CartVariantSelection;
+      addons?: CartAddonLine[];
+      calculatedPrice?: number;
+    }
   ) => void;
   removeItem: (productId: string) => void;
   updateQuantity: (productId: string, quantity: number) => void;
@@ -67,7 +86,11 @@ interface PendingAdd {
   product: Product;
   quantity: number;
   openDrawer: boolean;
-  options?: { variantSelection?: any; addons?: any[]; calculatedPrice?: number };
+  options?: {
+    variantSelection?: CartVariantSelection;
+    addons?: CartAddonLine[];
+    calculatedPrice?: number;
+  };
 }
 
 const CartContext = createContext<CartContextValue | null>(null);
@@ -161,7 +184,11 @@ export function CartProvider({ children }: { children: ReactNode }) {
       product: Product,
       quantity = 1,
       openDrawer = true,
-      options?: { variantSelection?: any; addons?: any[]; calculatedPrice?: number }
+      options?: {
+        variantSelection?: CartVariantSelection;
+        addons?: CartAddonLine[];
+        calculatedPrice?: number;
+      }
     ) => {
       if (product.isAvailable === false || !Number.isInteger(quantity) || quantity < 1) return;
 
@@ -200,7 +227,7 @@ export function CartProvider({ children }: { children: ReactNode }) {
           const effectiveCap =
             currentCap != null && existingCap != null
               ? Math.min(currentCap, existingCap)
-              : currentCap ?? existingCap;
+              : (currentCap ?? existingCap);
           const nextQuantity = existing.quantity + quantity;
           const safeQuantity =
             effectiveCap != null ? Math.min(nextQuantity, effectiveCap) : nextQuantity;

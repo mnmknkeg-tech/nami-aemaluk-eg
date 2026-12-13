@@ -12,7 +12,7 @@ async function stubRemoteImages(page: import('@playwright/test').Page) {
     const request = route.request();
     if (
       request.resourceType() === 'image' &&
-      new URL(request.url()).origin !== 'http://localhost:5174'
+      new URL(request.url()).origin !== 'http://localhost:5180'
     ) {
       return route.fulfill({
         status: 200,
@@ -29,8 +29,22 @@ test.describe('published Arabic restaurant template responsiveness', () => {
     test(`${viewport.name} layout at ${viewport.width}px`, async ({ page }, testInfo) => {
       await page.setViewportSize({ width: viewport.width, height: viewport.height });
       await stubRemoteImages(page);
-      await page.goto('/site/responsive-restaurant');
+      await page.goto('/responsive-restaurant');
       await page.evaluate(() => document.fonts.ready);
+
+      // The published renderer picks up the real viewport after hydration
+      // (desktop is the SSR-stable default) — wait for the hero grid to
+      // settle at the expected column count before measuring anything.
+      const expectedHeroColumns = viewport.width === 390 ? 1 : 2;
+      await page.waitForFunction(
+        (expected) => {
+          const grid = document.getElementById('rest_hero_container');
+          if (!grid) return false;
+          return getComputedStyle(grid).gridTemplateColumns.split(' ').length === expected;
+        },
+        expectedHeroColumns,
+        { timeout: 30_000 }
+      );
 
       const site = page.locator('.published-site-renderer');
       await expect(site).toBeVisible();
@@ -170,7 +184,7 @@ for (const template of [
     test(`${template.name} template remains within ${viewport.width}px`, async ({ page }) => {
       await page.setViewportSize({ width: viewport.width, height: viewport.height });
       await stubRemoteImages(page);
-      await page.goto(`/site/${template.slug}`);
+      await page.goto(`/${template.slug}`);
       await expect(page.locator('.published-site-renderer')).toBeVisible();
       await expect(page.locator('html')).toHaveAttribute('dir', 'rtl');
 
@@ -207,7 +221,7 @@ test.describe('published background parity', () => {
   // builder template must reach the live DOM with its exact authored value.
   test('hero keeps its authored background color after publishing', async ({ page }) => {
     await page.setViewportSize({ width: 1024, height: 900 });
-    await page.goto('/site/responsive-restaurant');
+    await page.goto('/responsive-restaurant');
     const hero = page.locator('#rest_hero');
     await expect(hero).toBeVisible();
     // Authored desktop style in sampleActivities/restaurant.ts: #fffbeb.

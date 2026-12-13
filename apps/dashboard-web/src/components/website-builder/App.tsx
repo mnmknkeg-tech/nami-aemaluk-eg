@@ -8,7 +8,6 @@ import { LeftSidebar } from './components/sidebar/LeftSidebar';
 import { CanvasArea } from './components/canvas/CanvasArea';
 import { RightInspector } from './components/inspector/RightInspector';
 import { CodeEnvironment } from './components/code/CodeEnvironment';
-import { AiAssistantModal } from './components/ai/AiAssistantModal';
 import { DeveloperModeDrawer } from './components/dev/DeveloperModeDrawer';
 import { MobileBuilderTabBar } from './components/mobile/MobileBuilderTabBar';
 
@@ -92,8 +91,6 @@ const BuilderWorkspace: React.FC<{ fullScreen?: boolean }> = ({ fullScreen = fal
 
       {/* Modals, Drawers & Overlays */}
       <PublishModal />
-      {/* Market-launch switch: the AI assistant is local-only for now. */}
-      {!HIDE_UNPUBLISHED && <AiAssistantModal />}
       {!HIDE_UNPUBLISHED && <DeveloperModeDrawer />}
 
       {/* Mobile bottom tab bar — only visible on small screens (hidden on lg+) */}

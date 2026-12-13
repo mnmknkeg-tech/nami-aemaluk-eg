@@ -2,7 +2,7 @@
 
 import { useState } from 'react';
 import { Loader2, AlertCircle, CheckCircle } from 'lucide-react';
-import { api } from '@/lib/api';
+import { api, errorMessage } from '@/lib/api';
 
 export default function SuggestionsForm() {
   const [message, setMessage] = useState('');
@@ -22,8 +22,8 @@ export default function SuggestionsForm() {
           await api.post('/suggestions', { message });
           setSuccess(true);
           setMessage('');
-        } catch (err: any) {
-          setError(err?.message || 'فشل إرسال الاقتراح. حاول مرة أخرى');
+        } catch (err) {
+          setError(errorMessage(err, 'فشل إرسال الاقتراح. حاول مرة أخرى'));
         } finally {
           setLoading(false);
         }

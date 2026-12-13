@@ -19,7 +19,7 @@ import {
   StickyNote,
   Package,
 } from 'lucide-react';
-import { useCart } from '@/lib/cart';
+import { useCart, type CartVariantSelection } from '@/lib/cart';
 import { formatPrice } from '@/lib/utils';
 import type { Product } from '@/lib/services';
 
@@ -43,6 +43,10 @@ interface AddonOption {
   imageUrl?: string;
   variants?: Array<{ id: string; label: string; price: number }>;
 }
+
+/** قراءة حقل خام غير معلن في الواجهة — توافق مع أسماء snake_case القديمة فقط. */
+const rawField = (p: Product, key: string): unknown =>
+  (p as unknown as Record<string, unknown>)[key];
 
 export function MarketProductConfigurator({
   product,
@@ -71,13 +75,16 @@ export function MarketProductConfigurator({
   //    مع توحيد الأسماء: بعض محررات اللوحة بتبعت أحجام بدون id — بنولّد
   //    id مستقر من الترتيب عشان الاختيار والسعر يشتغلوا صح دايمًا.
   const menuVariants: MenuVariantGroup[] = useMemo(() => {
-    const raw = (product as any)?.menuVariants || (product as any)?.menu_variants;
+    // النوع يقصَر عند حدود التطبيع فقط — باقي المكون يتعامل مع أنواع نظيفة.
+    const raw = (product.menuVariants || rawField(product, 'menu_variants')) as
+      Array<Record<string, any>> | undefined;
     if (!Array.isArray(raw) || raw.length === 0) return [];
-    return raw.map((grp: any, gi: number) => ({
+    return raw.map((grp, gi) => ({
       ...grp,
       id: String(grp?.id ?? `group-${gi}`),
+      name: String(grp?.name ?? grp?.label ?? ''),
       sizes: Array.isArray(grp?.sizes)
-        ? grp.sizes.map((s: any, si: number) => ({
+        ? grp.sizes.map((s: Record<string, any>, si: number) => ({
             ...s,
             id: String(s?.id ?? s?.label ?? `size-${gi}-${si}`),
           }))
@@ -91,18 +98,18 @@ export function MarketProductConfigurator({
    * ونعرضها كبطاقات زي المنيو بالظبط — السعر بيتباع الاختيار.
    */
   const pricedSizes: VariantOption[] = useMemo(() => {
-    const raw = (product as any)?.sizes;
+    const raw = product.sizes;
     if (!Array.isArray(raw) || raw.length === 0) return [];
     return raw
       .filter(
-        (s) =>
-          s &&
+        (s): s is { id?: string; label?: string; name?: string; price?: number } =>
           typeof s === 'object' &&
+          s &&
           Number.isFinite(Number(s.price)) &&
           Number(s.price) > 0 &&
-          (s.label || s.name || s.id)
+          Boolean(s.label || s.name || s.id)
       )
-      .map((s: any, i: number) => ({
+      .map((s, i) => ({
         id: String(s.id ?? s.label ?? s.name ?? `size-${i}`),
         label: String(s.label ?? s.name ?? s.id),
         price: Number(s.price),
@@ -111,21 +118,14 @@ export function MarketProductConfigurator({
 
   /** مقاسات نصية بسيطة (من غير أسعار) — بتظهر كشيبس صغيرة. */
   const simpleSizes: string[] = useMemo(() => {
-    const raw = (product as any)?.sizes;
+    const raw = product.sizes;
     if (!Array.isArray(raw) || raw.length === 0) return [];
     return raw
       .filter(
         (s) =>
-          !(
-            s &&
-            typeof s === 'object' &&
-            Number.isFinite(Number(s.price)) &&
-            Number(s.price) > 0
-          )
+          !(s && typeof s === 'object' && Number.isFinite(Number(s.price)) && Number(s.price) > 0)
       )
-      .map((s: any) =>
-        typeof s === 'string' ? s : s?.name || s?.label || String(s)
-      )
+      .map((s) => (typeof s === 'string' ? s : s?.name || s?.label || String(s)))
       .filter(Boolean);
   }, [product]);
 
@@ -135,18 +135,19 @@ export function MarketProductConfigurator({
    */
   const packs: Array<{ id: string; label: string; price: number; qty: number; unit?: string }> =
     useMemo(() => {
-      const raw = (product as any)?.packOptions || (product as any)?.pack_options;
+      const raw = (product.packOptions || rawField(product, 'pack_options')) as
+        Array<Record<string, any>> | undefined;
       if (!Array.isArray(raw) || raw.length === 0) return [];
       return raw
         .filter(
-          (p: any) =>
+          (p) =>
             p &&
             Number.isFinite(Number(p.qty)) &&
             Number(p.qty) > 0 &&
             Number.isFinite(Number(p.price)) &&
             Number(p.price) > 0
         )
-        .map((p: any, i: number) => {
+        .map((p, i) => {
           const qty = Number(p.qty);
           const unit = p.unit ? String(p.unit) : undefined;
           return {
@@ -157,15 +158,15 @@ export function MarketProductConfigurator({
             label: `${qty}${unit ? ` ${unit}` : ''}`,
           };
         })
-        .sort((a: any, b: any) => a.qty - b.qty);
+        .sort((a, b) => a.qty - b.qty);
     }, [product]);
 
   /** ألوان — من اللوحة بتوصل {name, value} فبنعرض دايرة بلون حقيقي لما نقدر. */
   const colors: Array<{ name: string; value?: string }> = useMemo(() => {
-    const raw = (product as any)?.colors;
+    const raw = product.colors;
     if (!Array.isArray(raw) || raw.length === 0) return [];
     return raw
-      .map((c: any) =>
+      .map((c) =>
         typeof c === 'string'
           ? { name: c }
           : {
@@ -173,21 +174,24 @@ export function MarketProductConfigurator({
               value: c?.value || c?.hex || undefined,
             }
       )
-      .filter((c: { name: string }) => c.name);
+      .filter((c) => c.name);
   }, [product]);
 
   const isColorValue = (v?: string): boolean =>
-    !!v && (/^#([0-9a-f]{3}|[0-9a-f]{4}|[0-9a-f]{6}|[0-9a-f]{8})$/i.test(v.trim()) || /^(rgb|hsl)a?\(/i.test(v.trim()));
+    !!v &&
+    (/^#([0-9a-f]{3}|[0-9a-f]{4}|[0-9a-f]{6}|[0-9a-f]{8})$/i.test(v.trim()) ||
+      /^(rgb|hsl)a?\(/i.test(v.trim()));
 
   // 2. استخراج الإضافات (addons)
   const normalizedAddons: AddonOption[] = useMemo(() => {
-    const raw = (product as any)?.addons || (product as any)?.extras;
+    const raw = (product.addons || rawField(product, 'extras')) as
+      Array<Record<string, any>> | undefined;
     if (!Array.isArray(raw) || raw.length === 0) return [];
 
     const list: AddonOption[] = [];
-    raw.forEach((item: any) => {
+    raw.forEach((item: Record<string, any>) => {
       if (item?.options && Array.isArray(item.options)) {
-        item.options.forEach((opt: any) => {
+        item.options.forEach((opt: Record<string, any>) => {
           if (opt && (opt.name || opt.title)) {
             list.push({
               id: String(opt.id || opt.name),
@@ -273,7 +277,15 @@ export function MarketProductConfigurator({
     const priced = pricedSizes.find((s) => s.id === selectedPricedSizeId);
     if (priced && typeof priced.price === 'number' && priced.price > 0) return priced.price;
     return basePrice;
-  }, [currentGroup, selectedSizeId, selectedPackId, packs, pricedSizes, selectedPricedSizeId, basePrice]);
+  }, [
+    currentGroup,
+    selectedSizeId,
+    selectedPackId,
+    packs,
+    pricedSizes,
+    selectedPricedSizeId,
+    basePrice,
+  ]);
 
   const addonsTotal = useMemo(() => {
     return Object.values(selectedAddons).reduce((sum, a) => sum + (Number(a.price) || 0), 0);
@@ -308,7 +320,7 @@ export function MarketProductConfigurator({
   const handleAddToCart = () => {
     if (unavailable) return;
 
-    let variantSelection: any = null;
+    let variantSelection: CartVariantSelection | null = null;
     const selectedPack = packs.find((p) => p.id === selectedPackId);
     if (selectedPack) {
       variantSelection = {
@@ -332,8 +344,7 @@ export function MarketProductConfigurator({
         price: curSize?.price,
       };
     } else if (pricedSizes.length > 0) {
-      const priced =
-        pricedSizes.find((s) => s.id === selectedPricedSizeId) || pricedSizes[0];
+      const priced = pricedSizes.find((s) => s.id === selectedPricedSizeId) || pricedSizes[0];
       variantSelection = {
         size: priced.label,
         sizeLabel: priced.label,
@@ -356,15 +367,19 @@ export function MarketProductConfigurator({
     }));
 
     if (customerNote.trim()) {
+      // سقف عملي لملاحظة الصنف: يمنع نصوصاً ضخمة من السفر داخل السلة إلى كل
+      // شاشات الطلب والتقارير. الحقن كإضافة سعرها صفر يبقى مسار التوافق
+      // الخلفي حتى يتسع الرد الخلفي لحقل ملاحظات مستقل.
+      const note = customerNote.trim().slice(0, 200);
       addonsPayload.push({
-        name: `ملاحظة: ${customerNote.trim()}`,
+        name: `ملاحظة: ${note}`,
         price: 0,
         variant: undefined,
       });
     }
 
     addItem(product, quantity, true, {
-      variantSelection,
+      variantSelection: variantSelection || undefined,
       addons: addonsPayload.length > 0 ? addonsPayload : undefined,
       calculatedPrice: unitTotal,
     });
@@ -381,13 +396,15 @@ export function MarketProductConfigurator({
     window.setTimeout(() => setQuickAdded((prev) => ({ ...prev, [suggestion.id]: false })), 2000);
   };
 
-  const extra = (product as any)?.extraData || {};
-  const isDigital = (product as any)?.unit === 'digital' || extra.digital || extra.digitalProduct;
-  const isBooking = (product as any)?.unit === 'booking' || extra.booking || extra.bookingDetails;
+  const extra = product.extraData || {};
+  const isDigital =
+    product.unit === 'digital' || Boolean(extra.digital) || Boolean(extra.digitalProduct);
+  const isBooking =
+    product.unit === 'booking' || Boolean(extra.booking) || Boolean(extra.bookingDetails);
   const calories = extra.calories;
   const prepTime = extra.preparationTime || extra.prepTime;
   const weight = extra.weight;
-  const brand = (product as any)?.brand || extra.brand;
+  const brand = product.brand || extra.brand;
 
   /** اقتراحات «ضيف على طلبك» — من نفس المتجر بدون المنتج الحالي. */
   const upsellItems = (suggestions || []).filter(
@@ -409,17 +426,13 @@ export function MarketProductConfigurator({
         <span className="min-w-7 text-center text-base font-black text-slate-900 dark:text-white">
           {quantity}
           {maxQuantity ? (
-            <span className="block text-[10px] font-bold text-slate-400">
-              متاح {maxQuantity}
-            </span>
+            <span className="block text-[10px] font-bold text-slate-400">متاح {maxQuantity}</span>
           ) : null}
         </span>
         <button
           type="button"
           onClick={() =>
-            setQuantity((value) =>
-              maxQuantity ? Math.min(value + 1, maxQuantity) : value + 1
-            )
+            setQuantity((value) => (maxQuantity ? Math.min(value + 1, maxQuantity) : value + 1))
           }
           className="grid h-10 w-10 place-items-center rounded-xl bg-slate-100 dark:bg-slate-700 text-slate-700 dark:text-slate-300 transition hover:bg-slate-200 dark:hover:bg-slate-600"
           aria-label="زيادة الكمية"
@@ -794,7 +807,11 @@ export function MarketProductConfigurator({
                         type="checkbox"
                         checked={isSelected}
                         onChange={() => {
-                          if (hasSubVariants && addon.variants?.[0]) {
+                          // إلغاء التحديد يحذف الاختيار الحالي أياً كان الخيار المختار —
+                          // تمرير الخيار الأول هنا كان يبدّله بصمت بدل حذفه.
+                          if (isSelected) {
+                            toggleAddon(addon);
+                          } else if (hasSubVariants && addon.variants?.[0]) {
                             toggleAddon(addon, addon.variants[0]);
                           } else {
                             toggleAddon(addon);
@@ -855,9 +872,15 @@ export function MarketProductConfigurator({
           type="text"
           value={customerNote}
           onChange={(e) => setCustomerNote(e.target.value)}
+          maxLength={200}
           placeholder="مثال: كاتشب زيادة، بدون بصل، خفيف شطة..."
           className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs font-semibold placeholder:text-slate-400 outline-none focus:border-brand-cyan transition-colors"
         />
+        {customerNote.length > 160 && (
+          <p className="text-[10px] text-amber-500 font-semibold text-left" dir="ltr">
+            {customerNote.length}/200
+          </p>
+        )}
       </div>
 
       {/* ── اقتراحات «ضيف على طلبك» — من نفس المتجر ── */}
@@ -912,7 +935,11 @@ export function MarketProductConfigurator({
                             : 'bg-brand-cyan text-black hover:opacity-85'
                         }`}
                       >
-                        {isQuickAdded ? <Check className="w-4 h-4" /> : <Plus className="w-4 h-4" />}
+                        {isQuickAdded ? (
+                          <Check className="w-4 h-4" />
+                        ) : (
+                          <Plus className="w-4 h-4" />
+                        )}
                       </button>
                     </div>
                   </div>

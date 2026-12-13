@@ -27,7 +27,7 @@ const IS_DEV = process.env.NODE_ENV === 'development';
 /** Live dashboard-web deployment reachable from the browser. */
 export const DASHBOARD_URL = sanitizeUrl(
   process.env.NEXT_PUBLIC_DASHBOARD_URL,
-  IS_DEV ? 'http://localhost:3000' : 'https://nami-aemaluk-eg-dashboard-web.vercel.app'
+  IS_DEV ? 'http://localhost:3000' : 'https://nami-aemaluk-eg-dashboard-web.mnmknk-eg.workers.dev'
 );
 
 /** Dashboard route that owns the merchant workspace. */

@@ -149,7 +149,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       writeUserJSON(JSON.stringify(user));
       // Cookies (access + refresh) are set by the response — arm the
       // proactive scheduler and retire any leftover bridge token.
-      noteAuthSuccess(data?.token?.expiresAt || data?.data?.token?.expiresAt);
+      noteAuthSuccess(data?.expiresAt || data?.data?.expiresAt);
       clearToken();
       clearApiCache();
       // هوية جديدة — امسح كل كاش التاجر السابق (الأزرار/المنشئ/الكاشير)

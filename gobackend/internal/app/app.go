@@ -18,7 +18,6 @@ import (
         "github.com/Sayedtaha55/ray-eg/gobackend/internal/domains/auth"
         "github.com/Sayedtaha55/ray-eg/gobackend/internal/domains/bookings"
         "github.com/Sayedtaha55/ray-eg/gobackend/internal/domains/breach"
-        "github.com/Sayedtaha55/ray-eg/gobackend/internal/domains/ai"
         "github.com/Sayedtaha55/ray-eg/gobackend/internal/domains/complaints"
         "github.com/Sayedtaha55/ray-eg/gobackend/internal/domains/cartevent"
         "github.com/Sayedtaha55/ray-eg/gobackend/internal/domains/chat"
@@ -104,7 +103,6 @@ type App struct {
         customersHandler         *customers.Handler
         galleryHandler           *gallery.Handler
         feedbackHandler          *feedback.Handler
-        aiHandler                *ai.Handler
         complaintsHandler        *complaints.Handler
         publicInboxHandler       *publicinbox.Handler
         financeHandler           *finance.Handler
@@ -209,7 +207,6 @@ func New(cfg *config.Config) (*App, error) {
                 customersHandler         *customers.Handler
                 galleryHandler           *gallery.Handler
                 feedbackHandler          *feedback.Handler
-                aiHandler                *ai.Handler
                 complaintsHandler        *complaints.Handler
                 publicInboxHandler       *publicinbox.Handler
                 financeHandler           *finance.Handler
@@ -396,11 +393,6 @@ func New(cfg *config.Config) (*App, error) {
                 complaintsSvc := complaints.NewService(complaintsRepo)
                 complaintsHandler = complaints.NewHandler(complaintsSvc, cfg)
 
-                // Initialize AI insights service (dashboard AI pages)
-                aiRepo := ai.NewRepository(pool)
-                aiSvc := ai.NewService(aiRepo)
-                aiHandler = ai.NewHandler(aiSvc, cfg)
-
                 publicInboxRepo := publicinbox.NewRepository(pool)
                 publicInboxSvc := publicinbox.NewService(publicInboxRepo, log)
                 publicInboxHandler = publicinbox.NewHandler(publicInboxSvc, cfg)
@@ -525,7 +517,6 @@ func New(cfg *config.Config) (*App, error) {
                 customersHandler:         customersHandler,
                 galleryHandler:           galleryHandler,
                 feedbackHandler:          feedbackHandler,
-                aiHandler:                aiHandler,
                 complaintsHandler:        complaintsHandler,
                 publicInboxHandler:       publicInboxHandler,
                 reviewsHandler:           reviewsHandler,
@@ -652,6 +643,13 @@ func (a *App) registerRoutes() {
                 // Builder domain routes (auth required — owner/admin gated inside handlers).
                 if a.builderHandler != nil {
                         a.builderHandler.RegisterBuilderRoutes(api, middleware.RequireAuth(a.Config, a.Config.Auth.Issuer, a.Config.Auth.Audience))
+                        // z.ai agent bridge (bearer-token gated; mounts nothing
+                        // until AGENT_API_TOKEN is configured).
+                        a.builderHandler.RegisterAgentBridgeRoutes(api, a.Config)
+                        // Merchant MCP product: per-merchant connect keys under
+                        // /shops/me/mcp/token + public POST /mcp/:token so any
+                        // chat client can operate the merchant's own site.
+                        a.builderHandler.RegisterMerchantMCPRoutes(api, a.Config)
                 }
         }
 
@@ -748,11 +746,6 @@ func (a *App) registerRoutes() {
         // Complaints domain routes (dashboard CRM complaints page).
         if a.complaintsHandler != nil {
                 a.complaintsHandler.RegisterRoutes(api)
-        }
-
-        // AI insights routes (dashboard AI pages: analysis/insights/seo/images/automations).
-        if a.aiHandler != nil {
-                a.aiHandler.RegisterRoutes(api)
         }
 
         // Public inbox: contact + suggestions (public submit, admin inbox).

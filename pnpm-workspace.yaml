@@ -1,9 +1,0 @@
-packages:
-  - 'apps/*'
-  - 'packages/*'
-
-linkWorkspacePackages: true
-
-minimumReleaseAgeExclude:
-  - '@next/*'
-  - next

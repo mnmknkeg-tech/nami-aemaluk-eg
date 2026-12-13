@@ -118,6 +118,17 @@ function extractErrorMessage(
   return { message, code, details: record.details ?? data?.details };
 }
 
+/**
+ * Normalizes an unknown thrown value into a user-facing message. Replaces
+ * the old `catch (err: any)` + `err?.message || fallback` idiom so no catch
+ * block needs an implicit-any binding.
+ */
+export function errorMessage(err: unknown, fallback: string): string {
+  if (err instanceof ApiError) return err.message || fallback;
+  if (err instanceof Error && err.message) return err.message;
+  return fallback;
+}
+
 export function backendApiUrl(path: string): string {
   return `${BACKEND_URL}${apiPath(path)}`;
 }

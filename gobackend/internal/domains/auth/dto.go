@@ -123,6 +123,30 @@ type AuthResponse struct {
 	Token TokenPair `json:"token"`
 }
 
+// SessionResponse is the public body of auth endpoints. The token pair rides
+// in HttpOnly cookies set by the handlers and is never serialized into the
+// body: a JS-readable refresh token turns any XSS into full session theft.
+// The body only carries the user plus the access-token expiry so cookie-first
+// clients can schedule proactive refresh.
+type SessionResponse struct {
+	User          User      `json:"user"`
+	Authenticated bool      `json:"authenticated"`
+	ExpiresAt     time.Time `json:"expiresAt"`
+}
+
+// sessionResponse converts an internal AuthResponse into its public,
+// token-free SessionResponse body.
+func sessionResponse(resp *AuthResponse) SessionResponse {
+	if resp == nil {
+		return SessionResponse{}
+	}
+	return SessionResponse{
+		User:          resp.User,
+		Authenticated: true,
+		ExpiresAt:     resp.Token.ExpiresAt,
+	}
+}
+
 // RefreshRequest carries a refresh token.
 type RefreshRequest struct {
 	RefreshToken string `json:"refreshToken" validate:"required"`

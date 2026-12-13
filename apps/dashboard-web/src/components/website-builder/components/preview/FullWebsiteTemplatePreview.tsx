@@ -4,7 +4,7 @@ import React, { useEffect, useState } from 'react';
 import { AlertTriangle, Check, X, Monitor, Tablet, Smartphone } from 'lucide-react';
 import { adaptTemplateLinkDestinations, PublicSiteRenderer } from '@ray-eg/shared/builder';
 import type { ViewportBreakpoint } from '../../types/builder';
-import { loadFullWebsiteTemplate } from '../../data/registry';
+import { ensureTemplatesLoaded, loadFullWebsiteTemplate } from '../../data/registry';
 
 interface FullWebsiteTemplatePreviewProps {
   templateId: string;
@@ -61,31 +61,35 @@ export const FullWebsiteTemplatePreview: React.FC<FullWebsiteTemplatePreviewProp
   onClose,
   onApply,
 }) => {
-  const [loadResult] = useState<PreviewLoadResult>(() => {
-    try {
-      return {
-        website: adaptTemplateLinkDestinations(loadFullWebsiteTemplate(templateId).website),
-        error: null,
-      };
-    } catch (error) {
-      const message =
-        error instanceof Error ? error.message : `تعذّر تحميل القالب "${templateId}".`;
-      console.error('[FullWebsiteTemplatePreview] Template could not be loaded.', {
-        templateId,
-        error,
-      });
-      return { website: null, error: message };
-    }
-  });
+  const [loadResult, setLoadResult] = useState<PreviewLoadResult | null>(null);
   const [viewport, setViewport] = useState<ViewportBreakpoint>('desktop');
   const [activePageId, setActivePageId] = useState<string | undefined>();
   const [failedImages, setFailedImages] = useState<string[]>([]);
-  const website = loadResult.website;
-  const activePage =
-    website?.pages.find((page) => page.id === activePageId) ||
-    website?.pages.find((page) => page.metadata?.isHomePage) ||
-    website?.pages.find((page) => page.id === 'page_home') ||
-    website?.pages[0];
+
+  // Template catalog is a lazily-split chunk — resolve after it arrives.
+  useEffect(() => {
+    let mounted = true;
+    ensureTemplatesLoaded().then(() => {
+      if (!mounted) return;
+      try {
+        setLoadResult({
+          website: adaptTemplateLinkDestinations(loadFullWebsiteTemplate(templateId).website),
+          error: null,
+        });
+      } catch (error) {
+        const message =
+          error instanceof Error ? error.message : `تعذّر تحميل القالب "${templateId}".`;
+        console.error('[FullWebsiteTemplatePreview] Template could not be loaded.', {
+          templateId,
+          error,
+        });
+        setLoadResult({ website: null, error: message });
+      }
+    });
+    return () => {
+      mounted = false;
+    };
+  }, [templateId]);
 
   useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent) => {
@@ -94,6 +98,14 @@ export const FullWebsiteTemplatePreview: React.FC<FullWebsiteTemplatePreviewProp
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [onClose]);
+
+  if (!loadResult) return null;
+  const website = loadResult.website;
+  const activePage =
+    website?.pages.find((page) => page.id === activePageId) ||
+    website?.pages.find((page) => page.metadata?.isHomePage) ||
+    website?.pages.find((page) => page.id === 'page_home') ||
+    website?.pages[0];
 
   const handleImageError = (event: React.SyntheticEvent<HTMLDivElement>) => {
     if (!(event.target instanceof HTMLImageElement)) return;

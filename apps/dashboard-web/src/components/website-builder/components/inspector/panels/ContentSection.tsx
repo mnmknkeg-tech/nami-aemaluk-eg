@@ -1,6 +1,8 @@
 import React from 'react';
-import { Type, ChevronDown, ChevronUp, Eye, EyeOff, Sparkles } from 'lucide-react';
+import { Type, ChevronDown, ChevronUp, Eye, EyeOff, Sparkles, TriangleAlert } from 'lucide-react';
 import type { InspectorPanelProps } from './types';
+import { GENERIC_CONTENT_FIELDS } from './contentFieldRegistry';
+import { getPropFieldSchema, validatePropsAgainstSchema } from '@ray-eg/shared/builder';
 
 type ContentSectionProps = Pick<
   InspectorPanelProps,
@@ -18,6 +20,14 @@ type ContentSectionProps = Pick<
   | 'toggleAccordion'
   | 'handlePropChange'
 >;
+
+/** Maps a schema field kind to a native input type for the generic controls. */
+const schemaInputType = (kind: string | undefined): string => {
+  if (kind === 'number') return 'number';
+  if (kind === 'color') return 'color';
+  if (kind === 'url') return 'url';
+  return 'text';
+};
 
 export const ContentSection: React.FC<ContentSectionProps> = ({
   node,
@@ -290,89 +300,47 @@ export const ContentSection: React.FC<ContentSectionProps> = ({
               </button>
             </div>
 
-            {node.props.text !== undefined && (
-              <div>
-                <label className="text-[10px] font-bold text-slate-500 block mb-1">
-                  النص (Text Content)
-                </label>
-                <textarea
-                  rows={3}
-                  value={node.props.text}
-                  onChange={(e) => handlePropChange(node.id, 'text', e.target.value)}
-                  className="w-full bg-slate-50 border border-slate-200 rounded-lg p-2 text-xs text-slate-800 outline-hidden focus:border-blue-500 focus:bg-white"
-                />
-              </div>
-            )}
-
-            {node.props.title !== undefined && (
-              <div>
-                <label className="text-[10px] font-bold text-slate-500 block mb-1">
-                  العنوان الرئيسي (Title)
-                </label>
-                <input
-                  type="text"
-                  value={node.props.title}
-                  onChange={(e) => handlePropChange(node.id, 'title', e.target.value)}
-                  className="w-full bg-slate-50 border border-slate-200 rounded-lg p-2 text-xs font-bold text-slate-900 outline-hidden focus:border-blue-500 focus:bg-white"
-                />
-              </div>
-            )}
-
-            {node.props.subtitle !== undefined && (
-              <div>
-                <label className="text-[10px] font-bold text-slate-500 block mb-1">
-                  العنوان الفرعي (Subtitle)
-                </label>
-                <textarea
-                  rows={2}
-                  value={node.props.subtitle}
-                  onChange={(e) => handlePropChange(node.id, 'subtitle', e.target.value)}
-                  className="w-full bg-slate-50 border border-slate-200 rounded-lg p-2 text-xs text-slate-700 outline-hidden focus:border-blue-500 focus:bg-white"
-                />
-              </div>
-            )}
-
-            {node.props.badge !== undefined && (
-              <div>
-                <label className="text-[10px] font-bold text-slate-500 block mb-1">
-                  الشارة (Badge)
-                </label>
-                <input
-                  type="text"
-                  value={node.props.badge}
-                  onChange={(e) => handlePropChange(node.id, 'badge', e.target.value)}
-                  className="w-full bg-slate-50 border border-slate-200 rounded-lg p-2 text-xs text-blue-700 font-semibold outline-hidden focus:border-blue-500 focus:bg-white"
-                />
-              </div>
-            )}
-
-            {node.props.icon !== undefined && (
-              <div>
-                <label className="text-[10px] font-bold text-slate-500 block mb-1">
-                  اسم الأيقونة (Icon Name)
-                </label>
-                <input
-                  type="text"
-                  value={node.props.icon}
-                  onChange={(e) => handlePropChange(node.id, 'icon', e.target.value)}
-                  placeholder="Star, ShieldCheck, Sparkles, Truck, Package..."
-                  className="w-full bg-slate-50 border border-slate-200 rounded-lg p-2 text-xs font-bold text-slate-900 outline-hidden focus:border-blue-500 focus:bg-white"
-                />
-              </div>
-            )}
-
-            {node.props.price !== undefined && (
-              <div>
-                <label className="text-[10px] font-bold text-slate-500 block mb-1">
-                  السعر (Price)
-                </label>
-                <input
-                  type="text"
-                  value={node.props.price}
-                  onChange={(e) => handlePropChange(node.id, 'price', e.target.value)}
-                  className="w-full bg-slate-50 border border-slate-200 rounded-lg p-2 text-xs text-blue-700 font-black outline-hidden focus:border-blue-500 focus:bg-white"
-                />
-              </div>
+            {GENERIC_CONTENT_FIELDS.filter((field) => node.props[field.key] !== undefined).map(
+              (field) => {
+                // Registry schema refines the control kind and validates the value.
+                const schemaField = getPropFieldSchema(node.type)?.find((f) => f.key === field.key);
+                const issue = validatePropsAgainstSchema(node.type, node.props).find(
+                  (item) => item.key === field.key
+                );
+                return (
+                  <div key={field.key}>
+                    <label className="text-[10px] font-bold text-slate-500 block mb-1">
+                      {field.label}
+                    </label>
+                    {field.control === 'textarea' ? (
+                      <textarea
+                        rows={field.rows}
+                        value={String(node.props[field.key] ?? '')}
+                        onChange={(event) =>
+                          handlePropChange(node.id, field.key, event.target.value)
+                        }
+                        className="w-full bg-slate-50 border border-slate-200 rounded-lg p-2 text-xs text-slate-800 outline-hidden focus:border-blue-500 focus:bg-white"
+                      />
+                    ) : (
+                      <input
+                        type={schemaInputType(schemaField?.kind)}
+                        value={String(node.props[field.key] ?? '')}
+                        onChange={(event) =>
+                          handlePropChange(node.id, field.key, event.target.value)
+                        }
+                        placeholder={field.placeholder}
+                        className="w-full bg-slate-50 border border-slate-200 rounded-lg p-2 text-xs text-slate-800 outline-hidden focus:border-blue-500 focus:bg-white"
+                      />
+                    )}
+                    {issue && (
+                      <p className="mt-1 flex items-center gap-1 text-[10px] font-bold text-red-600">
+                        <TriangleAlert className="w-3 h-3 shrink-0" />
+                        {issue.message}
+                      </p>
+                    )}
+                  </div>
+                );
+              }
             )}
           </div>
         )}

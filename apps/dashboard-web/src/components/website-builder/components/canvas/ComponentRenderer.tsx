@@ -3,10 +3,13 @@ import {
   applyWebsiteBackgroundToPageRoot,
   applyThemeVariables,
   computeThemeResponsiveNodeStyles,
+  isSafeExternalDestination,
+  isSafeExternalUrl,
   resolveWebsiteLinkDestination,
 } from '@ray-eg/shared/builder';
 import { useBuilder } from '../../context/BuilderContext';
 import { ViewportBreakpoint, WebsiteLinkDestination } from '../../types/builder';
+import { defaultDesignTokens } from '../../data/themes/defaultTokens';
 import { BaseRendererProps } from './renderers/types';
 import { HeaderRenderer } from './renderers/HeaderRenderer';
 import { HeroRenderer } from './renderers/HeroRenderer';
@@ -52,12 +55,24 @@ export const ComponentRenderer: React.FC<ComponentRendererProps> = ({
 
   const currentViewport = overrideViewport || viewport;
   const node = website.components[nodeId];
-  const hiddenOnViewport = currentViewport === 'mobile' && node?.props?.mobileHidden === true;
-  if (!node || node.isHidden || node.props?.hidden || hiddenOnViewport) {
-    // Blank-canvas fallback: render a starting hero so the canvas is never empty.
-    // This happens when rootNodeId doesn't match any component (fresh shop,
-    // template mismatch, or cleared config). The merchant can then add sections.
-    if (nodeId === (activePage?.rootNodeId ?? null)) {
+  const isPageRoot = nodeId === (activePage?.rootNodeId ?? null);
+  // The page ROOT is the page itself — immune to hiding. A hidden root used
+  // to blank the whole canvas (behind the "empty page" hero) while the layers
+  // tree still listed every section, which read as lost content.
+  const hiddenOnViewport =
+    !isPageRoot && currentViewport === 'mobile' && node?.props?.mobileHidden === true;
+  const isEffectivelyHidden = Boolean(
+    node && !isPageRoot && (node.isHidden || node.props?.hidden || hiddenOnViewport)
+  );
+  if (!node || isEffectivelyHidden) {
+    // Blank-canvas fallback: render a starting hero so the canvas is never
+    // empty. This fires when the page has NO renderable tree at all — a
+    // missing root (fresh shop, template mismatch, cleared config) or a root
+    // whose children all point nowhere. The merchant can then add sections.
+    if (
+      isPageRoot &&
+      (!node || !(node.childrenIds || []).some((id) => website.components[id]))
+    ) {
       return (
         <div
           id={nodeId}
@@ -66,9 +81,11 @@ export const ComponentRenderer: React.FC<ComponentRendererProps> = ({
             paddingBottom: '80px',
             paddingLeft: '24px',
             paddingRight: '24px',
-            backgroundColor: website.theme?.colors?.background || '#ffffff',
-            color: website.theme?.colors?.textPrimary || '#0f172a',
-            fontFamily: website.theme?.typography?.fontBody || 'Cairo, sans-serif',
+            backgroundColor:
+              website.theme?.colors?.background || defaultDesignTokens.colors.background,
+            color: website.theme?.colors?.textPrimary || defaultDesignTokens.colors.textPrimary,
+            fontFamily:
+              website.theme?.typography?.fontBody || defaultDesignTokens.typography.fontBody,
             textAlign: 'center',
             minHeight: '60vh',
             display: 'flex',
@@ -82,7 +99,7 @@ export const ComponentRenderer: React.FC<ComponentRendererProps> = ({
               fontSize: '28px',
               fontWeight: '700',
               marginBottom: '12px',
-              color: website.theme?.colors?.textPrimary || '#0f172a',
+              color: website.theme?.colors?.textPrimary || defaultDesignTokens.colors.textPrimary,
             }}
           >
             {website.name || 'موقعي الجديد'}
@@ -90,7 +107,8 @@ export const ComponentRenderer: React.FC<ComponentRendererProps> = ({
           <p
             style={{
               fontSize: '16px',
-              color: website.theme?.colors?.textSecondary || '#64748b',
+              color:
+                website.theme?.colors?.textSecondary || defaultDesignTokens.colors.textSecondary,
               maxWidth: '600px',
               margin: '0 auto 24px',
             }}
@@ -100,7 +118,7 @@ export const ComponentRenderer: React.FC<ComponentRendererProps> = ({
           <button
             onClick={() => selectNode(null)}
             style={{
-              backgroundColor: website.theme?.colors?.primary || '#1d4ed8',
+              backgroundColor: website.theme?.colors?.primary || defaultDesignTokens.colors.primary,
               color: '#ffffff',
               border: 'none',
               padding: '12px 24px',
@@ -159,6 +177,7 @@ export const ComponentRenderer: React.FC<ComponentRendererProps> = ({
       e.preventDefault();
       e.stopPropagation();
       if (destination.type === 'external') {
+        if (!isSafeExternalDestination(destination)) return;
         window.open(destination.url, '_blank', 'noopener,noreferrer');
         return;
       }
@@ -277,12 +296,7 @@ export const ComponentRenderer: React.FC<ComponentRendererProps> = ({
         return;
       }
 
-      if (
-        url.startsWith('http://') ||
-        url.startsWith('https://') ||
-        url.startsWith('tel:') ||
-        url.startsWith('mailto:')
-      ) {
+      if (isSafeExternalUrl(url)) {
         e.preventDefault();
         e.stopPropagation();
         window.open(url, '_blank', 'noopener,noreferrer');

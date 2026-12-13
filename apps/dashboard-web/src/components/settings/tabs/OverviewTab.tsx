@@ -217,10 +217,8 @@ const BASE_SETTING_CARDS: SettingCard[] = [
     id: 'apps',
     category: 'team',
     categoryName: 'الفريق والتحليلات',
-    title: HIDE_UNPUBLISHED ? 'التطبيقات والربط الخارجي' : 'التطبيقات والذكاء الاصطناعي',
-    description: HIDE_UNPUBLISHED
-      ? 'تطبيقات الربط الخارجي ومفاتيح API'
-      : 'تطبيقات الربط الخارجي، مفاتيح API، ومساعد الذكاء الاصطناعي',
+    title: 'التطبيقات والربط الخارجي',
+    description: 'تطبيقات الربط الخارجي ومفاتيح API',
     icon: LayoutGrid,
     accent: 'text-purple-600',
   },

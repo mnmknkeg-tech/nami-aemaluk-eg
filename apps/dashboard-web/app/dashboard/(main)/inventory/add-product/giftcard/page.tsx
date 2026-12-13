@@ -29,60 +29,8 @@ import ExtendedProductSections, {
 import { RichDescriptionEditor } from '@/components/products/RichDescriptionEditor';
 import { apiRequest } from '@/lib/auth';
 import { useRouter } from 'next/navigation';
-
-const GOOGLE_PRODUCT_CATEGORIES = [
-  'وسائط',
-  'إلكترونيات',
-  'الفن والترفيه',
-  'تجاري وصناعي',
-  'المستلزمات المكتبية',
-  'ملابس وإكسسوارات',
-  'المأكولات والمشروبات والتبغ',
-  'الأثاث',
-  'الصحة والجمال',
-  'الحديقة والمنزل',
-  'الرضيع والطفل',
-  'أجهزة',
-  'المركبات وقطع الغيار',
-  'مستلزمات الحيوانات والحيوانات الأليفة',
-  'كاميرات وأجهزة بصرية',
-];
-
-const parseNumberInput = (value: any) => {
-  if (typeof value === 'number') return value;
-  const raw = String(value ?? '').trim();
-  if (!raw) return NaN;
-  const cleaned = raw
-    .replace(/[٠-٩۰-۹]/g, (d) => {
-      const map: Record<string, string> = {
-        '٠': '0',
-        '١': '1',
-        '٢': '2',
-        '٣': '3',
-        '٤': '4',
-        '٥': '5',
-        '٦': '6',
-        '٧': '7',
-        '٨': '8',
-        '٩': '9',
-        '۰': '0',
-        '۱': '1',
-        '۲': '2',
-        '۳': '3',
-        '۴': '4',
-        '۵': '5',
-        '۶': '6',
-        '۷': '7',
-        '۸': '8',
-        '۹': '9',
-      };
-      return map[d] || d;
-    })
-    .replace(/[٬،]/g, '')
-    .replace(/[٫]/g, '.')
-    .replace(/\s+/g, '');
-  return Number(cleaned);
-};
+import { classifyMediaLink, isYouTubeLink } from '@/lib/mediaLink';
+import { GOOGLE_PRODUCT_CATEGORIES, parseNumberInput } from './_lib';
 
 import { compressForUpload } from '@/lib/upload-image';
 import { uploadMediaFile } from '@/lib/api/upload';
@@ -219,6 +167,30 @@ export default function GiftCardAddProductPage() {
     }
   };
 
+  // رابط الصورة/يوتيوب: صورة → معاينة فورية واستخدامها كصورة المنتج، يوتيوب → فيديو المنتج
+  const linkAppliedImageUrlRef = React.useRef('');
+  const handleMediaLinkChange = (value: string) => {
+    setYoutubeUrl(value);
+    const kind = classifyMediaLink(value);
+    if (kind === 'image') {
+      const url = value.trim();
+      linkAppliedImageUrlRef.current = url;
+      setImageFile(null);
+      setImageUrl(url);
+      return;
+    }
+    // مسح الحقل بالكامل هو الوحيد اللي بيشيل معاينة الرابط — الكتابة الجزئية
+    // أثناء تعديل الرابط ما تمسحش الصورة عشان الحفظ في نص الكتابة ميفاجئهاش
+    if (
+      kind === 'empty' &&
+      linkAppliedImageUrlRef.current &&
+      imageUrl === linkAppliedImageUrlRef.current
+    ) {
+      linkAppliedImageUrlRef.current = '';
+      setImageUrl('');
+    }
+  };
+
   // Add codes from textarea
   const handleAddCodes = () => {
     const lines = rawCodesInput
@@ -302,7 +274,7 @@ export default function GiftCardAddProductPage() {
           brand: brand || undefined,
           googleCategory: googleCategory || undefined,
           localCategory: localCategory || undefined,
-          youtubeUrl: youtubeUrl || undefined,
+          youtubeUrl: isYouTubeLink(youtubeUrl) ? youtubeUrl.trim() : undefined,
           requiresShipping: false,
           codeType,
           targetCountry: codeType === 'by_country' ? targetCountry : undefined,
@@ -527,8 +499,8 @@ export default function GiftCardAddProductPage() {
                 <input
                   type="url"
                   value={youtubeUrl}
-                  onChange={(e) => setYoutubeUrl(e.target.value)}
-                  placeholder="أو أضف رابط يوتيوب"
+                  onChange={(e) => handleMediaLinkChange(e.target.value)}
+                  placeholder="أو الصق رابط صورة أو يوتيوب"
                   className="w-full max-w-sm text-xs px-2 py-1.5 rounded-lg border border-transparent hover:border-slate-200 focus:border-teal-400 outline-none bg-transparent text-teal-600 underline placeholder:text-slate-400 placeholder:no-underline font-semibold"
                 />
               </div>

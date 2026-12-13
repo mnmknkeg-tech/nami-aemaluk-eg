@@ -126,7 +126,7 @@ func (h *Handler) Signup(c *fiber.Ctx) error {
 	}
 	h.setAuthCookie(c, resp.Token.RefreshToken)
 	h.setAccessCookie(c, resp.Token.AccessToken, h.appCfg.Auth.AccessTokenExpiry)
-	return c.Status(fiber.StatusCreated).JSON(fiber.Map{"success": true, "data": resp})
+	return c.Status(fiber.StatusCreated).JSON(fiber.Map{"success": true, "data": sessionResponse(resp)})
 }
 
 func (h *Handler) Login(c *fiber.Ctx) error {
@@ -170,7 +170,7 @@ func (h *Handler) Login(c *fiber.Ctx) error {
 		)
 	}
 
-	return c.JSON(fiber.Map{"success": true, "data": resp})
+	return c.JSON(fiber.Map{"success": true, "data": sessionResponse(resp)})
 }
 
 // Login2FA completes a two-factor login: it exchanges the challenge returned by
@@ -205,7 +205,7 @@ func (h *Handler) Login2FA(c *fiber.Ctx) error {
 		)
 	}
 
-	return c.JSON(fiber.Map{"success": true, "data": resp})
+	return c.JSON(fiber.Map{"success": true, "data": sessionResponse(resp)})
 }
 
 func (h *Handler) Me(c *fiber.Ctx) error {
@@ -240,7 +240,7 @@ func (h *Handler) Refresh(c *fiber.Ctx) error {
 		h.setAuthCookie(c, resp.Token.RefreshToken)
 	}
 	h.setAccessCookie(c, resp.Token.AccessToken, h.appCfg.Auth.AccessTokenExpiry)
-	return c.JSON(fiber.Map{"success": true, "data": resp})
+	return c.JSON(fiber.Map{"success": true, "data": sessionResponse(resp)})
 }
 
 func (h *Handler) RequestPasswordReset(c *fiber.Ctx) error {
@@ -333,7 +333,7 @@ func (h *Handler) DevMerchantLogin(c *fiber.Ctx) error {
 	}
 	h.setAuthCookie(c, resp.Token.RefreshToken)
 	h.setAccessCookie(c, resp.Token.AccessToken, h.appCfg.Auth.AccessTokenExpiry)
-	return c.JSON(fiber.Map{"success": true, "data": resp})
+	return c.JSON(fiber.Map{"success": true, "data": sessionResponse(resp)})
 }
 
 func (h *Handler) DevCourierLogin(c *fiber.Ctx) error {
@@ -348,7 +348,7 @@ func (h *Handler) DevCourierLogin(c *fiber.Ctx) error {
 	}
 	h.setAuthCookie(c, resp.Token.RefreshToken)
 	h.setAccessCookie(c, resp.Token.AccessToken, h.appCfg.Auth.AccessTokenExpiry)
-	return c.JSON(fiber.Map{"success": true, "data": resp})
+	return c.JSON(fiber.Map{"success": true, "data": sessionResponse(resp)})
 }
 
 func (h *Handler) DevCustomerLogin(c *fiber.Ctx) error {
@@ -363,7 +363,7 @@ func (h *Handler) DevCustomerLogin(c *fiber.Ctx) error {
 	}
 	h.setAuthCookie(c, resp.Token.RefreshToken)
 	h.setAccessCookie(c, resp.Token.AccessToken, h.appCfg.Auth.AccessTokenExpiry)
-	return c.JSON(fiber.Map{"success": true, "data": resp})
+	return c.JSON(fiber.Map{"success": true, "data": sessionResponse(resp)})
 }
 
 func (h *Handler) Generate2FA(c *fiber.Ctx) error {

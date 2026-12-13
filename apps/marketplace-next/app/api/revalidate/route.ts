@@ -23,10 +23,10 @@ export async function POST(req: NextRequest) {
   let slug = '';
   let shopId = '';
   try {
-    const body = await req.json();
-    slug = String((body as any)?.slug || '').trim();
-    shopId = String((body as any)?.shopId || '').trim();
-    if (String((body as any)?.secret || '') !== secret) {
+    const body = (await req.json()) as Record<string, unknown>;
+    slug = String(body?.slug || '').trim();
+    shopId = String(body?.shopId || '').trim();
+    if (String(body?.secret || '') !== secret) {
       return NextResponse.json({ success: false, error: 'unauthorized' }, { status: 401 });
     }
   } catch {

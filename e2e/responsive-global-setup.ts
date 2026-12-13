@@ -1,12 +1,15 @@
 import { createServer } from 'node:http';
-import { loadFullWebsiteTemplate } from '../apps/dashboard-web/src/components/website-builder/data/registry';
+import {
+  bootstrapTemplatesSync,
+  loadFullWebsiteTemplate,
+} from '../apps/dashboard-web/src/components/website-builder/data/registry';
+import * as canonicalTemplates from '../apps/dashboard-web/src/components/website-builder/data/registry/canonicalTemplates';
+import type { Website } from '../apps/dashboard-web/src/components/website-builder/types/builder';
 
-const websiteBySlug = new Map([
-  ['responsive-restaurant', loadFullWebsiteTemplate('site_restaurant_cafe').website],
-  ['responsive-clinic', loadFullWebsiteTemplate('site_clinic_hospital').website],
-  ['responsive-fashion', loadFullWebsiteTemplate('site_opal_fashion').website],
-  ['checkout-restaurant', loadFullWebsiteTemplate('site_restaurant_cafe').website],
-]);
+// The template catalog is a lazily-split chunk — hydrate it inside the async
+// globalSetup(), never at module scope: Playwright loads this module
+// synchronously before awaiting the setup function.
+const websiteBySlug = new Map<string, Website>();
 const testOrders: Array<{ payload: unknown; idempotencyKey: string | null }> = [];
 const checkoutProduct = {
   id: 'phase12-test-product',
@@ -25,6 +28,18 @@ function respond(response: import('node:http').ServerResponse, data: unknown) {
 }
 
 export default async function globalSetup() {
+  // Playwright runs dynamic import() through the native ESM loader, where the
+  // CJS barrel '@ray-eg/shared/builder' loses its star-exports. The static
+  // require-based bootstrap keeps the catalog on the CJS interop path.
+  bootstrapTemplatesSync(canonicalTemplates);
+  websiteBySlug.set(
+    'responsive-restaurant',
+    loadFullWebsiteTemplate('site_restaurant_cafe').website
+  );
+  websiteBySlug.set('responsive-clinic', loadFullWebsiteTemplate('site_clinic_hospital').website);
+  websiteBySlug.set('responsive-fashion', loadFullWebsiteTemplate('site_opal_fashion').website);
+  websiteBySlug.set('checkout-restaurant', loadFullWebsiteTemplate('site_restaurant_cafe').website);
+
   const server = createServer((request, response) => {
     const url = new URL(request.url || '/', 'http://localhost');
 

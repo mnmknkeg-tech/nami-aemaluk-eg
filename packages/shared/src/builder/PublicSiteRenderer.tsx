@@ -11,7 +11,12 @@ import type {
   Website,
 } from './types';
 import { resolveTheme, buildWhatsAppLink } from './theme';
-import { NodeView, type SiteFormBookingPayload, type SiteBookingSubmitResult } from './NodeView';
+import {
+  NodeView,
+  type NodeViewContext,
+  type SiteFormBookingPayload,
+  type SiteBookingSubmitResult,
+} from './NodeView';
 import { SiteSubscriptionModal } from './SiteSubscriptionModal';
 import { SiteCartDrawer, type SiteCartItem } from './SiteCartDrawer';
 import { useResponsiveViewport } from './responsiveViewport';
@@ -35,11 +40,17 @@ export interface PublicSiteRendererProps {
   onNavigatePage?: (pageId: string) => void;
   /** Real booking submit for site forms (see NodeViewContext.onSubmitBooking). */
   onSubmitBooking?: (payload: SiteFormBookingPayload) => Promise<SiteBookingSubmitResult | void>;
+  onAuthenticate?: NodeViewContext['onAuthenticate'];
   /** Builds a tracking URL for a returned booking number. */
   bookingTrackHref?: (bookingNumber: string) => string;
   previewMode?: boolean;
   previewViewport?: ViewportBreakpoint;
   previewPageId?: string;
+  /** Builder page to display initially (published sub-URL /{slug}/{pageSlug}). */
+  initialPageId?: string;
+  /** Published site base path; set on live sites so page navigation keeps the
+      browser URL in sync (shareable links + working back button). */
+  pageHrefBase?: string;
 }
 
 export type PreviewLinkResolution =
@@ -85,10 +96,13 @@ export const PublicSiteRenderer: React.FC<PublicSiteRendererProps> = ({
   cartCount,
   onNavigatePage,
   onSubmitBooking,
+  onAuthenticate,
   bookingTrackHref,
   previewMode = false,
   previewViewport,
   previewPageId,
+  initialPageId,
+  pageHrefBase,
 }) => {
   const [subModalPlan, setSubModalPlan] = useState<any | null>(null);
 
@@ -118,7 +132,12 @@ export const PublicSiteRenderer: React.FC<PublicSiteRendererProps> = ({
     [pages]
   );
 
-  const [activePageId, setActivePageId] = useState<string | undefined>(homePage?.id);
+  const [activePageId, setActivePageId] = useState<string | undefined>(() => {
+    // A published sub-URL (/{slug}/{pageSlug}) must render that exact page on
+    // the server AND on hydration's first client render — no post-mount swap.
+    if (initialPageId && pages.some((page) => page.id === initialPageId)) return initialPageId;
+    return homePage?.id;
+  });
   const detectedViewport = useResponsiveViewport();
   const viewport = previewViewport || detectedViewport;
   useEffect(() => {
@@ -209,11 +228,53 @@ export const PublicSiteRenderer: React.FC<PublicSiteRendererProps> = ({
   const theme = useMemo(() => resolveTheme(safeWebsite.theme), [safeWebsite.theme]);
 
   const handleNavigatePage = (pageId: string) => {
-    if (pages.some((page) => page.id === pageId)) setActivePageId(pageId);
+    const targetPage = pages.find((page) => page.id === pageId);
+    if (!targetPage) return;
+    setActivePageId(pageId);
     if (onNavigatePage) {
       onNavigatePage(pageId);
     }
+    // Published mode: keep the URL in sync so every page is directly
+    // linkable/shareable and the browser back button works.
+    if (pageHrefBase && !previewMode && typeof window !== 'undefined') {
+      const targetPath = targetPage.metadata?.isHomePage
+        ? pageHrefBase
+        : `${pageHrefBase}/${encodeURIComponent(targetPage.slug || targetPage.id)}`;
+      try {
+        window.history.pushState({}, '', targetPath);
+      } catch {}
+    }
   };
+
+  // Back/forward buttons: the URL decides which builder page is displayed.
+  useEffect(() => {
+    if (previewMode || !pageHrefBase || typeof window === 'undefined') return;
+    const onPopState = () => {
+      const base = pageHrefBase.replace(/\/+$/, '');
+      const suffix = window.location.pathname.startsWith(base)
+        ? window.location.pathname.slice(base.length)
+        : '';
+      let segment = '';
+      try {
+        segment = decodeURIComponent(suffix.replace(/^\/+|\/+$/g, '')).toLowerCase();
+      } catch {
+        segment = suffix.replace(/^\/+|\/+$/g, '').toLowerCase();
+      }
+      if (!segment) {
+        setActivePageId(homePage?.id);
+        return;
+      }
+      const match = pages.find(
+        (page) =>
+          (page.slug || '').toLowerCase() === segment ||
+          page.id.toLowerCase() === segment ||
+          page.id.toLowerCase() === `page_${segment}`
+      );
+      if (match) setActivePageId(match.id);
+    };
+    window.addEventListener('popstate', onPopState);
+    return () => window.removeEventListener('popstate', onPopState);
+  }, [previewMode, pageHrefBase, pages, homePage]);
 
   const handlePreviewLink = (event: React.MouseEvent<HTMLDivElement>) => {
     if (!previewMode || !(event.target instanceof Element)) return;
@@ -349,6 +410,7 @@ export const PublicSiteRenderer: React.FC<PublicSiteRendererProps> = ({
               realSubscriptionPlans: previewMode ? [] : subscriptionPlans,
               onNavigatePage: handleNavigatePage,
               waLink,
+              onAuthenticate,
               onAddToCart: handleAddToCart,
               onOpenCart: handleOpenCart,
               onSubmitBooking,
@@ -393,7 +455,13 @@ export const PublicSiteRenderer: React.FC<PublicSiteRendererProps> = ({
               setStandaloneItems((prev) => prev.filter((item) => item.id !== id))
             }
             onProceedToCheckout={() => {
-              if (!previewMode) window.location.assign(`/site/${shop.slug}/checkout`);
+              if (!previewMode) {
+                // Standalone storefronts live at /{slug}; only the legacy
+                // marketplace fallback uses /site/{slug}.
+                window.location.assign(
+                  pageHrefBase ? `${pageHrefBase}/checkout` : `/site/${shop.slug}/checkout`
+                );
+              }
             }}
           />
         )}

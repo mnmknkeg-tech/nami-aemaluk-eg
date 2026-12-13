@@ -221,6 +221,14 @@ export interface CustomCodeScope {
   cssSnippet?: string;
   jsSnippet?: string;
   propsSchema?: string;
+  /**
+   * Full-site code block: instead of the small sandboxed widget frame, the
+   * node renders as a same-origin standalone document (buildFullSiteDocument
+   * with the shop runtime). This is how a merchant's full-code site lives
+   * INSIDE the component tree next to ready-made sections after merging,
+   * while the same code stays editable in the code environment's file tree.
+   */
+  fullSite?: boolean;
 }
 
 export interface ComponentNode {
@@ -345,7 +353,9 @@ export interface AddPageOptions {
     | 'landing_page'
     | 'product_page'
     | 'login_page'
-    | 'register_page';
+    | 'register_page'
+    | 'booking_page'
+    | 'subscriptions_page';
 }
 
 export interface Tenant {
@@ -556,6 +566,8 @@ export interface Website {
   globalFooterId?: string;
   publishedVersionId?: string;
   currentDraftVersion: number;
+  /** Document schema cursor for componentMigrations; absent = version 0. */
+  schemaVersion?: number;
 }
 
 // Context about the shop owning the published site, resolved server-side.

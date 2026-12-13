@@ -18,10 +18,11 @@ import (
 
 // RateLimiter wraps an ulule/limiter instance and exposes Fiber middleware.
 type RateLimiter struct {
-	global  *limiter.Limiter
-	auth    *limiter.Limiter
-	refresh *limiter.Limiter
-	signup  *limiter.Limiter
+	global   *limiter.Limiter
+	auth     *limiter.Limiter
+	refresh  *limiter.Limiter
+	signup   *limiter.Limiter
+	validate *limiter.Limiter
 	// failClosed makes a store error (Redis unreachable) reject the request
 	// instead of silently allowing it. Enabled for auth buckets in production
 	// so an attacker cannot disable rate limiting by breaking Redis.
@@ -67,6 +68,16 @@ func NewRateLimiter(cfg *config.Config, client redis.UniversalClient) (*RateLimi
 		return nil, err
 	}
 
+	// Dedicated bucket for public coupon validation: the endpoint reveals
+	// whether a code is live, so it needs a tight budget of its own.
+	validateStore, err := newStore(client, "rl_validate", limiter.Rate{
+		Period: cfg.RateLimit.ValidateWindow,
+		Limit:  int64(cfg.RateLimit.ValidateMax),
+	})
+	if err != nil {
+		return nil, err
+	}
+
 	return &RateLimiter{
 		global: limiter.New(globalStore, limiter.Rate{
 			Period: cfg.RateLimit.GlobalWindow,
@@ -84,13 +95,25 @@ func NewRateLimiter(cfg *config.Config, client redis.UniversalClient) (*RateLimi
 			Period: cfg.RateLimit.SignupWindow,
 			Limit:  int64(cfg.RateLimit.SignupMax),
 		}),
+		validate: limiter.New(validateStore, limiter.Rate{
+			Period: cfg.RateLimit.ValidateWindow,
+			Limit:  int64(cfg.RateLimit.ValidateMax),
+		}),
 		failClosed: cfg.IsProduction(),
 	}, nil
 }
 
 // Global middleware applies the global rate limit to every request.
 func (rl *RateLimiter) Global() fiber.Handler {
-	return rl.handle(rl.global, "global")
+	return func(c *fiber.Ctx) error {
+		// Coupon validation is a public code lookup — give it its own tight
+		// budget (COUPON_VALIDATE_RATE_LIMIT_MAX per window) instead of letting
+		// it ride the generous global limit.
+		if c.Path() == "/api/v1/coupons/validate" {
+			return rl.handle(rl.validate, "validate")(c)
+		}
+		return rl.handle(rl.global, "global")(c)
+	}
 }
 
 // Auth middleware applies a stricter rate limit to authentication endpoints.

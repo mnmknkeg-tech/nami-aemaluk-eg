@@ -5,13 +5,14 @@ import type {
   WebsiteAnnouncementSettings,
   WebsiteLinkDestination,
 } from './types';
-import { resolveWebsiteLinkDestination } from './linkDestinations';
+import { isSafeExternalDestination, resolveWebsiteLinkDestination } from './linkDestinations';
 
 /**
- * Shared helpers that keep the PUBLISHED renderers (PublicSiteRenderer for
- * /site, BuilderTreeRenderer for /shop) in parity with the builder editor
- * canvas. Every rule here mirrors what the editor does, so what the merchant
- * sees while editing is what visitors see after publishing.
+ * Shared helpers that keep the PUBLISHED renderer (PublicSiteRenderer — the
+ * single engine for both /site and /shop since the Phase-2 merge removed
+ * BuilderTreeRenderer) in parity with the builder editor canvas. Every rule
+ * here mirrors what the editor does, so what the merchant sees while editing
+ * is what visitors see after publishing.
  */
 
 type SettingsCarrier = Pick<Website, 'settings'>;
@@ -140,25 +141,20 @@ export function resolvePublishedLinkDestination(
       keywords: ['خدمات', 'منتجات', 'services', 'الأسعار', 'المتجر'],
       pageId:
         pages.find((p) => p.slug === 'services' || p.id === 'page_services')?.id ||
-        pages.find(
-          (p) => (p.name || '').includes('خدمات') || (p.name || '').includes('منتجات')
-        )?.id,
+        pages.find((p) => (p.name || '').includes('خدمات') || (p.name || '').includes('منتجات'))
+          ?.id,
     },
     {
       keywords: ['من نحن', 'قصتنا', 'about', 'فريقنا', 'عن الشركة'],
       pageId:
         pages.find((p) => p.slug === 'about' || p.id === 'page_about')?.id ||
-        pages.find(
-          (p) => (p.name || '').includes('نحن') || (p.name || '').includes('قصتنا')
-        )?.id,
+        pages.find((p) => (p.name || '').includes('نحن') || (p.name || '').includes('قصتنا'))?.id,
     },
     {
       keywords: ['تواصل', 'حجز', 'اتصال', 'contact', 'book', 'مواعيد', 'استفسار'],
       pageId:
         pages.find((p) => p.slug === 'contact' || p.id === 'page_contact')?.id ||
-        pages.find(
-          (p) => (p.name || '').includes('تواصل') || (p.name || '').includes('حجز')
-        )?.id,
+        pages.find((p) => (p.name || '').includes('تواصل') || (p.name || '').includes('حجز'))?.id,
     },
   ];
   for (const target of keywordTargets) {
@@ -192,6 +188,8 @@ export function followPublishedDestination(
   if (!destination || destination.type === 'none') return false;
 
   if (destination.type === 'external' || destination.type === 'whatsapp') {
+    // Unsafe schemes must not reach onExternalUrl/window.open in either renderer.
+    if (!isSafeExternalDestination(destination)) return false;
     if (destination.url) {
       if (ctx.onExternalUrl) ctx.onExternalUrl(destination.url);
       else window.open(destination.url, '_blank', 'noopener,noreferrer');

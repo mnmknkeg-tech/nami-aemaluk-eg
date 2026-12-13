@@ -3,7 +3,7 @@
 import Link from 'next/link';
 import { useState } from 'react';
 import { Mail, ArrowLeft, Loader2, AlertCircle, CheckCircle } from 'lucide-react';
-import { api } from '@/lib/api';
+import { api, errorMessage } from '@/lib/api';
 
 export default function ResetPasswordPage() {
   const [email, setEmail] = useState('');
@@ -47,8 +47,8 @@ export default function ResetPasswordPage() {
               try {
                 await api.post('/auth/password/forgot', { email });
                 setSuccess(true);
-              } catch (err: any) {
-                setError(err?.message || 'فشل إرسال الرابط. حاول مرة أخرى');
+              } catch (err) {
+                setError(errorMessage(err, 'فشل إرسال الرابط. حاول مرة أخرى'));
               } finally {
                 setLoading(false);
               }

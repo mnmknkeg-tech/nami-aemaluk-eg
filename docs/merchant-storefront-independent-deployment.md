@@ -1,13 +1,26 @@
 # Independent Merchant Storefront
 
+## Platform split (temporary until the VPS migration)
+
+| App                                              | Platform                      | Origin                                                        |
+| ------------------------------------------------ | ----------------------------- | ------------------------------------------------------------- |
+| Merchant Storefront (`apps/merchant-storefront`) | Cloudflare Workers (OpenNext) | `https://merchant-storefront.mnmknk-eg.workers.dev`           |
+| Merchant Dashboard (`apps/dashboard-web`)        | Cloudflare Workers (OpenNext) | `https://nami-aemaluk-eg-dashboard-web.mnmknk-eg.workers.dev` |
+| Marketplace (`apps/marketplace-next`)            | Vercel                        | `https://nami-aemaluk-marketplace-eg.vercel.app`              |
+| Business landing (`apps/business`)               | Vercel                        | `https://nami-aemaluk-eg.vercel.app`                          |
+
+Deploy the two Workers with `pnpm --dir apps/merchant-storefront deploy:cf` and
+`pnpm --dir apps/dashboard-web deploy:cf` (build-time env: `BACKEND_URL`,
+`NEXT_PUBLIC_*` public URLs, `BUILD_TARGET=cloudflare`).
+
 ## Production routing contract
 
 The independent Merchant Storefront is a separate Next.js deployment:
 
-- Vercel project root: `apps/merchant-storefront`
-- Current production origin: `https://nami-aemaluk-eg-fib3.vercel.app`
-- Public merchant URL: `https://nami-aemaluk-eg-fib3.vercel.app/{slug}`
-- Example: `https://nami-aemaluk-eg-fib3.vercel.app/al-islam`
+- Deployment root: `apps/merchant-storefront` on Cloudflare Workers (OpenNext adapter)
+- Current production origin: `https://merchant-storefront.mnmknk-eg.workers.dev`
+- Public merchant URL: `https://merchant-storefront.mnmknk-eg.workers.dev/{slug}`
+- Example: `https://merchant-storefront.mnmknk-eg.workers.dev/al-islam`
 - The app root `/` is informational, not a merchant's shop.
 
 The dashboard publish link and the Marketplace's explicit «الموقع الرسمي» link use one shared URL helper from `packages/shared/src/merchant/siteUrls.ts`. The old Marketplace path is not the default destination.
@@ -36,7 +49,7 @@ The shared renderer still emits older internal links such as `/site/{slug}/check
 The Storefront enforces these build-time values in `apps/merchant-storefront/next.config.mjs`:
 
 - `NEXT_PUBLIC_MERCHANT_STOREFRONT_MODE=standalone`
-- `NEXT_PUBLIC_MERCHANT_SITE_URL_TEMPLATE=https://nami-aemaluk-eg-fib3.vercel.app/{slug}`
+- `NEXT_PUBLIC_MERCHANT_SITE_URL_TEMPLATE=https://merchant-storefront.mnmknk-eg.workers.dev/{slug}`
 
 Optional overrides for Dashboard and Marketplace:
 
