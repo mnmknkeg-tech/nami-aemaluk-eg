@@ -230,20 +230,22 @@ func (s *BuilderService) SaveDraftVersion(
 	if err != nil {
 		return nil, 0, "", err
 	}
-	// The previously stored components power the round-trip passthrough in
-	// validateWebsiteTreeByMode: legacy content keeps saving, new content
-	// must satisfy the current mode's policy.
+	// The previously stored components and page-level code power the
+	// round-trip passthrough in validateWebsiteTreeByMode: legacy content
+	// keeps saving, new content must satisfy the current mode's policy.
 	var oldComponents map[string]any
+	var oldPageCode map[string][2]string
 	if len(oldConfigRaw) > 0 {
 		var oldConfig map[string]any
 		if json.Unmarshal(oldConfigRaw, &oldConfig) == nil {
 			if oldWebsite, ok := oldConfig["website"].(map[string]any); ok {
 				oldComponents, _ = oldWebsite["components"].(map[string]any)
+				oldPageCode = oldPageCodeMap(oldWebsite["pages"])
 			}
 		}
 	}
 	if config.Website != nil {
-		if err := validateWebsiteTreeByMode(config.Website, mode, oldComponents); err != nil {
+		if err := validateWebsiteTreeByMode(config.Website, mode, oldComponents, oldPageCode); err != nil {
 			return nil, 0, "", err
 		}
 	}
@@ -543,17 +545,23 @@ func customCodeUnchanged(incoming map[string]any, old any) bool {
 	return true
 }
 
-func validateWebsiteTreeByMode(website map[string]any, mode EditingMode, oldComponents map[string]any) error {
+func validateWebsiteTreeByMode(
+	website map[string]any,
+	mode EditingMode,
+	oldComponents map[string]any,
+	oldPageCode map[string][2]string,
+) error {
 	if website == nil {
 		return nil
 	}
-	rawComponents, hasComponents := website["components"]
-	if !hasComponents {
-		return nil
-	}
-	components, ok := rawComponents.(map[string]any)
-	if !ok {
-		return errors.Validation("invalid_components", "components يجب أن يكون كائناً")
+	// components may be absent — the page-level code pass below still applies
+	// (iterating a nil map is a no-op).
+	var components map[string]any
+	if rawComponents, hasComponents := website["components"]; hasComponents {
+		var ok bool
+		if components, ok = rawComponents.(map[string]any); !ok {
+			return errors.Validation("invalid_components", "components يجب أن يكون كائناً")
+		}
 	}
 	for cid, c := range components {
 		node, ok := c.(map[string]any)
@@ -599,5 +607,72 @@ func validateWebsiteTreeByMode(website map[string]any, mode EditingMode, oldComp
 			}
 		}
 	}
+	// Page-level head/body code follows the same policy as component custom
+	// code: unchanged legacy content is a passthrough; any new or edited code
+	// must satisfy the current mode. Without this check, script-bearing
+	// full-site code could be saved through pages[].customBodyCode on a
+	// visual-mode path (e.g. the merchant MCP) and served raw by the
+	// standalone /{slug}/app document route.
+	rawPages, _ := website["pages"].([]any)
+	for _, rp := range rawPages {
+		pm, ok := rp.(map[string]any)
+		if !ok {
+			continue
+		}
+		key := pageCodeKey(pm)
+		var old [2]string
+		if key != "" {
+			old = oldPageCode[key]
+		}
+		if head := stringOf(pm["customHeadCode"]); head != "" && head != old[0] {
+			if err := dangerousHTMLError(head, mode); err != nil {
+				return errors.Validation("custom_head_code_"+key, err.Error())
+			}
+		}
+		if body := stringOf(pm["customBodyCode"]); body != "" && body != old[1] {
+			if err := dangerousHTMLError(body, mode); err != nil {
+				return errors.Validation("custom_body_code_"+key, err.Error())
+			}
+		}
+	}
 	return nil
+}
+
+// oldPageCodeMap indexes stored page head/body code by id (slug fallback) so
+// the validator can grant page-level code the same round-trip passthrough that
+// component customCode gets: legacy full-site body code keeps saving, while
+// any new or edited code re-enables the current mode's policy.
+func oldPageCodeMap(rawPages any) map[string][2]string {
+	out := map[string][2]string{}
+	pages, ok := rawPages.([]any)
+	if !ok {
+		return out
+	}
+	for _, rp := range pages {
+		pm, ok := rp.(map[string]any)
+		if !ok {
+			continue
+		}
+		if key := pageCodeKey(pm); key != "" {
+			out[key] = [2]string{
+				stringOf(pm["customHeadCode"]),
+				stringOf(pm["customBodyCode"]),
+			}
+		}
+	}
+	return out
+}
+
+// pageCodeKey prefers the stable page id and falls back to the slug — both
+// identify the page across saves.
+func pageCodeKey(pm map[string]any) string {
+	if key := stringOf(pm["id"]); key != "" {
+		return key
+	}
+	return stringOf(pm["slug"])
+}
+
+func stringOf(v any) string {
+	s, _ := v.(string)
+	return s
 }

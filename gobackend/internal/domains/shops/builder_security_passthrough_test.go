@@ -18,7 +18,7 @@ func TestValidateWebsiteTreeByModePassthrough(t *testing.T) {
 			"customCode": map[string]any{"tsxSnippet": "<script>window.x=1</script>", "css": "", "js": ""},
 		},
 	}}
-	if err := validateWebsiteTreeByMode(website, ModeVisual, oldComponents); err != nil {
+	if err := validateWebsiteTreeByMode(website, ModeVisual, oldComponents, nil); err != nil {
 		t.Fatalf("unchanged legacy content must pass through, got: %v", err)
 	}
 
@@ -28,7 +28,7 @@ func TestValidateWebsiteTreeByModePassthrough(t *testing.T) {
 			"customCode": map[string]any{"tsxSnippet": "<script>evil()</script>", "css": "", "js": ""},
 		},
 	}}
-	if err := validateWebsiteTreeByMode(websiteEdited, ModeVisual, oldComponents); err == nil {
+	if err := validateWebsiteTreeByMode(websiteEdited, ModeVisual, oldComponents, nil); err == nil {
 		t.Fatal("edited custom code with a script must be rejected")
 	}
 
@@ -41,12 +41,12 @@ func TestValidateWebsiteTreeByModePassthrough(t *testing.T) {
 			"customCode": map[string]any{"tsxSnippet": "<script>alert(1)</script>", "css": "", "js": ""},
 		},
 	}}
-	if err := validateWebsiteTreeByMode(websiteNew, ModeVisual, oldComponents); err == nil {
+	if err := validateWebsiteTreeByMode(websiteNew, ModeVisual, oldComponents, nil); err == nil {
 		t.Fatal("a new component with a script must be rejected")
 	}
 
 	// 4) Nil old components (first save) → full validation applies.
-	if err := validateWebsiteTreeByMode(website, ModeVisual, nil); err == nil {
+	if err := validateWebsiteTreeByMode(website, ModeVisual, nil, nil); err == nil {
 		t.Fatal("without stored state, script content must be rejected")
 	}
 }
