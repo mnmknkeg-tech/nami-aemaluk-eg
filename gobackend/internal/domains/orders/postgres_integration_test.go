@@ -48,8 +48,8 @@ func TestPostgresOrderIntegration(t *testing.T) {
         var dirty bool
         require.NoError(t, pool.QueryRow(ctx, "SELECT version, dirty FROM schema_migrations LIMIT 1").
                 Scan(&migrationVersion, &dirty))
-        // 000103_merchant_mcp_tokens — keep in sync with the newest migration.
-        require.EqualValues(t, 103, migrationVersion)
+        // 000106_set_tables_launch_url — keep in sync with the newest migration.
+        require.EqualValues(t, 106, migrationVersion)
         require.False(t, dirty)
         t.Logf("isolated PostgreSQL schema migrated to version %d", migrationVersion)
 
