@@ -6,6 +6,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"fmt"
 	"strings"
 	"time"
 
@@ -252,6 +253,7 @@ func merchantMCPTools() []mcpTool {
 				"config":        map[string]any{"type": "object", "description": "الـ BuilderConfig كامل بعد التعديل"},
 				"clientVersion": map[string]any{"type": "integer", "description": "رقم نسخة المسودة المقروءة (حماية تعارض)"},
 				"publish":       map[string]any{"type": "boolean", "description": "انشر مباشرة بعد الحفظ"},
+				"mode":          map[string]any{"type": "string", "description": "وضع الحفظ: visual (الافتراضي — يمنع السكريبتات) أو full_code لتعديل/استيراد كود الموقع بالكامل بنفس صلاحيات محرر الكود في الداشبورد"},
 			}, []string{"config"}),
 		},
 		{
@@ -342,6 +344,23 @@ func merchantMCPProtocol(method string, id json.RawMessage, params json.RawMessa
 	}
 }
 
+// resolveMerchantSaveMode picks the editing mode for save_site. The merchant
+// MCP stays in visual mode unless the merchant explicitly asks for full_code
+// — the same privilege the dashboard code editor already grants, since the
+// MCP token is an owner-level credential. Unknown values are rejected loudly
+// instead of silently degrading to visual: a typo'd mode would otherwise
+// surface as a confusing "scripts not allowed" validation error.
+func resolveMerchantSaveMode(raw string) (EditingMode, error) {
+	switch strings.ToLower(strings.TrimSpace(raw)) {
+	case "", string(ModeVisual):
+		return ModeVisual, nil
+	case string(ModeFullCode):
+		return ModeFullCode, nil
+	default:
+		return "", fmt.Errorf("mode غير مدعوم: %s (المسموح: visual أو full_code)", raw)
+	}
+}
+
 // overviewPages defensively extracts the page names from the stored Website
 // JSON (the frontend keeps pages under "pages" as an array of objects).
 func overviewPages(website map[string]any) []fiber.Map {
@@ -401,12 +420,17 @@ func (h *BuilderHandler) merchantDispatch(ctx context.Context, shopID string) mc
 				Config        BuilderConfig `json:"config"`
 				ClientVersion int64         `json:"clientVersion"`
 				Publish       bool          `json:"publish"`
+				Mode          string        `json:"mode"`
 			}
 			if err := json.Unmarshal(args, &a); err != nil {
 				return nil, fiber.NewError(fiber.StatusBadRequest, "config مطلوب")
 			}
+			mode, modeErr := resolveMerchantSaveMode(a.Mode)
+			if modeErr != nil {
+				return nil, fiber.NewError(fiber.StatusBadRequest, modeErr.Error())
+			}
 			saved, version, checksum, err := h.service.SaveDraftVersion(
-				ctx, shopID, ModeVisual, &a.Config, a.ClientVersion)
+				ctx, shopID, mode, &a.Config, a.ClientVersion)
 			if err != nil {
 				return nil, err
 			}

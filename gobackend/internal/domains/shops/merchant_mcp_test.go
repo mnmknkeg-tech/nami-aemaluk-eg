@@ -121,6 +121,21 @@ func TestMerchantMCPToolsCallErrorMapping(t *testing.T) {
 	}
 }
 
+func TestResolveMerchantSaveMode(t *testing.T) {
+	if m, err := resolveMerchantSaveMode(""); err != nil || m != ModeVisual {
+		t.Fatalf("empty mode should default to visual: %v, %v", m, err)
+	}
+	if m, err := resolveMerchantSaveMode("visual"); err != nil || m != ModeVisual {
+		t.Fatalf("explicit visual: %v, %v", m, err)
+	}
+	if m, err := resolveMerchantSaveMode(" FULL_CODE "); err != nil || m != ModeFullCode {
+		t.Fatalf("full_code is case-insensitive and trimmed: %v, %v", m, err)
+	}
+	if _, err := resolveMerchantSaveMode("banana"); err == nil {
+		t.Fatal("unknown mode must be rejected, not silently downgraded to visual")
+	}
+}
+
 func TestMerchantMCPUnknownMethod(t *testing.T) {
 	app := buildMerchantMCPApp(t, nil)
 	_, res := postMerchantMCP(t, app, `{"jsonrpc":"2.0","id":7,"method":"resources/read","params":{}}`)
