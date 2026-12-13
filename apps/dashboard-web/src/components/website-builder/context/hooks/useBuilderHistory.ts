@@ -110,7 +110,10 @@ export const useBuilderHistory = (
   builderShopId: string,
   editingModeRef: { current: EditingModeId },
   draftVersionRef: { current: number },
-  websiteRevisionRef: { current: number }
+  websiteRevisionRef: { current: number },
+  /** Called when an automatic save hits a version conflict: the editor adopts
+      the server's copy (the server is canonical for unattended saves). */
+  adoptServerWebsite?: (website: Website, draftVersion: number) => void
 ) => {
   const [pastStates, setPastStates] = useState<Website[]>([]);
   const [futureStates, setFutureStates] = useState<Website[]>([]);
@@ -279,6 +282,33 @@ export const useBuilderHistory = (
               try {
                 const latest = await apiRequest<any>(`/builder/${builderShopId}/config`);
                 const latestVersion = latest?.draftVersion;
+                if (!manual) {
+                  // حفظ تلقائي: الخادم هو المرجع — اعتماد صامت لنسخة الخادم بدل
+                  // مطالبة المستخدم بدايلوج أثناء التحرير (كان يسمح لعلامة تبويب
+                  // قديمة بفرض محتواها فوق العمل الأحدث بختم إصدار جديد).
+                  // النسخة المحلية تبقى في النسخة الاحتياطية (localStorage).
+                  if (latest?.website && typeof adoptServerWebsite === 'function') {
+                    draftVersionRef.current = Number.isSafeInteger(latestVersion)
+                      ? latestVersion
+                      : draftVersionRef.current;
+                    adoptServerWebsite(
+                      normalizeWebsiteTree(latest.website as Website),
+                      draftVersionRef.current
+                    );
+                    setAutosaveStatus('saved');
+                    setHistoryLog((prev) => [
+                      'تعارض إصدار في الحفظ التلقائي: تم تحديث المحرر بنسخة الخادم الأحدث؛ تغييراتك المحلية محفوظة في النسخة الاحتياطية.',
+                      ...prev,
+                    ]);
+                    return true;
+                  }
+                  setAutosaveStatus('error');
+                  setHistoryLog((prev) => [
+                    'تعارض إصدار في الحفظ التلقائي: تعذر اعتماد نسخة الخادم؛ سيُعاد المحاولة مع تعديلك القادم.',
+                    ...prev,
+                  ]);
+                  return false;
+                }
                 const keepLocal =
                   Number.isSafeInteger(latestVersion) &&
                   typeof window !== 'undefined' &&
@@ -331,7 +361,7 @@ export const useBuilderHistory = (
       };
       return enqueueSerialSave(saveQueueRef, perform);
     },
-    [builderShopId, draftVersionRef, editingModeRef, websiteRef, websiteRevisionRef]
+    [builderShopId, draftVersionRef, editingModeRef, websiteRef, websiteRevisionRef, adoptServerWebsite]
   );
 
   /** Debounced autosave — returns cleanup fn, call from useEffect after hydration. */

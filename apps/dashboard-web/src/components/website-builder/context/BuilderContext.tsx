@@ -210,6 +210,13 @@ export const BuilderProvider: React.FC<{
 
   // Assets
 
+  // الخادم هو المرجع عند تعارض الحفظ التلقائي: المحرر يتبنى نسخة الخادم فورًا
+  // (مثلاً حفظ MCP أو جهاز آخر) بدل مزاحمة المستخدم بدايلوج في كل حفظ تلقائي.
+  const adoptServerWebsite = useCallback((serverWebsite: Website, version: number) => {
+    draftVersionRef.current = version;
+    setWebsite(normalizeWebsite(serverWebsite));
+  }, [setWebsite]);
+
   // ── History sub-hook ─────────────────────────────────────────────────────
   const {
     historyLog,
@@ -230,7 +237,8 @@ export const BuilderProvider: React.FC<{
     builderShopId,
     editingModeRef,
     draftVersionRef,
-    websiteRevisionRef
+    websiteRevisionRef,
+    adoptServerWebsite
   );
 
   // Stable wrappers that inject setWebsite into the raw hook callbacks
