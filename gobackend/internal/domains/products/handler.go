@@ -178,25 +178,22 @@ func parseProductFilter(c *fiber.Ctx) ProductFilter {
 	minPrice, _ := strconv.ParseFloat(c.Query("minPrice", ""), 64)
 	maxPrice, _ := strconv.ParseFloat(c.Query("maxPrice", ""), 64)
 	return ProductFilter{
-		Search:          c.Query("search"),
-		Category:        c.Query("category"),
-		MinPrice:        minPrice,
-		MaxPrice:        maxPrice,
-		Sort:            c.Query("sort"),
-		IncludeImageMap: c.Query("includeImageMap") == "true",
-		ShopActivity:    c.Query("shopActivity"),
+		Search:       c.Query("search"),
+		Category:     c.Query("category"),
+		MinPrice:     minPrice,
+		MaxPrice:     maxPrice,
+		Sort:         c.Query("sort"),
+		ShopActivity: c.Query("shopActivity"),
 	}
 }
 
 func parseManageListRequest(c *fiber.Ctx) ManageProductListRequest {
 	page, _ := strconv.Atoi(c.Query("page", "1"))
 	limit, _ := strconv.Atoi(c.Query("limit", "20"))
-	include := c.Query("includeImageMap", "false")
 	return ManageProductListRequest{
-		Page:            page,
-		Limit:           limit,
-		IncludeImageMap: include == "true",
-		Filter:          parseProductFilter(c),
+		Page:   page,
+		Limit:  limit,
+		Filter: parseProductFilter(c),
 	}
 }
 

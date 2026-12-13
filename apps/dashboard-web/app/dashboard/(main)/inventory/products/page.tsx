@@ -8,7 +8,6 @@ import { apiRequest } from '@/lib/auth';
 import { useShop } from '@/hooks/useShop';
 import { useRouter } from 'next/navigation';
 import { PRODUCT_TYPES } from '@/config/productTypes';
-import ImageMapEditorModal from '@/components/apps/image-editor/ImageMapEditor';
 import ExportMenu from '@/components/common/ExportMenu';
 import {
   parseSpreadsheetFile,
@@ -67,18 +66,7 @@ function ProductsPageContent() {
   const shopCategory = shop?.category?.toUpperCase() || 'RETAIL';
   const isRestaurant = shopCategory === 'RESTAURANT';
   const isRetail = shopCategory === 'RETAIL' || !isRestaurant;
-  // Image map editor is available for every shop (restaurants included) —
-  // product photo editing applies to all categories.
-  const canUseImageMapEditor = Boolean(String(shop?.id || '').trim());
-  // تاب «محرر الصور» يظهر دائمًا في شريط قسم المنتجات لأي متجر مسجّل.
-  const imageEditorInstalled = canUseImageMapEditor;
-  const productSectionTabs = useMemo(
-    () =>
-      imageEditorInstalled
-        ? [...PRODUCT_SECTION_TABS, { id: 'image-editor', label: 'محرر الصور' }]
-        : PRODUCT_SECTION_TABS,
-    [imageEditorInstalled]
-  );
+  const productSectionTabs = PRODUCT_SECTION_TABS;
   const [activeTab, setTab] = useInvSectionTab(
     productSectionTabs.map((t) => t.id),
     'products'
@@ -614,20 +602,6 @@ function ProductsPageContent() {
             setImportProgress(null);
           }}
         />
-      )}
-
-      {/* تطبيق محرر الصور — صفحة كاملة داخل التاب المخصص بعد التثبيت */}
-      {activeTab === 'image-editor' && shop && (
-        <div className="max-w-[1400px] mx-auto px-4 sm:px-6 mt-4 pb-10">
-          <ImageMapEditorModal
-            variant="page"
-            open
-            onClose={() => setTab('products')}
-            shopId={shop.id}
-            products={products}
-            onProductsSynced={fetchProducts}
-          />
-        </div>
       )}
 
       {/* ===== Visibility Dropdown Portal (fixed, escapes overflow) ===== */}

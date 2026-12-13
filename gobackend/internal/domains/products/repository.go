@@ -1,9 +1,9 @@
 package products
 
 import (
-	"encoding/json"
 	"context"
 	"database/sql"
+	"encoding/json"
 	"fmt"
 	"strconv"
 	"strings"
@@ -81,21 +81,11 @@ func buildWhere(opts listOptions) (string, []any) {
 	}
 
 	f := opts.Filter
-	if f.IncludeImageMap {
-		if f.Category != "" {
-			clauses = append(clauses, fmt.Sprintf("p.category = $%d", i))
-			args = append(args, f.Category)
-			i++
-		} else {
-			clauses = append(clauses, "p.category != '__DUPLICATE__AUTO__'")
-		}
-	} else {
-		clauses = append(clauses, "("+excludeHiddenCategoriesSQL+")")
-		if f.Category != "" {
-			clauses = append(clauses, fmt.Sprintf("p.category = $%d", i))
-			args = append(args, f.Category)
-			i++
-		}
+	clauses = append(clauses, "("+excludeHiddenCategoriesSQL+")")
+	if f.Category != "" {
+		clauses = append(clauses, fmt.Sprintf("p.category = $%d", i))
+		args = append(args, f.Category)
+		i++
 	}
 
 	if f.MinPrice > 0 {
@@ -234,8 +224,7 @@ func (r *Repository) CountAllActive(ctx context.Context, surface string, f Produ
 }
 
 // ListByShopForManage returns products for a shop including inactive ones, honoring filter/sort.
-func (r *Repository) ListByShopForManage(ctx context.Context, shopID string, limit, offset int, includeImageMap bool, f ProductFilter) ([]Product, error) {
-	f.IncludeImageMap = includeImageMap
+func (r *Repository) ListByShopForManage(ctx context.Context, shopID string, limit, offset int, f ProductFilter) ([]Product, error) {
 	opts := listOptions{ShopID: shopID, Limit: limit, Offset: offset, Filter: f}
 	where, args := buildWhere(opts)
 	query := selectProduct + " WHERE " + where + " " + orderBySQL(f.Sort) +
@@ -250,8 +239,7 @@ func (r *Repository) ListByShopForManage(ctx context.Context, shopID string, lim
 }
 
 // CountByShopForManage returns the total matching count for ListByShopForManage.
-func (r *Repository) CountByShopForManage(ctx context.Context, shopID string, includeImageMap bool, f ProductFilter) (int64, error) {
-	f.IncludeImageMap = includeImageMap
+func (r *Repository) CountByShopForManage(ctx context.Context, shopID string, f ProductFilter) (int64, error) {
 	opts := listOptions{ShopID: shopID, Filter: f}
 	where, args := buildWhere(opts)
 	query := "SELECT COUNT(*) FROM products p WHERE " + where
@@ -416,10 +404,10 @@ func (r *Repository) UpdateImported(ctx context.Context, tx pgx.Tx, id string, p
 				pack_options = $17, model_3d_url = $18, spin_images = $19, extra_data = $20,
 				updated_at = NOW()
 			 WHERE id = $1`,
-			id, p.Name, p.Description, p.Price, p.Stock, p.Category,
-			p.Unit, p.ImageURL, p.TrackStock, p.IsActive, p.AppActive,
-			p.Images, p.Colors, p.Sizes, p.Addons, p.MenuVariants, p.PackOptions,
-			p.Model3DURL, p.SpinImages, p.ExtraData)
+		id, p.Name, p.Description, p.Price, p.Stock, p.Category,
+		p.Unit, p.ImageURL, p.TrackStock, p.IsActive, p.AppActive,
+		p.Images, p.Colors, p.Sizes, p.Addons, p.MenuVariants, p.PackOptions,
+		p.Model3DURL, p.SpinImages, p.ExtraData)
 	if err != nil {
 		return "", err
 	}
@@ -439,9 +427,9 @@ func (r *Repository) CreateImported(ctx context.Context, tx pgx.Tx, p *Product) 
 			) VALUES (
 				gen_random_uuid(), $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, NOW(), NOW()
 			) RETURNING id`,
-			p.Name, p.Description, p.Price, p.Stock, p.Category, p.ImageURL, p.IsActive, p.AppActive,
-			p.ShopID, p.TrackStock, p.Unit, p.Images, p.Colors, p.Sizes, p.Addons,
-			p.MenuVariants, p.PackOptions, p.Model3DURL, p.SpinImages, p.ExtraData).Scan(&id)
+		p.Name, p.Description, p.Price, p.Stock, p.Category, p.ImageURL, p.IsActive, p.AppActive,
+		p.ShopID, p.TrackStock, p.Unit, p.Images, p.Colors, p.Sizes, p.Addons,
+		p.MenuVariants, p.PackOptions, p.Model3DURL, p.SpinImages, p.ExtraData).Scan(&id)
 	if err != nil {
 		return "", err
 	}

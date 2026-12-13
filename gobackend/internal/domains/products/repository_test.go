@@ -24,18 +24,6 @@ func TestBuildWhereBasics(t *testing.T) {
 	}
 }
 
-func TestBuildWhereIncludeImageMap(t *testing.T) {
-	opts := listOptions{ShopID: "shop-1", Filter: ProductFilter{IncludeImageMap: true}}
-	where, _ := buildWhere(opts)
-
-	if strings.Contains(where, excludeHiddenCategoriesSQL) {
-		t.Fatalf("includeImageMap should not apply hidden-categories exclusion, got: %q", where)
-	}
-	if !strings.Contains(where, "__DUPLICATE__AUTO__") {
-		t.Fatalf("includeImageMap should still exclude auto-duplicates, got: %q", where)
-	}
-}
-
 func TestBuildWhereSearch(t *testing.T) {
 	f := ProductFilter{Search: "كرسي"}
 	opts := listOptions{ShopID: "shop-1", Active: true, Filter: f}

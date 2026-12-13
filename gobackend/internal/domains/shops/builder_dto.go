@@ -59,7 +59,6 @@ type BuilderConfig struct {
 	CustomCss                  string            `json:"customCss,omitempty"`
 	ElementsVisibility         map[string]bool   `json:"elementsVisibility,omitempty"`
 	ProductEditorVisibility    map[string]bool   `json:"productEditorVisibility,omitempty"`
-	ImageMapVisibility         map[string]bool   `json:"imageMapVisibility,omitempty"`
 	NavIcons                   map[string]string `json:"navIcons,omitempty"`
 	ProductPageMode            string            `json:"productPageMode,omitempty"`
 	ProductPageBackgroundColor string            `json:"productPageBackgroundColor,omitempty"`

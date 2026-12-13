@@ -33,7 +33,6 @@ export type ProductQuery = {
   page?: number;
   limit?: number; // max 50 (backend enforces)
   cursor?: string; // opaque record ID from previous response.meta.cursor
-  includeImageMap?: boolean;
 };
 
 export type ProductsResult = {

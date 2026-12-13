@@ -90,13 +90,12 @@ type UpdateProductRequest struct {
 
 // ProductFilter carries optional search/filter/sort parameters.
 type ProductFilter struct {
-	Search          string  `query:"search"`
-	Category        string  `query:"category"`
-	MinPrice        float64 `query:"minPrice"`
-	MaxPrice        float64 `query:"maxPrice"`
-	Sort            string  `query:"sort"` // newest | price_asc | price_desc | name | oldest
-	IncludeImageMap bool   `query:"includeImageMap"`
-	ShopActivity    string  `query:"shopActivity"`
+	Search       string  `query:"search"`
+	Category     string  `query:"category"`
+	MinPrice     float64 `query:"minPrice"`
+	MaxPrice     float64 `query:"maxPrice"`
+	Sort         string  `query:"sort"` // newest | price_asc | price_desc | name | oldest
+	ShopActivity string  `query:"shopActivity"`
 }
 
 // ProductListRequest is the query for listing products.
@@ -110,10 +109,9 @@ type ProductListRequest struct {
 
 // ManageProductListRequest is the query for management listings.
 type ManageProductListRequest struct {
-	Page            int    `query:"page"`
-	Limit           int    `query:"limit"`
-	IncludeImageMap bool   `query:"includeImageMap"`
-	Filter          ProductFilter
+	Page   int `query:"page"`
+	Limit  int `query:"limit"`
+	Filter ProductFilter
 }
 
 // FurnitureMetaInput mirrors the accepted JSON payload.

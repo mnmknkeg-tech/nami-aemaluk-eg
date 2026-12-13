@@ -8,7 +8,6 @@ import {
   getPublishedWebsiteBySlug,
   getProducts,
   getShops,
-  getShopImageMap,
   type Shop,
 } from '@/lib/services';
 import { ShopProducts } from '@/components/ShopProducts';
@@ -72,9 +71,6 @@ export default async function ShopPage({ params }: Props) {
   if (!shop) notFound();
 
   const publishedWebsite = await getPublishedWebsiteBySlug(slug);
-
-  // خريطة المتجر النشطة — تُعرض فوق قائمة المنتجات؛ غيابها لا يعطل الصفحة.
-  const imageMap = await getShopImageMap(slug);
 
   // Only products the merchant kept VISIBLE from the dashboard products page
   // appear on the storefront (same rule as published /site/ pages).
@@ -160,7 +156,6 @@ export default async function ShopPage({ params }: Props) {
       <UnifiedShopView
         shop={shop}
         products={products}
-        imageMap={imageMap}
         hasOfficialSite={Boolean(publishedWebsite?.published)}
         suggestions={suggestions}
       />
@@ -174,14 +169,12 @@ function LegacyShopLayout({
   design,
   primaryColor,
   bgColor,
-  imageMap,
 }: {
   shop: Shop;
   products: Awaited<ReturnType<typeof getProducts>>;
   design: Record<string, any>;
   primaryColor: string;
   bgColor: string;
-  imageMap?: Awaited<ReturnType<typeof getShopImageMap>>;
 }) {
   const headerBg = design.headerBackgroundColor || '#FFFFFF';
   const headerText = design.headerTextColor || '#0F172A';

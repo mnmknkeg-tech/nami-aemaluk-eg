@@ -13,9 +13,8 @@ import {
   Star,
   Store,
 } from 'lucide-react';
-import type { Shop, Product, ShopImageMapData } from '@/lib/services';
+import type { Shop, Product } from '@/lib/services';
 import { ShopProducts } from '@/components/ShopProducts';
-import { ShopImageMap } from '@/components/ShopImageMap';
 import { ShopCard } from '@/components/ShopCard';
 import {
   getMerchantExternalUrl,
@@ -42,7 +41,6 @@ interface UnifiedShopViewProps {
   shop: Shop;
   products: Product[];
   /** خريطة المتجر النشطة — إن أعدّها التاجر من محرر الخريطة. */
-  imageMap?: ShopImageMapData | null;
   /** هل التاجر عنده موقع منشور؟ ساعتها بنضيف زر «الموقع الرسمي» يفتح الشكل الأصلي. */
   hasOfficialSite?: boolean;
   /** متاجر مقترحة تظهر آخر الصفحة — نفس النشاط أولاً. */
@@ -52,7 +50,6 @@ interface UnifiedShopViewProps {
 export function UnifiedShopView({
   shop,
   products,
-  imageMap,
   hasOfficialSite,
   suggestions,
 }: UnifiedShopViewProps) {
@@ -262,7 +259,6 @@ export function UnifiedShopView({
         </section>
 
         {/* ─── خريطة المتجر التفاعلية ─── */}
-        {imageMap && <ShopImageMap map={imageMap} />}
 
         {/* ─── المنتجات ─── */}
         <section className="bg-white rounded-3xl border border-slate-200/70 shadow-card p-5 md:p-6">

@@ -60,7 +60,6 @@ export type ActivityFeatures = {
   trackStock: boolean;
   showVariants: boolean;
   showAddonsManager: boolean;
-  showImageMapEditor: boolean;
   showBookings: boolean;
 };
 
@@ -244,7 +243,6 @@ const BASE_ENVIRONMENTS: Record<string, ActivityEnvironment> = {
       trackStock: false,
       showVariants: false,
       showAddonsManager: true,
-      showImageMapEditor: false,
       showBookings: true,
     },
     terms: {
@@ -322,7 +320,6 @@ const BASE_ENVIRONMENTS: Record<string, ActivityEnvironment> = {
       trackStock: false,
       showVariants: false,
       showAddonsManager: true,
-      showImageMapEditor: false,
       showBookings: true,
     },
     terms: {
@@ -400,7 +397,6 @@ const BASE_ENVIRONMENTS: Record<string, ActivityEnvironment> = {
       trackStock: true,
       showVariants: false,
       showAddonsManager: false,
-      showImageMapEditor: true,
       showBookings: false,
     },
     terms: {
@@ -449,7 +445,6 @@ const BASE_ENVIRONMENTS: Record<string, ActivityEnvironment> = {
       trackStock: true,
       showVariants: true,
       showAddonsManager: false,
-      showImageMapEditor: true,
       showBookings: false,
     },
     terms: {
@@ -495,7 +490,6 @@ const BASE_ENVIRONMENTS: Record<string, ActivityEnvironment> = {
       trackStock: true,
       showVariants: true,
       showAddonsManager: false,
-      showImageMapEditor: true,
       showBookings: false,
     },
     terms: {
@@ -541,7 +535,6 @@ const BASE_ENVIRONMENTS: Record<string, ActivityEnvironment> = {
       trackStock: true,
       showVariants: false,
       showAddonsManager: false,
-      showImageMapEditor: true,
       showBookings: false,
     },
     terms: {
@@ -589,7 +582,6 @@ const BASE_ENVIRONMENTS: Record<string, ActivityEnvironment> = {
       trackStock: false,
       showVariants: false,
       showAddonsManager: false,
-      showImageMapEditor: false,
       showBookings: true,
     },
     terms: {
@@ -665,7 +657,6 @@ const BASE_ENVIRONMENTS: Record<string, ActivityEnvironment> = {
       trackStock: false,
       showVariants: false,
       showAddonsManager: false,
-      showImageMapEditor: false,
       showBookings: true,
     },
     terms: {
@@ -743,7 +734,6 @@ const BASE_ENVIRONMENTS: Record<string, ActivityEnvironment> = {
       trackStock: true,
       showVariants: true,
       showAddonsManager: false,
-      showImageMapEditor: true,
       showBookings: false,
     },
     terms: {
@@ -787,7 +777,6 @@ const BASE_ENVIRONMENTS: Record<string, ActivityEnvironment> = {
       trackStock: true,
       showVariants: true,
       showAddonsManager: false,
-      showImageMapEditor: true,
       showBookings: false,
     },
     terms: {},
@@ -971,7 +960,6 @@ const DERIVED_ENVIRONMENTS: Record<string, ActivityEnvironment> = {
       trackStock: false,
       showVariants: false,
       showBookings: true,
-      showImageMapEditor: false,
     },
     samples: {
       itemWord: 'وحدة عقارية',
