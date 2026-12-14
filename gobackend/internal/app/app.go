@@ -14,6 +14,7 @@ import (
 	"github.com/Sayedtaha55/ray-eg/gobackend/internal/domains/accounting"
 	"github.com/Sayedtaha55/ray-eg/gobackend/internal/domains/analytics"
 	"github.com/Sayedtaha55/ray-eg/gobackend/internal/domains/apps"
+	"github.com/Sayedtaha55/ray-eg/gobackend/internal/domains/external"
 	"github.com/Sayedtaha55/ray-eg/gobackend/internal/domains/audit"
 	"github.com/Sayedtaha55/ray-eg/gobackend/internal/domains/auth"
 	"github.com/Sayedtaha55/ray-eg/gobackend/internal/domains/bookings"
@@ -113,6 +114,7 @@ type App struct {
 	cartEventHandler         *cartevent.Handler
 	measurementHandler       *measurement.Handler
 	appsHandler              *apps.Handler
+	externalHandler          *external.Handler
 	portalHandler            *portal.Handler
 	dashboardHandler         *dashboard.Handler
 	posHandler               *pos.Handler
@@ -216,6 +218,7 @@ func New(cfg *config.Config) (*App, error) {
 		cartEventHandler         *cartevent.Handler
 		measurementHandler       *measurement.Handler
 		appsHandler              *apps.Handler
+		externalHandler          *external.Handler
 		portalHandler            *portal.Handler
 		dashboardHandler         *dashboard.Handler
 		posHandler               *pos.Handler
@@ -443,6 +446,7 @@ func New(cfg *config.Config) (*App, error) {
 			return sh.Name
 		})
 		appsHandler = apps.NewHandler(appsSvc, cfg)
+		externalHandler = external.NewHandler(cfg, appsRepo, productsRepo, ordersSvc)
 
 		// Initialize portal service
 		portalRepo := portal.NewRepository(pool)
@@ -662,6 +666,12 @@ func (a *App) registerRoutes() {
 	// Orders domain routes.
 	if a.ordersHandler != nil {
 		a.ordersHandler.RegisterRoutes(api)
+	}
+
+	// External app integration surface (SSO secret-gated, no panel session):
+	// the menu feed external apps import and the order ingest they push.
+	if a.externalHandler != nil {
+		a.externalHandler.RegisterExternalRoutes(api)
 	}
 
 	// Media domain routes.

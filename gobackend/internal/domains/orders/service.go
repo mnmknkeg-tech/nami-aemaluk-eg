@@ -75,6 +75,12 @@ func (s *Service) createOrderCore(ctx context.Context, req CreateOrderRequest, u
 			if strings.EqualFold(actorRole, "MERCHANT") || strings.EqualFold(actorRole, "ADMIN") {
 				source = "website"
 			}
+		} else if raw == "tables" {
+			// Orders pushed by an installed external tables app through the
+			// APPS_SSO-gated ingest endpoint (actorRole "EXTERNAL").
+			if strings.EqualFold(actorRole, "EXTERNAL") {
+				source = "tables"
+			}
 		}
 	}
 
@@ -94,8 +100,9 @@ func (s *Service) createOrderCore(ctx context.Context, req CreateOrderRequest, u
 	}
 
 	// Guests (public storefront checkout) must always provide a phone and a
-	// delivery address — in every environment.
-	if source != "pos" && (allowGuest || !s.cfg.IsProduction()) {
+	// delivery address — in every environment. External app orders (تيبلز)
+	// are exempt: the customer is physically at the restaurant.
+	if source != "pos" && source != "tables" && (allowGuest || !s.cfg.IsProduction()) {
 		if customerPhone == "" {
 			return nil, errors.Validation("customer_phone_required", "رقم الهاتف مطلوب")
 		}
