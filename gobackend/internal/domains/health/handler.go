@@ -66,6 +66,57 @@ func (h *Handler) RegisterRoutes(r fiber.Router) {
 	g.Get("/ready", h.Ready)
 	g.Get("/health", h.Live)
 	g.Get("/version", h.Version)
+	g.Get("/schema", h.Schema)
+}
+
+// Schema reports the migration state behind deployment debugging: the applied
+// golang-migrate version plus whether the newest feature migrations landed
+// (external apps columns + tables seed). Metadata only — no business data,
+// safe to expose next to /monitoring/version. This exists because the classic
+// failure mode "binary deployed but DB_MIGRATE_ON_BOOT never ran" shows up as
+// opaque 500s on every endpoint touching the new columns, and operators
+// otherwise need Railway logs to see it.
+func (h *Handler) Schema(c *fiber.Ctx) error {
+	ctx, cancel := context.WithTimeout(c.UserContext(), 5*time.Second)
+	defer cancel()
+
+	out := fiber.Map{
+		"schemaVersion":       nil,
+		"schemaDirty":         nil,
+		"appsKindColumn":      false,
+		"appsLaunchUrlColumn": false,
+		"tablesAppSeeded":     false,
+	}
+	if h.db == nil {
+		out["status"] = "no_database"
+		return c.JSON(out)
+	}
+
+	var version int
+	var dirty bool
+	if err := h.db.QueryRow(ctx, `SELECT version, dirty FROM schema_migrations`).Scan(&version, &dirty); err == nil {
+		out["schemaVersion"] = version
+		out["schemaDirty"] = dirty
+	}
+
+	columnExists := func(column string) bool {
+		var ok bool
+		err := h.db.QueryRow(ctx,
+			`SELECT EXISTS (
+				SELECT 1 FROM information_schema.columns
+				WHERE table_schema = 'public' AND table_name = 'apps' AND column_name = $1
+			)`, column).Scan(&ok)
+		return err == nil && ok
+	}
+	out["appsKindColumn"] = columnExists("kind")
+	out["appsLaunchUrlColumn"] = columnExists("launch_url")
+
+	var seeded bool
+	if err := h.db.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM apps WHERE key = 'tables')`).Scan(&seeded); err == nil {
+		out["tablesAppSeeded"] = seeded
+	}
+
+	return c.JSON(out)
 }
 
 // Version reports non-sensitive build metadata for deployment correlation.
