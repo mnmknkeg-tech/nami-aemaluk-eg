@@ -1143,19 +1143,4 @@ export const sidebarSections: SidebarSection[] = [
       },
     ],
   },
-  {
-    id: 'apps_hub',
-    title: 'Apps',
-    titleAr: 'التطبيقات',
-    icon: LayoutGrid,
-    items: [
-      {
-        id: 'apps',
-        label: 'Apps',
-        labelAr: 'التطبيقات',
-        icon: LayoutGrid,
-        href: '/dashboard/apps',
-      },
-    ],
-  },
 ];

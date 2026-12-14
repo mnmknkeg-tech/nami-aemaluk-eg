@@ -14,9 +14,12 @@ import {
   Image,
   Mic,
   MessageCircle,
+  Blocks,
+  ExternalLink,
 } from 'lucide-react';
 import { useToast } from '../ToastProvider';
 import { apiRequest } from '@/lib/auth';
+import { appsApi, LaunchInfo } from '@/lib/api/apps';
 import { HIDE_UNPUBLISHED } from '@/config/sidebar';
 
 interface AppsTabProps {
@@ -32,6 +35,9 @@ type AppWithStatus = {
   description?: string;
   installed?: boolean;
   isActive?: boolean;
+  /** 'external' apps open a standalone URL via a short-lived SSO token. */
+  kind?: 'internal' | 'external';
+  launchUrl?: string;
 };
 
 /**
@@ -54,6 +60,8 @@ export default function AppsTab({ shop, onSaved }: AppsTabProps) {
   const visibleApps = HIDE_UNPUBLISHED ? apps.filter((app) => !isLocalOnlyApp(app)) : apps;
   const getAppIcon = (key: string) => {
     switch (key) {
+      case 'tables':
+        return Blocks;
       case 'image-editor':
         return Image;
       case 'voice-ordering':
@@ -67,6 +75,8 @@ export default function AppsTab({ shop, onSaved }: AppsTabProps) {
 
   const getAppColor = (key: string) => {
     switch (key) {
+      case 'tables':
+        return 'from-violet-50 to-indigo-100 text-violet-600';
       case 'image-editor':
         return 'from-purple-50 to-pink-100 text-purple-500';
       case 'voice-ordering':
@@ -153,6 +163,37 @@ export default function AppsTab({ shop, onSaved }: AppsTabProps) {
     }
   };
 
+  /** Mint an SSO token and open the external app (self-healing install). */
+  const handleOpen = async (app: AppWithStatus) => {
+    setAction(app.key, true);
+    try {
+      let info: LaunchInfo;
+      try {
+        info = await appsApi.launch(app.key);
+      } catch (firstErr) {
+        const status = (firstErr as Error & { status?: number })?.status || 0;
+        if (status === 401 || status === 403) throw firstErr;
+        // Shops that predate the seed (or removed the app) get a self-healing
+        // path: install, then retry the launch once.
+        await apiRequest(`/apps/${app.key}/install`, { method: 'POST' }).catch(() => null);
+        info = await appsApi.launch(app.key);
+      }
+      if (!info?.url || !info?.token) {
+        throw new Error('لم يتم ضبط رابط التطبيق بعد');
+      }
+      const sep = info.url.includes('?') ? '&' : '?';
+      window.open(`${info.url}${sep}token=${encodeURIComponent(info.token)}`, '_blank', 'noopener');
+    } catch (e: any) {
+      toast({
+        title: 'خطأ',
+        description: e?.message || 'تعذر فتح التطبيق',
+        variant: 'destructive',
+      });
+    } finally {
+      setAction(app.key, false);
+    }
+  };
+
   if (loading) {
     return (
       <div className="py-20 flex flex-col items-center justify-center gap-4">
@@ -211,7 +252,7 @@ export default function AppsTab({ shop, onSaved }: AppsTabProps) {
                     {app.description}
                   </p>
                 )}
-                <div className="mt-auto flex items-center gap-2 pt-2">
+                <div className="mt-auto flex flex-wrap items-center gap-2 pt-2">
                   {!app.installed ? (
                     <button
                       onClick={() => handleInstall(app)}
@@ -227,6 +268,20 @@ export default function AppsTab({ shop, onSaved }: AppsTabProps) {
                     </button>
                   ) : (
                     <>
+                      {app.kind === 'external' && app.isActive && (
+                        <button
+                          onClick={() => handleOpen(app)}
+                          disabled={busy}
+                          className="flex-1 flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-xl bg-violet-600 text-white font-bold text-sm hover:bg-violet-700 transition-all disabled:opacity-50"
+                        >
+                          {busy ? (
+                            <Loader2 size={16} className="animate-spin" />
+                          ) : (
+                            <ExternalLink size={16} />
+                          )}
+                          فتح التطبيق
+                        </button>
+                      )}
                       <button
                         onClick={() => handleToggle(app)}
                         disabled={busy}
