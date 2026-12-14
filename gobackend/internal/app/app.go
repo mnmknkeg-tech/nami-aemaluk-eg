@@ -538,6 +538,7 @@ func New(cfg *config.Config) (*App, error) {
 		cartEventHandler:         cartEventHandler,
 		measurementHandler:       measurementHandler,
 		appsHandler:              appsHandler,
+		externalHandler:          externalHandler,
 		portalHandler:            portalHandler,
 		financeHandler:           financeHandler,
 		dashboardHandler:         dashboardHandler,
