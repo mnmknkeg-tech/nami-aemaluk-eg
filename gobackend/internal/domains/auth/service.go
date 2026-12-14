@@ -86,7 +86,11 @@ func (s *Service) Signup(ctx context.Context, req SignupRequest, meta RequestMet
 			return nil, err
 		}
 		if existingPhone != nil {
-			return nil, errors.Conflict("phone_already_exists", "رقم الموبايل مسجل بالفعل — سجل دخول أو جرب رقم تاني")
+			if existingPhone.DeactivatedAt != nil {
+				return nil, errors.Conflict("phone_held_by_deactivated_account",
+					"الرقم مرتبط بحساب معطل — سجّل دخول بنفس الرقم لاستعادة الحساب أو جرب رقم تاني")
+			}
+			return nil, errors.Conflict("phone_already_exists", "رقم الموبايل مسجل بالفعل — سجل دخول بنفس الرقم وكلمة السر، أو جرب رقم تاني")
 		}
 	}
 
@@ -149,7 +153,17 @@ func (s *Service) Signup(ctx context.Context, req SignupRequest, meta RequestMet
 		}
 	}
 
-	return s.issueAuthResponse(ctx, *created, meta)
+	result, err := s.issueAuthResponse(ctx, *created, meta)
+	if err != nil {
+		// مقاصة الشبح: المستخدم أُنشئ لكن إصدار التوكنات فشل — من غير الحذف
+		// يظل صف يحتجز الرقم ويردّ كل محاولة لاحقة بـ"مسجل بالفعل".
+		if derr := s.repo.DeleteByID(ctx, created.ID); derr != nil {
+			logger.Global().Warn("signup rollback: ghost user delete failed",
+				zap.String("userId", created.ID), zap.Error(derr))
+		}
+		return nil, err
+	}
+	return result, nil
 }
 
 // Login authenticates a user. On success it returns a LoginResult carrying the

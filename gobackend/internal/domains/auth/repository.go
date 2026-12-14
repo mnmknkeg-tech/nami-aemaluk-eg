@@ -203,6 +203,15 @@ func (r *Repository) FindByPhone(ctx context.Context, phone string) (*User, erro
 	return scanUser(row)
 }
 
+// DeleteByID hard-deletes a user. Used as the signup compensating action:
+// when token issuance fails after the insert, the ghost row would otherwise
+// hold the phone and answer every retry with "phone_already_exists".
+// Refresh tokens and auth events carry no FK to users, so this stays clean.
+func (r *Repository) DeleteByID(ctx context.Context, id string) error {
+	_, err := r.pool.Exec(ctx, `DELETE FROM users WHERE id = $1`, id)
+	return err
+}
+
 // FindByID returns a user by ID.
 func (r *Repository) FindByID(ctx context.Context, id string) (*User, error) {
 	query := `
