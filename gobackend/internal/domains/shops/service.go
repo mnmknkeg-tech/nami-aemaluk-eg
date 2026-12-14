@@ -49,7 +49,10 @@ func (s *Service) CreateShop(ctx context.Context, ownerID string, req CreateShop
         }
         if existing != nil {
                 if s.cfg.IsProduction() {
-                        return nil, errors.Conflict("owner_already_has_shop", "المستخدم لديه متجر بالفعل")
+                        // Idempotent retry: signup now provisions the shop itself,
+                        // and a retried wizard submit must not dead-end the merchant
+                        // with "لديه متجر بالفعل" — the existing shop IS the answer.
+                        return existing, nil
                 }
                 // In development update the existing shop name/description only.
                 updated, err := s.repo.UpdateSettings(ctx, existing.ID, map[string]any{
@@ -147,6 +150,41 @@ func (s *Service) CreateShop(ctx context.Context, ownerID string, req CreateShop
         logger.Global().Info("shop created", zap.String("shop_id", created.ID), zap.String("owner_id", ownerID))
         s.invalidatePublicList()
         return created, nil
+}
+
+// ProvisionFromSignup creates the shop straight from the merchant-signup
+// payload — the auth domain calls it so ONE request yields account + shop.
+// Fields fall back to the owner's data when the wizard skipped them.
+func (s *Service) ProvisionFromSignup(ctx context.Context, ownerID string, req auth.SignupRequest) (*Shop, error) {
+        name := strings.TrimSpace(req.ShopName)
+        if name == "" {
+                name = strings.TrimSpace(req.Name)
+        }
+        category := strings.ToUpper(strings.TrimSpace(req.Category))
+        if category == "" {
+                category = string(ShopCategoryOther)
+        }
+        phone := strings.TrimSpace(req.ShopPhone)
+        if phone == "" {
+                phone = req.Phone
+        }
+        return s.CreateShop(ctx, ownerID, CreateShopRequest{
+                Name:            name,
+                Category:        category,
+                Phone:           phone,
+                Email:           req.ShopEmail,
+                Description:     req.ShopDescription,
+                AddressDetailed: req.AddressDetailed,
+                Governorate:     req.Governorate,
+                City:            req.City,
+                OpeningHours:    req.OpeningHours,
+                Activity:        req.Activity,
+                ActivityID:      req.ActivityID,
+                EnabledModules:  req.EnabledModules,
+                Specialties:     req.Specialties,
+                ModuleFeatures:  req.ModuleConfig,
+                LayoutConfig:    req.LayoutConfig,
+        })
 }
 
 // GetMyShop returns the shop associated with the authenticated user.

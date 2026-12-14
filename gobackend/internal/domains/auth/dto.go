@@ -75,14 +75,16 @@ type SignupRequest struct {
 	ModuleConfig   any      `json:"moduleConfig,omitempty"`
 
 	// Shop fields
-	ShopName        string `json:"shopName,omitempty"`
-	ShopPhone       string `json:"shopPhone,omitempty"`
-	ShopEmail       string `json:"shopEmail,omitempty"`
-	Governorate     string `json:"governorate,omitempty"`
-	City            string `json:"city,omitempty"`
-	AddressDetailed string `json:"addressDetailed,omitempty"`
-	ShopDescription string `json:"shopDescription,omitempty"`
-	OpeningHours    string `json:"openingHours,omitempty"`
+	ShopName        string         `json:"shopName,omitempty"`
+	ShopPhone       string         `json:"shopPhone,omitempty"`
+	ShopEmail       string         `json:"shopEmail,omitempty"`
+	Governorate     string         `json:"governorate,omitempty"`
+	City            string         `json:"city,omitempty"`
+	AddressDetailed string         `json:"addressDetailed,omitempty"`
+	ShopDescription string         `json:"shopDescription,omitempty"`
+	OpeningHours    string         `json:"openingHours,omitempty"`
+	Activity        string         `json:"activity,omitempty"`
+	LayoutConfig    map[string]any `json:"layoutConfig,omitempty"`
 }
 
 // LoginRequest represents the login payload. Identity is either the Egyptian

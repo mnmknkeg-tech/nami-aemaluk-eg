@@ -80,7 +80,6 @@ function SignupContent() {
     openingHours: '',
   });
   /** Shop coordinates picked on the map — sent with the shop payload. */
-  const [shopCoords, setShopCoords] = useState<{ lat: number; lng: number } | null>(null);
   /** كود الدولة المختار لرقم الموبايل (و هاتف المتجر) */
   const [dialCode, setDialCode] = useState('+20');
 
@@ -213,7 +212,15 @@ function SignupContent() {
     setError('');
 
     try {
-      // 1) إنشاء حساب التاجر عبر البروكسي الداخلي
+      // 1) تجهيز بيانات الأقسام والتخصصات قبل الطلب — كل حاجة في call واحد
+      const resolvedModules = Array.from(finalModules);
+      const chosenSpecialties = specialtiesFromAnswers(questions, answers);
+      const activitySpecialties = selectedActivity.specialties || [];
+      const finalSpecialties = Array.from(new Set([...chosenSpecialties, ...activitySpecialties]));
+      const shopCategory = (selectedActivity.category || 'RETAIL').toUpperCase();
+
+      // 2) إنشاء الحساب والمحل في طلب واحد — الباكند بيعرض المحل تلقائيًا من
+      //    نفس الـ payload، فمفيش خطوة تانية ممكن تفشل وتسيبك من غير محل
       //    الباك اند بيشترط: role بحروف كبيرة (MERCHANT) + رقم موبايل بصيغة E.164
       const signupRes = await fetch('/api/v1/auth/signup', {
         method: 'POST',
@@ -227,6 +234,35 @@ function SignupContent() {
           password: formData.password,
           phone: merchantPhone,
           role: 'MERCHANT',
+          // بيانات المحل — بتتعرض تلقائيًا مع التسجيل
+          shopName: formData.shopName,
+          shopPhone: finalShopPhone || merchantPhone,
+          shopEmail: formData.email,
+          shopDescription: formData.shopDescription,
+          governorate: formData.governorate,
+          city: formData.city,
+          addressDetailed: formData.addressDetailed,
+          openingHours: formData.openingHours,
+          category: shopCategory,
+          activityId: selectedActivity.id,
+          activity: selectedActivity.title,
+          enabledModules: resolvedModules,
+          specialties: finalSpecialties,
+          layoutConfig: {
+            enabledModules: resolvedModules,
+            enabledFeatures: dashboardEnabledFeatures(resolvedModules),
+            onboarding: { skipped, answers },
+          },
+          moduleConfig: MODULE_DEFINITIONS.filter((m) => resolvedModules.includes(m.id)).map(
+            (m) => ({
+              moduleId: m.id,
+              features: m.features.map((f) => ({
+                id: f.id,
+                label: f.label,
+                enabled: f.defaultEnabled !== false,
+              })),
+            })
+          ),
         }),
       });
 
@@ -235,72 +271,7 @@ function SignupContent() {
         throw new Error(signupData?.message || 'فشل إنشاء الحساب، تأكد من البيانات');
       }
 
-      const accessToken =
-        signupData?.data?.accessToken ||
-        signupData?.data?.token?.accessToken ||
-        signupData?.accessToken ||
-        signupData?.token?.accessToken ||
-        '';
-
-      // 2) تجهيز بيانات الأقسام والتخصصات
-      const resolvedModules = Array.from(finalModules);
-      const chosenSpecialties = specialtiesFromAnswers(questions, answers);
-      const activitySpecialties = selectedActivity.specialties || [];
-      const finalSpecialties = Array.from(new Set([...chosenSpecialties, ...activitySpecialties]));
-
-      const shopCategory = (selectedActivity.category || 'RETAIL').toUpperCase();
-      const shopPayload = {
-        name: formData.shopName,
-        category: shopCategory,
-        phone: finalShopPhone || merchantPhone,
-        governorate: formData.governorate,
-        city: formData.city,
-        addressDetailed: formData.addressDetailed,
-        shopDescription: formData.shopDescription,
-        openingHours: formData.openingHours,
-        latitude: shopCoords?.lat,
-        longitude: shopCoords?.lng,
-        locationSource: shopCoords ? 'map' : undefined,
-        mapLabel: shopCoords ? 'موقع المتجر على الخريطة' : undefined,
-        activityId: selectedActivity.id,
-        activity: selectedActivity.title,
-        enabledModules: resolvedModules,
-        specialties: finalSpecialties,
-        layoutConfig: {
-          enabledModules: resolvedModules,
-          enabledFeatures: dashboardEnabledFeatures(resolvedModules),
-          onboarding: { skipped, answers },
-        },
-        moduleFeatures: MODULE_DEFINITIONS.filter((m) => resolvedModules.includes(m.id)).map(
-          (m) => ({
-            moduleId: m.id,
-            features: m.features.map((f) => ({
-              id: f.id,
-              label: f.label,
-              enabled: f.defaultEnabled !== false,
-            })),
-          })
-        ),
-      };
-
-      // 3) إنشاء المتجر
-      const shopRes = await fetch('/api/v1/shops', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'X-App-Scope': 'dashboard',
-          ...(accessToken ? { Authorization: `Bearer ${accessToken}` } : {}),
-        },
-        body: JSON.stringify(shopPayload),
-      });
-
-      if (!shopRes.ok) {
-        const shopErr = await shopRes.json().catch(() => null);
-        console.error('Shop creation error:', shopErr);
-        throw new Error(shopErr?.message || 'فشل إنشاء المتجر، يرجى مراجعة البيانات');
-      }
-
-      // 4) تسجيل الدخول التلقائي في نفس الأصل (dashboard-web) لتعيين الكوكيز
+      // 3) تسجيل الدخول التلقائي في نفس الأصل (dashboard-web) لتعيين الكوكيز
       try {
         await login(formData.email, formData.password);
       } catch (logErr) {

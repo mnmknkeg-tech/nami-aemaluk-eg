@@ -291,6 +291,15 @@ func New(cfg *config.Config) (*App, error) {
 		shopsSvc := shops.NewService(cfg, shopsRepo, appMailer, notificationSvc, hotReadCache)
 		shopsHandler = shops.NewHandler(shopsSvc, cfg)
 
+		// Single-call merchant onboarding: the signup request provisions the
+		// shop itself (fields the signup wizard already collects), instead of
+		// a second POST /shops call whose failure stranded merchants without
+		// a shop — and whose retry then hit "phone_already_exists".
+		authSvc.SetShopProvisioner(func(ctx context.Context, ownerID string, req auth.SignupRequest) error {
+			_, err := shopsSvc.ProvisionFromSignup(ctx, ownerID, req)
+			return err
+		})
+
 		productsRepo := products.NewRepository(pool)
 		productsSvc := products.NewService(productsRepo, compressionService, hotReadCache)
 		productsHandler = products.NewHandler(productsSvc, cfg)

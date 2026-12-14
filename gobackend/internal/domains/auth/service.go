@@ -32,7 +32,19 @@ type Service struct {
 	mailer   mailer.Mailer
 	jobs     *jobs.Client
 	sessions *session.Store
+
+	shopProvisioner ShopProvisioner
 }
+
+// ShopProvisioner creates the merchant's shop from the signup payload.
+// The shops domain implements it (wired in app.go) so a merchant signup
+// lands with a ready shop in ONE request — the old two-call flow stranded
+// users without a shop whenever the second call failed, and retrying the
+// signup then answered "phone_already_exists" with no way forward.
+type ShopProvisioner func(ctx context.Context, ownerID string, req SignupRequest) error
+
+// SetShopProvisioner wires the optional shop auto-provisioning hook.
+func (s *Service) SetShopProvisioner(p ShopProvisioner) { s.shopProvisioner = p }
 
 // NewService creates the auth service. jobsClient is optional; when provided,
 // verification/reset emails are enqueued for the background worker instead of
@@ -163,6 +175,17 @@ func (s *Service) Signup(ctx context.Context, req SignupRequest, meta RequestMet
 		}
 		return nil, err
 	}
+
+	// Single-call merchant onboarding: the shop is provisioned from the same
+	// signup payload. Non-fatal by design — the account is already live and
+	// the merchant can finish the shop from the onboarding wizard.
+	if role == RoleMerchant && s.shopProvisioner != nil {
+		if perr := s.shopProvisioner(ctx, created.ID, req); perr != nil {
+			logger.Global().Warn("auto shop provisioning failed — merchant can retry via onboarding",
+				zap.String("userId", created.ID), zap.Error(perr))
+		}
+	}
+
 	return result, nil
 }
 
