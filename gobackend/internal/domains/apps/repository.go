@@ -21,7 +21,18 @@ func NewRepository(pool *db.Pool) *Repository {
 	return &Repository{pool: pool}
 }
 
-const appColumns = "id, key, name, description, version, kind, launch_url, permissions, hooks, created_at, updated_at"
+// COALESCE every nullable text/jsonb column so a legacy row carrying NULLs
+// (the 000060 image-editor seed ships hooks = NULL) can never fail the
+// shared scan — one bad row used to 500 the whole marketplace. Column order
+// matches scanApp.
+const appColumns = `id, key, name,
+	COALESCE(description, '')          AS description,
+	COALESCE(version, '')              AS version,
+	COALESCE(kind, 'internal')         AS kind,
+	COALESCE(launch_url, '')           AS launch_url,
+	COALESCE(permissions, '[]'::jsonb) AS permissions,
+	COALESCE(hooks, '[]'::jsonb)       AS hooks,
+	created_at, updated_at`
 
 // ListApps returns all apps.
 func (r *Repository) ListApps(ctx context.Context) ([]App, error) {
