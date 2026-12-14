@@ -219,6 +219,40 @@ function SignupContent() {
       const finalSpecialties = Array.from(new Set([...chosenSpecialties, ...activitySpecialties]));
       const shopCategory = (selectedActivity.category || 'RETAIL').toUpperCase();
 
+      // بيانات المحل المشتركة — تتحمّل مع التسجيل (عرض تلقائي) وتخدم كذلك
+      // مسار إكمال حساب موجود (لما التسجيل يرد "مسجل بالفعل").
+      const shopLayoutConfig = {
+        enabledModules: resolvedModules,
+        enabledFeatures: dashboardEnabledFeatures(resolvedModules),
+        onboarding: { skipped, answers },
+      };
+      const shopModulesPayload = MODULE_DEFINITIONS.filter((m) => resolvedModules.includes(m.id)).map(
+        (m) => ({
+          moduleId: m.id,
+          features: m.features.map((f) => ({
+            id: f.id,
+            label: f.label,
+            enabled: f.defaultEnabled !== false,
+          })),
+        })
+      );
+      const shopPayload = {
+        name: formData.shopName,
+        category: shopCategory,
+        phone: finalShopPhone || merchantPhone,
+        governorate: formData.governorate,
+        city: formData.city,
+        addressDetailed: formData.addressDetailed,
+        shopDescription: formData.shopDescription,
+        openingHours: formData.openingHours,
+        activityId: selectedActivity.id,
+        activity: selectedActivity.title,
+        enabledModules: resolvedModules,
+        specialties: finalSpecialties,
+        layoutConfig: shopLayoutConfig,
+        moduleFeatures: shopModulesPayload,
+      };
+
       // 2) إنشاء الحساب والمحل في طلب واحد — الباكند بيعرض المحل تلقائيًا من
       //    نفس الـ payload، فمفيش خطوة تانية ممكن تفشل وتسيبك من غير محل
       //    الباك اند بيشترط: role بحروف كبيرة (MERCHANT) + رقم موبايل بصيغة E.164
@@ -248,30 +282,62 @@ function SignupContent() {
           activity: selectedActivity.title,
           enabledModules: resolvedModules,
           specialties: finalSpecialties,
-          layoutConfig: {
-            enabledModules: resolvedModules,
-            enabledFeatures: dashboardEnabledFeatures(resolvedModules),
-            onboarding: { skipped, answers },
-          },
-          moduleConfig: MODULE_DEFINITIONS.filter((m) => resolvedModules.includes(m.id)).map(
-            (m) => ({
-              moduleId: m.id,
-              features: m.features.map((f) => ({
-                id: f.id,
-                label: f.label,
-                enabled: f.defaultEnabled !== false,
-              })),
-            })
-          ),
+          layoutConfig: shopLayoutConfig,
+          moduleConfig: shopModulesPayload,
         }),
       });
 
       const signupData = await signupRes.json().catch(() => null);
+      let resumedAccount = false;
       if (!signupRes.ok) {
-        throw new Error(signupData?.message || 'فشل إنشاء الحساب، تأكد من البيانات');
+        // الحساب موجود مسبقًا؟ (محاولة سابقة اكتملت نصًا: حساب بدون محل) —
+        // نكمل الأونبوردنج بدل ما نعلق على "مسجل بالفعل": دخول بنفس البيانات
+        // ثم إنشاء المحل. أي سبب تاني للفشل يظهر كخطأ عادي.
+        const errCode = String(signupData?.error || '');
+        const alreadyExists =
+          signupRes.status === 409 &&
+          (errCode === 'phone_already_exists' || errCode === 'email_exists');
+        if (!alreadyExists) {
+          throw new Error(signupData?.message || 'فشل إنشاء الحساب، تأكد من البيانات');
+        }
+        try {
+          await login(formData.email, formData.password);
+          resumedAccount = true;
+        } catch {
+          throw new Error(
+            'هذا الحساب موجود بالفعل وسجل الدخول فشل — تأكد من كلمة السر أو استخدم "نسيت كلمة السر"، وبعدها أكمل من هنا لإنشاء متجرك.'
+          );
+        }
       }
 
-      // 3) تسجيل الدخول التلقائي في نفس الأصل (dashboard-web) لتعيين الكوكيز
+      // 3) للمسار الجديد: الباكند عرض المحل تلقائيًا مع التسجيل. لمسار إكمال
+      //    حساب قديم: ننشئ المحل الآن (آمن للتكرار — بيرجع الموجود لو موجود).
+      if (resumedAccount) {
+        const meData = await fetch('/api/v1/shops/me', {
+          headers: { 'X-App-Scope': 'dashboard' },
+          cache: 'no-store',
+        })
+          .then((r) => r.json().catch(() => null))
+          .catch(() => null);
+        const existingShopId = meData?.data?.id || meData?.id;
+        if (!existingShopId) {
+          const shopRes = await fetch('/api/v1/shops', {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              'X-App-Scope': 'dashboard',
+            },
+            body: JSON.stringify(shopPayload),
+          });
+          if (!shopRes.ok) {
+            const shopErr = await shopRes.json().catch(() => null);
+            console.error('Shop creation error:', shopErr);
+            throw new Error(shopErr?.message || 'فشل إنشاء المتجر، يرجى مراجعة البيانات');
+          }
+        }
+      }
+
+      // 4) تسجيل الدخول التلقائي في نفس الأصل (dashboard-web) لتعيين الكوكيز
       try {
         await login(formData.email, formData.password);
       } catch (logErr) {
