@@ -278,6 +278,16 @@ func (p *Pool) MigrateUp() error {
 	if err != nil {
 		return fmt.Errorf("create migrator: %w", err)
 	}
+	// Self-heal a dirty flag left by a crashed or racing boot: two replicas
+	// migrating concurrently can interleave the version/dirty writes, wedging
+	// every future deploy behind "Dirty database version N". All migrations
+	// are written idempotent (IF NOT EXISTS / DO blocks), so re-running the
+	// flagged version is safe.
+	if v, dirty, verr := m.Version(); verr == nil && dirty {
+		if ferr := m.Force(int(v)); ferr != nil {
+			return fmt.Errorf("migrate force (dirty version %d): %w", v, ferr)
+		}
+	}
 	if err := m.Up(); err != nil && !errors.Is(err, migrate.ErrNoChange) {
 		return fmt.Errorf("migrate up: %w", err)
 	}
