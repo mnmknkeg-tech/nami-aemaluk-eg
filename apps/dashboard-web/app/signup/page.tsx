@@ -79,12 +79,10 @@ function SignupContent() {
     shopDescription: '',
     openingHours: '',
   });
-  /** Shop coordinates picked on the map — sent with the shop payload. */
   /** كود الدولة المختار لرقم الموبايل (و هاتف المتجر) */
   const [dialCode, setDialCode] = useState('+20');
 
   const handleLocationResolved = (loc: ResolvedShopLocation) => {
-    setShopCoords({ lat: loc.lat, lng: loc.lng });
     setFormData((p) => ({
       ...p,
       governorate: loc.governorate || p.governorate,
