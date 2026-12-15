@@ -28,4 +28,14 @@ ALTER TABLE external_menu_links ENABLE ROW LEVEL SECURITY;
 -- Remember which dashboard shop a tables merchant belongs to. The worker
 -- writes it during SSO launch; the order-push path reads it to know where
 -- the order belongs.
-ALTER TABLE store_settings ADD COLUMN IF NOT EXISTS ray_shop_id TEXT;
+--
+-- store_settings belongs to the tables app's own schema (same Supabase
+-- database): it exists on the production database but not on a fresh
+-- disposable database (CI), so the ALTER is best-effort — 000109 self-heals
+-- and runtime writes would surface any real gap loudly instead.
+DO $$
+BEGIN
+    ALTER TABLE store_settings ADD COLUMN IF NOT EXISTS ray_shop_id TEXT;
+EXCEPTION WHEN OTHERS THEN
+    RAISE NOTICE 'store_settings.ray_shop_id skipped: %', SQLERRM;
+END $$;
