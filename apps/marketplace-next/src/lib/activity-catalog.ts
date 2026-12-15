@@ -152,7 +152,7 @@ export const MARKET_ACTIVITIES: MarketActivity[] = [
     id: 'clinics',
     label: { ar: 'عيادات ومراكز طبية', en: 'Clinics' },
     image: '/images/activities/clinic.jpg',
-    query: 'حجوزات ومواعيد',
+    query: 'حجوزات ومواعيد,برنامج إدارة الحجوزات',
     mode: 'booking',
     group: 'health',
     quoteCta: { ar: 'احجز موعد', en: 'Book appointment' },

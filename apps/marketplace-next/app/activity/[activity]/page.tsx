@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { Package, ArrowLeft, Store } from 'lucide-react';
 import { getProductsByActivity, getShops } from '@/lib/services';
 import { ProductCard } from '@/components/ProductCard';
+import { ShopCard } from '@/components/ShopCard';
 import { activities, getMarketActivity, VISIBLE_ACTIVITIES } from '@/lib/config';
 import { getActivityTheme, ACTIVITY_GROUP_LABELS } from '@/lib/activity-catalog';
 import { SectionHeader } from '@/components/SectionHeader';
@@ -50,7 +51,10 @@ export default async function ActivityPage({ params }: Props) {
 
   // عدد المتاجر الفعلي في القسم (الـ query ممكن يكون فيه أكثر من نشاط).
   const activityKeys = (config?.query ?? activity).split(',').map((q) => q.trim());
-  const shopCount = shops.filter((s) => s.activity && activityKeys.includes(s.activity)).length;
+  // المتاجر المطابقة للقسم — بتتععرض ككروت متاجر حتى لو مفيش منتجات منشورة،
+  // عشان المتجر اللي اختار نشاطه يظهر في القسم من أول لحظة.
+  const matchingShops = shops.filter((s) => s.activity && activityKeys.includes(s.activity));
+  const shopCount = matchingShops.length;
 
   // أقسام نفس المجموعة — سهولة التنقل مع الحفاظ على هوية كل قسم.
   const siblingActivities = config
@@ -155,7 +159,33 @@ export default async function ActivityPage({ params }: Props) {
             />
           ))}
         </div>
-      ) : (
+      ) : null}
+
+      {/* ===== متاجر القسم — بتظهر حتى لو المنتجات لسه متضافتش =====
+          المتجر اللي اختار نشاطه من لوحة التاجر لازم يبان في القسم فورًا،
+          مش بس لما ينزل منتجاته. */}
+      {matchingShops.length > 0 && (
+        <div className={products.length > 0 ? 'mt-10 md:mt-14' : ''}>
+          <SectionHeader
+            kicker={groupLabel}
+            title={`متاجر ${label}`}
+            subtitle={
+              products.length > 0
+                ? 'المتاجر المتخصصة في القسم'
+                : 'المتاجر المسجّلة في القسم — منتجاتها قيد التحضير'
+            }
+            icon={<Store className="w-5 h-5" />}
+            accent={theme.accent}
+          />
+          <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4 md:gap-6">
+            {matchingShops.map((s) => (
+              <ShopCard key={s.id} shop={s} />
+            ))}
+          </div>
+        </div>
+      )}
+
+      {products.length === 0 && matchingShops.length === 0 && (
         <div className="text-center py-20 rounded-3xl border border-dashed border-slate-200 dark:border-slate-800 bg-slate-50/60 dark:bg-slate-900/40">
           <span
             className="w-16 h-16 rounded-3xl flex items-center justify-center mx-auto mb-4"
