@@ -66,18 +66,34 @@ import {
   todayLong,
   UUID_RE,
 } from './_overview/helpers';
-import {
-  Card,
-  DeltaInline,
-  Empty,
-  MotionCard,
-  PerformanceAreaChart,
-  SectionHead,
-  SectionHideButton,
-  Skeleton,
-  Sparkline,
-  StatusDonut,
-} from './_overview/ui';
+// ui.tsx يستورد framer-motion وrecharts على المستوى العلوي — كل مكوناته هنا
+// client-only بـ ssr:false عشان تخرج من باندل سيرفر الـ Worker (حد startup
+// CPU على Cloudflare = 400ms والنشر كان بيفشل بـ "Script startup exceeded CPU").
+import dynamic from 'next/dynamic';
+
+const Card = dynamic(() => import('./_overview/ui').then((m) => m.Card), { ssr: false });
+const DeltaInline = dynamic(() => import('./_overview/ui').then((m) => m.DeltaInline), {
+  ssr: false,
+});
+const Empty = dynamic(() => import('./_overview/ui').then((m) => m.Empty), { ssr: false });
+const MotionCard = dynamic(() => import('./_overview/ui').then((m) => m.MotionCard), {
+  ssr: false,
+});
+const PerformanceAreaChart = dynamic(
+  () => import('./_overview/ui').then((m) => m.PerformanceAreaChart),
+  { ssr: false }
+);
+const SectionHead = dynamic(() => import('./_overview/ui').then((m) => m.SectionHead), {
+  ssr: false,
+});
+const SectionHideButton = dynamic(() => import('./_overview/ui').then((m) => m.SectionHideButton), {
+  ssr: false,
+});
+const Skeleton = dynamic(() => import('./_overview/ui').then((m) => m.Skeleton), { ssr: false });
+const Sparkline = dynamic(() => import('./_overview/ui').then((m) => m.Sparkline), { ssr: false });
+const StatusDonut = dynamic(() => import('./_overview/ui').then((m) => m.StatusDonut), {
+  ssr: false,
+});
 import { useOverviewSections } from './_overview/useSections';
 import { OVERVIEW_SECTIONS } from './_overview/prefs';
 import { buildKpis, buildStatusDistribution, buildCombinedActivities } from './_lib';

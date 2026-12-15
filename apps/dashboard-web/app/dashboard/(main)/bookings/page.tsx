@@ -68,17 +68,37 @@ import {
   normNameKey,
   ensureBookingCustomers,
 } from './shared';
-import { MonthCalendarView } from './MonthCalendarView';
+import dynamic from 'next/dynamic';
 import { TimeGrid } from './TimeGrid';
 import { WeekCalendarView } from './WeekCalendarView';
-import { DayCalendarView } from './DayCalendarView';
-import { AgendaView } from './AgendaView';
-import { YearCalendarView } from './YearCalendarView';
-import { BookingsTableView } from './BookingsTableView';
 import { AddBookingModal } from './AddBookingModal';
-import { BookingDetailModal } from './BookingDetailModal';
-import { QueueTodayPanel } from './QueueTodayPanel';
-import { printBookingInvoice } from './printBookingInvoice';
+
+// المكوّنات الثقيلة (framer-motion على المستوى العلوي) — client-only بـ ssr:false
+// عشان تخرج من باندل سيرفر الـ Worker ولا تُنفَّذ عند الإقلاع (حد startup CPU
+// على Cloudflare = 400ms، والنشر كان بيفشل بـ "Script startup exceeded CPU").
+const MonthCalendarView = dynamic(
+  () => import('./MonthCalendarView').then((m) => m.MonthCalendarView),
+  { ssr: false }
+);
+const DayCalendarView = dynamic(() => import('./DayCalendarView').then((m) => m.DayCalendarView), {
+  ssr: false,
+});
+const AgendaView = dynamic(() => import('./AgendaView').then((m) => m.AgendaView), { ssr: false });
+const YearCalendarView = dynamic(
+  () => import('./YearCalendarView').then((m) => m.YearCalendarView),
+  { ssr: false }
+);
+const BookingsTableView = dynamic(
+  () => import('./BookingsTableView').then((m) => m.BookingsTableView),
+  { ssr: false }
+);
+const BookingDetailModal = dynamic(
+  () => import('./BookingDetailModal').then((m) => m.BookingDetailModal),
+  { ssr: false }
+);
+const QueueTodayPanel = dynamic(() => import('./QueueTodayPanel').then((m) => m.QueueTodayPanel), {
+  ssr: false,
+});
 
 /* ============================================================
  * Main Page Component
@@ -594,7 +614,9 @@ function BookingsMainContent() {
             bookings={bookings}
             typeOptions={enabledActivities}
             onSelectBooking={(b) => setSelectedBooking(b)}
-            onPrint={(b) => printBookingInvoice(b, shopName)}
+            onPrint={(b) => {
+              void import('./printBookingInvoice').then((m) => m.printBookingInvoice(b, shopName));
+            }}
           />
         ) : (
           <AgendaView
