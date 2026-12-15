@@ -24,8 +24,8 @@ import {
   CheckCircle2,
 } from 'lucide-react';
 import { useSearchParams } from 'next/navigation';
+import dynamic from 'next/dynamic';
 import { apiRequest } from '@/lib/auth';
-import { BUSINESS_ACTIVITY_GROUPS } from '@/lib/activities';
 import { useToast } from '@/components/settings/ToastProvider';
 import AdminModal from '@/components/admin/AdminModal';
 import {
@@ -62,17 +62,9 @@ import {
   formatPhone,
 } from './_lib';
 
-// فئات المتاجر — نفس قيم Postgres enum "ShopCategory"
-const CATEGORY_OPTIONS: { value: string; label: string }[] = [
-  { value: 'RETAIL', label: 'تجزئة / محلات' },
-  { value: 'RESTAURANT', label: 'مطاعم وأغذية' },
-  { value: 'SERVICE', label: 'خدمات' },
-  { value: 'ELECTRONICS', label: 'إلكترونيات' },
-  { value: 'FASHION', label: 'أزياء وملابس' },
-  { value: 'FOOD', label: 'أطعمة وتموين' },
-  { value: 'HEALTH', label: 'صحة وطبية' },
-  { value: 'OTHER', label: 'أخرى' },
-];
+// محرر النشاط والفئة — client-only بالكامل (ssr:false) عشان الـ catalog
+// الكبير ما يدخلش في باندل سيرفر الـ Worker (حد startup CPU على Cloudflare)
+const ActivityEditor = dynamic(() => import('./ActivityEditor'), { ssr: false });
 
 function ShopsContent() {
   const { toast } = useToast();
@@ -98,11 +90,6 @@ function ShopsContent() {
   const [newLoading, setNewLoading] = useState(false);
   const [newLoaded, setNewLoaded] = useState(false);
   const [daysFilter, setDaysFilter] = useState<'3' | '7' | '30' | 'all'>('3');
-
-  // ── محرر النشاط والفئة — بيحدد أقسام المتجر في تطبيق من مكانك ──
-  const [editActivity, setEditActivity] = useState('');
-  const [editCategory, setEditCategory] = useState('');
-  const [savingActivity, setSavingActivity] = useState(false);
 
   useEffect(() => {
     const t = String(searchParams?.get('tab') || '')
@@ -316,35 +303,6 @@ function ShopsContent() {
       toast({ title: String(e?.message || 'فشل تنفيذ العملية'), variant: 'destructive' });
     } finally {
       setActionId('');
-    }
-  };
-
-  // مزامنة محرر النشاط/الفئة مع بيانات المتجر المفتوح حاليًا
-  const editorShop = selectedShopDetails || selectedShop;
-  useEffect(() => {
-    setEditActivity(String(editorShop?.activity || ''));
-    setEditCategory(String(editorShop?.category || ''));
-  }, [editorShop, detailsOpen]);
-
-  // حفظ النشاط والفئة من الأدمن — بيحدد قسم المتجر في تطبيق من مكانك
-  const saveShopActivity = async () => {
-    const id = String(selected?.id || '').trim();
-    if (!id) return;
-    setSavingActivity(true);
-    try {
-      await apiRequest(`/shops/${id}`, {
-        method: 'PATCH',
-        body: JSON.stringify({ activity: editActivity.trim(), category: editCategory }),
-      });
-      toast({
-        title: 'تم تحديث النشاط — هيظهر في أقسام التطبيق خلال دقائق',
-        variant: 'success',
-      });
-      await refreshAll(id);
-    } catch (e: any) {
-      toast({ title: String(e?.message || 'فشل تحديث النشاط'), variant: 'destructive' });
-    } finally {
-      setSavingActivity(false);
     }
   };
 
@@ -1102,61 +1060,11 @@ function ShopsContent() {
               ))}
             </div>
 
-            {/* النشاط والفئة — تحكم الأدمن في أقسام تطبيق من مكانك */}
-            <div className="rounded-3xl border border-cyan-200 bg-cyan-50/40 p-5">
-              <div className="text-slate-900 font-black flex items-center gap-2 justify-end">
-                <Edit size={16} /> النشاط والفئة — أقسام المتجر في التطبيق
-              </div>
-              <p className="text-[11px] font-bold text-slate-500 mt-2 leading-relaxed">
-                النشاط هو اللي بيحدد قسم المتجر في تطبيق «من مكانك» — مثلاً «حجوزات ومواعيد» بيظهر
-                في عيادات ومراكز طبية، و«صيدلية / مستحضرات» في قسم الصيدلية. التغيير بيتطبق على
-                الأقسام خلال ٥ دقايق تقريبًا، والمتجر كمان لازم يكون عليه منتجات منشورة للتطبيق.
-              </p>
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-3 mt-4">
-                <label className="block text-right">
-                  <span className="text-slate-500 text-xs font-black">النشاط</span>
-                  <select
-                    value={editActivity}
-                    onChange={(e) => setEditActivity(e.target.value)}
-                    className="w-full mt-1.5 px-4 py-3 rounded-2xl border border-slate-200 bg-white text-sm font-black text-slate-800 focus:outline-none focus:ring-2 focus:ring-cyan-500/30"
-                  >
-                    <option value="">— بدون نشاط محدد —</option>
-                    {BUSINESS_ACTIVITY_GROUPS.map((group) => (
-                      <optgroup key={group.id} label={group.title}>
-                        {group.activities.map((activityItem) => (
-                          <option key={activityItem.id} value={activityItem.title}>
-                            {activityItem.title}
-                          </option>
-                        ))}
-                      </optgroup>
-                    ))}
-                  </select>
-                </label>
-                <label className="block text-right">
-                  <span className="text-slate-500 text-xs font-black">الفئة</span>
-                  <select
-                    value={editCategory}
-                    onChange={(e) => setEditCategory(e.target.value)}
-                    className="w-full mt-1.5 px-4 py-3 rounded-2xl border border-slate-200 bg-white text-sm font-black text-slate-800 focus:outline-none focus:ring-2 focus:ring-cyan-500/30"
-                  >
-                    {CATEGORY_OPTIONS.map((option) => (
-                      <option key={option.value} value={option.value}>
-                        {option.label}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-              </div>
-              <div className="flex justify-start mt-4">
-                <button
-                  disabled={savingActivity || !editCategory}
-                  onClick={saveShopActivity}
-                  className={BTN_SUCCESS}
-                >
-                  {savingActivity ? <Spinner /> : <Check size={16} />} حفظ النشاط والفئة
-                </button>
-              </div>
-            </div>
+            {/* النشاط والفئة — تحكم الأدمن في أقسام تطبيق من مكانك (client-only) */}
+            <ActivityEditor
+              shop={selected}
+              onSaved={() => refreshAll(String(selected?.id || ''))}
+            />
 
             <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
               <div className="rounded-3xl border border-slate-200 bg-slate-50 p-5">
