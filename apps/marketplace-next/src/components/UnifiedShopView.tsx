@@ -13,7 +13,7 @@ import {
   Star,
   Store,
 } from 'lucide-react';
-import type { Shop, Product } from '@/lib/services';
+import { getShopAppBranding, type Shop, type Product } from '@/lib/services';
 import { ShopProducts } from '@/components/ShopProducts';
 import { ShopCard } from '@/components/ShopCard';
 import {
@@ -56,9 +56,12 @@ export function UnifiedShopView({
   const router = useRouter();
 
   const design = (shop.pageDesign || {}) as Record<string, any>;
-  const bannerUrl: string | undefined = design.bannerUrl || shop.coverImage || shop.banner;
+  const appBranding = getShopAppBranding(shop);
+  const bannerUrl: string | undefined =
+    design.bannerUrl || appBranding.banner || shop.coverImage || shop.banner;
   const bannerIsVideo: boolean = Boolean(design.bannerIsVideo);
-  const logoUrl: string | undefined = shop.logo || shop.logoUrl || design.logoUrl;
+  const logoUrl: string | undefined =
+    shop.logo || shop.logoUrl || design.logoUrl || appBranding.logo;
 
   const goBack = () => {
     if (typeof window !== 'undefined' && window.history.length > 1) router.back();
@@ -172,9 +175,9 @@ export function UnifiedShopView({
             )}
           </div>
 
-          {shop.bio && (
+          {(appBranding.appBio || shop.bio) && (
             <p className="text-sm font-semibold text-slate-500 leading-relaxed mb-4 max-w-2xl">
-              {shop.bio}
+              {appBranding.appBio || shop.bio}
             </p>
           )}
 

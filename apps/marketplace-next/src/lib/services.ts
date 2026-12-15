@@ -9,6 +9,8 @@ export interface Shop {
   logo?: string;
   logoUrl?: string;
   banner?: string;
+  /** بنر الموقع كما يرجع من الخلفية (banner_url) — مصدر الغلاف في الماركت. */
+  bannerUrl?: string;
   governorate?: string;
   city?: string;
   district?: string;
@@ -39,6 +41,57 @@ export interface Shop {
   layoutConfig?: Record<string, any>;
   addons?: any[];
   isActive?: boolean;
+}
+
+export interface ShopAppBranding {
+  /** لوجو الموقع (نفس الملف المستخدم في الموقع المنشور). */
+  siteLogo: string;
+  /** بنر/غلاف الموقع. */
+  siteBanner: string;
+  /** لوجو مرفوع خصيصًا للتطبيق من «إعدادات التطبيق». */
+  appLogo: string;
+  /** بنر مرفوع خصيصًا للتطبيق من «إعدادات التطبيق». */
+  appBanner: string;
+  /** «تفعيل لوجو الموقع» — مفعّل افتراضيًا حتى لا يرفع التاجر نفس الصورة مرتين. */
+  useSiteLogo: boolean;
+  /** «تفعيل بنر الموقع» — مفعّل افتراضيًا. */
+  useSiteBanner: boolean;
+  /** اللوجو الفعلي المعروض في التطبيق بعد تطبيق التفعيلات والبدائل. */
+  logo: string;
+  /** الغلاف الفعلي المعروض في التطبيق بعد تطبيق التفعيلات والبدائل. */
+  banner: string;
+  /** وصف قصير خاص بالتطبيق — المستهلك بيعرض shop.bio لو فاضي. */
+  appBio: string;
+}
+
+/**
+ * هوية المتجر كما تظهر في تطبيق الماركت (الكروت، البحث، صفحة المتجر الموحدة).
+ *
+ * الافتراضي: نفس لوجو/بنر الموقع — فالتاجر ما بيحتاجش يرفع الصور مرتين.
+ * من «إعدادات التطبيق» في اللوحة يقدر يعطّل «تفعيل لوجو/بنر الموقع» ويرفع
+ * صور مختلفة للتطبيق، وأي بديل ناقص بيرجع لصور الموقع بدل الأيقونة العامة.
+ */
+export function getShopAppBranding(shop: Shop): ShopAppBranding {
+  const layout =
+    shop.layoutConfig && typeof shop.layoutConfig === 'object' ? shop.layoutConfig : {};
+  const app = layout.app && typeof layout.app === 'object' ? layout.app : {};
+  const siteLogo = shop.logo || shop.logoUrl || '';
+  const siteBanner = shop.coverImage || shop.banner || shop.bannerUrl || '';
+  const appLogo = typeof app.logoUrl === 'string' ? app.logoUrl.trim() : '';
+  const appBanner = typeof app.bannerUrl === 'string' ? app.bannerUrl.trim() : '';
+  const useSiteLogo = app.useSiteLogo !== false;
+  const useSiteBanner = app.useSiteBanner !== false;
+  return {
+    siteLogo,
+    siteBanner,
+    appLogo,
+    appBanner,
+    useSiteLogo,
+    useSiteBanner,
+    logo: (useSiteLogo ? siteLogo : '') || appLogo || siteLogo || '',
+    banner: (useSiteBanner ? siteBanner : '') || appBanner || siteBanner || '',
+    appBio: typeof app.appBio === 'string' ? app.appBio.trim() : '',
+  };
 }
 
 export interface PublishedWebsite {

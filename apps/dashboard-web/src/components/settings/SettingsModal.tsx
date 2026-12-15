@@ -15,6 +15,7 @@ import {
   LayoutDashboard,
   Shield,
   Store,
+  Smartphone,
   LayoutGrid,
   Puzzle,
   ShoppingCart,
@@ -41,6 +42,7 @@ import OverviewTab from './tabs/OverviewTab';
 import AccountTab from './tabs/AccountTab';
 import SecurityTab from './tabs/SecurityTab';
 import StoreTab from './tabs/StoreTab';
+import AppSettingsTab from './tabs/AppSettingsTab';
 import BookingSettingsTab from './tabs/BookingSettingsTab';
 import OrdersSettingsTab from './tabs/OrdersSettingsTab';
 import PosSettingsTab from './tabs/PosSettingsTab';
@@ -84,6 +86,7 @@ const SETTINGS_CATEGORIES = [
       { id: 'overview', label: 'نظرة عامة', icon: LayoutDashboard },
       { id: 'security', label: 'الأمان والمصادقة', icon: Shield },
       { id: 'store', label: 'خطة وإعدادات المتجر', icon: Store },
+      { id: 'app_settings', label: 'إعدادات التطبيق', icon: Smartphone },
       { id: 'modules', label: 'إدارة الوحدات', icon: LayoutGrid },
       { id: 'apps', label: 'التطبيقات والربط', icon: Puzzle },
     ],
@@ -394,6 +397,8 @@ export default function SettingsModal() {
         return <SecurityTab {...commonProps} />;
       case 'store':
         return <StoreTab {...commonProps} />;
+      case 'app_settings':
+        return <AppSettingsTab {...commonProps} />;
       case 'booking_settings':
         return <BookingSettingsTab {...commonProps} />;
       case 'orders_settings':

@@ -10,6 +10,7 @@ import OverviewTab from './tabs/OverviewTab';
 import AccountTab from './tabs/AccountTab';
 import SecurityTab from './tabs/SecurityTab';
 import StoreTab from './tabs/StoreTab';
+import AppSettingsTab from './tabs/AppSettingsTab';
 import BookingSettingsTab from './tabs/BookingSettingsTab';
 import OrdersSettingsTab from './tabs/OrdersSettingsTab';
 import PosSettingsTab from './tabs/PosSettingsTab';
@@ -35,6 +36,7 @@ type SettingsTab =
   | 'account'
   | 'security'
   | 'store'
+  | 'app_settings'
   | 'modules'
   | 'apps'
   | 'receipt_theme'
@@ -75,6 +77,7 @@ const SETTINGS_CONTEXT: Record<string, string> = {
 const ALLOWED_TABS = new Set<SettingsTab>([
   'overview',
   'store',
+  'app_settings',
   'inventory_settings',
   'branches_settings',
   'accounting_settings',
@@ -246,6 +249,8 @@ export default function SettingsShell({ shop, onSaved }: SettingsShellProps) {
         return <SecurityTab shop={shop} onSaved={onSaved} />;
       case 'store':
         return <StoreTab shop={shop} onSaved={onSaved} />;
+      case 'app_settings':
+        return <AppSettingsTab shop={shop} onSaved={onSaved} />;
       case 'booking_settings':
         return <BookingSettingsTab shop={shop} onSaved={onSaved} />;
       case 'orders_settings':

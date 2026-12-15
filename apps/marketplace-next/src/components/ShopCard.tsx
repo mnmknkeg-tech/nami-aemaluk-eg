@@ -1,12 +1,13 @@
 import Image from 'next/image';
 import Link from 'next/link';
 import { MapPin, Store } from 'lucide-react';
-import type { Shop } from '@/lib/services';
+import { getShopAppBranding, type Shop } from '@/lib/services';
 import { getActivityTheme } from '@/lib/activity-catalog';
 import { cn } from '@/lib/utils';
 
 export function ShopCard({ shop }: { shop: Shop }) {
-  const coverImage = shop.coverImage || shop.banner || shop.logo || '/placeholder-shop.png';
+  const branding = getShopAppBranding(shop);
+  const coverImage = branding.banner || '/placeholder-shop.png';
   const theme = getActivityTheme(shop.activity || shop.category || '');
 
   // Marketplace always opens the merchant's unified marketplace profile.
@@ -33,9 +34,9 @@ export function ShopCard({ shop }: { shop: Shop }) {
         <div className="absolute inset-x-0 bottom-0 h-14 bg-gradient-to-t from-black/50 to-transparent" />
         {/* Logo chip */}
         <div className="absolute bottom-2.5 right-2.5 w-10 h-10 sm:w-11 sm:h-11 rounded-xl sm:rounded-2xl bg-white dark:bg-slate-900 border border-white/40 shadow-lg flex items-center justify-center overflow-hidden">
-          {shop.logo ? (
+          {branding.logo ? (
             <Image
-              src={shop.logo}
+              src={branding.logo}
               alt={shop.name || 'متجر'}
               width={44}
               height={44}
@@ -86,9 +87,9 @@ export function ShopCard({ shop }: { shop: Shop }) {
           )}
         </div>
 
-        {shop.bio && (
+        {(branding.appBio || shop.bio) && (
           <p className="text-[10px] sm:text-[11px] text-slate-500 dark:text-slate-400 font-semibold line-clamp-1 mt-1.5">
-            {shop.bio}
+            {branding.appBio || shop.bio}
           </p>
         )}
 

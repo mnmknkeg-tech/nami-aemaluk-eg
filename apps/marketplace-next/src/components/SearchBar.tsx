@@ -50,6 +50,7 @@ export function SearchBar({ fullWidth = false }: SearchBarProps = {}) {
           name?: string;
           slug?: string;
           logo?: string;
+          logoUrl?: string;
           city?: string;
           activity?: string;
           imageUrl?: string;
@@ -81,7 +82,7 @@ export function SearchBar({ fullWidth = false }: SearchBarProps = {}) {
           id: s.id || '',
           name: s.name || '',
           slug: s.slug,
-          image: s.logo,
+          image: s.logo || s.logoUrl,
           subtitle: s.city || s.activity,
         }));
         const productResults: SearchResult[] = productsList.map((p) => ({
