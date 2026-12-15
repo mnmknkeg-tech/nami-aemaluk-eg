@@ -5,6 +5,8 @@ import (
         "net"
         "net/url"
         "os"
+        "path/filepath"
+        "strconv"
         "strings"
         "testing"
         "time"
@@ -16,6 +18,26 @@ import (
         "github.com/stretchr/testify/require"
         "go.uber.org/zap"
 )
+
+// newestMigrationNumber returns the highest NNNNNN among
+// gobackend/migrations/*.up.sql (e.g. 000109_external_sync_selfheal.up.sql
+// → 109).
+func newestMigrationNumber(t *testing.T) int64 {
+        t.Helper()
+        entries, err := os.ReadDir(filepath.Join("..", "..", "..", "migrations"))
+        require.NoError(t, err)
+        newest := int64(0)
+        for _, e := range entries {
+                if !strings.HasSuffix(e.Name(), ".up.sql") {
+                        continue
+                }
+                v, errP := strconv.ParseInt(strings.SplitN(e.Name(), "_", 2)[0], 10, 64)
+                if errP == nil && v > newest {
+                        newest = v
+                }
+        }
+        return newest
+}
 
 func TestPostgresOrderIntegration(t *testing.T) {
         dsn := os.Getenv("ORDERS_TEST_DATABASE_URL")
@@ -48,8 +70,12 @@ func TestPostgresOrderIntegration(t *testing.T) {
         var dirty bool
         require.NoError(t, pool.QueryRow(ctx, "SELECT version, dirty FROM schema_migrations LIMIT 1").
                 Scan(&migrationVersion, &dirty))
-        // 000106_set_tables_launch_url — keep in sync with the newest migration.
-        require.EqualValues(t, 106, migrationVersion)
+        // The schema must be migrated exactly to the newest migration in
+        // gobackend/migrations — derived from the directory so adding a
+        // migration never needs a manual sync here.
+        newest := newestMigrationNumber(t)
+        require.NotZero(t, newest)
+        require.EqualValues(t, newest, migrationVersion)
         require.False(t, dirty)
         t.Logf("isolated PostgreSQL schema migrated to version %d", migrationVersion)
 
