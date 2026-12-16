@@ -26,6 +26,20 @@ interface ReviewsSectionProps {
   targetId: string;
 }
 
+/**
+ * رسالة ودية حسب حالة الرفض — endpoints التقييمات بترجّع الخطأ في `error`
+ * (مش `message`) زي «you have already reviewed this»، وبدون كده أي رفض
+ * (401 جلسة / 409 تقييم مكرر / 400 تعليق فارغ) كان بيظهر كرسالة عامة واحدة.
+ */
+function submitErrorText(status: number, raw: string): string {
+  if (status === 401) return 'انتهت الجلسة — سجّل الدخول من جديد عشان تقيّم';
+  if (status === 409 || raw.includes('already reviewed')) {
+    return 'قيمت ده قبل كده — مينفعش تقييمين لنفس الهدف';
+  }
+  if (status === 429) return 'محاولات كتير في وقت قصير — استنى شوية وجرب تاني';
+  return raw || 'فشل إرسال التقييم — حاول تاني';
+}
+
 export function ReviewsSection({ type, targetId }: ReviewsSectionProps) {
   const [reviews, setReviews] = useState<Review[]>([]);
   const [loading, setLoading] = useState(true);
@@ -62,13 +76,19 @@ export function ReviewsSection({ type, targetId }: ReviewsSectionProps) {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    const token = getStoredAuthToken();
     if (!isSessionActive()) {
-      setError('يجب تسجيل الدخول أولاً');
+      setError('سجّل الدخول أولاً عشان تقدر تقيّم');
+      return;
+    }
+    if (!comment.trim()) {
+      // الباك إند بيرفض التعليق الفارغ (min=1) — نكتشفها هنا برسالة واضحة
+      // بدل «فشل إرسال التقييم» العامة بعد ما الطلب يروح ويرجع 400.
+      setError('اكتب تعليقك مع التقييم — التعليق مطلوب');
       return;
     }
     setSubmitting(true);
     setError('');
+    const token = getStoredAuthToken();
     try {
       const res = await fetch(apiPath(endpoint), {
         method: 'POST',
@@ -78,11 +98,11 @@ export function ReviewsSection({ type, targetId }: ReviewsSectionProps) {
           ...(getCsrfToken() ? { 'X-CSRF-Token': getCsrfToken()! } : {}),
           ...(token ? { Authorization: `Bearer ${token}` } : {}),
         },
-        body: JSON.stringify({ rating, comment }),
+        body: JSON.stringify({ rating, comment: comment.trim() }),
       });
       if (!res.ok) {
-        const errData = await res.json().catch(() => ({}));
-        throw new Error(errData?.message || 'فشل إرسال التقييم');
+        const errData = await res.json().catch(() => null);
+        throw new Error(submitErrorText(res.status, errData?.message || errData?.error || ''));
       }
       setComment('');
       setRating(5);
