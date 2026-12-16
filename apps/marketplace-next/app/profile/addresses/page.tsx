@@ -12,7 +12,7 @@ import {
   AlertCircle,
   Loader2,
 } from 'lucide-react';
-import { api, errorMessage } from '@/lib/api';
+import { api, friendlyError } from '@/lib/api';
 import { useProfileUser } from '../layout';
 import { LocationPicker } from '@/components/LocationPicker';
 
@@ -93,7 +93,7 @@ export default function ProfileAddressesPage() {
       await refresh(); // keep the shared profile user in sync
       return true;
     } catch (err) {
-      setPageError(errorMessage(err, 'فشل حفظ العناوين'));
+      setPageError(friendlyError(err, 'فشل حفظ العناوين'));
       return false;
     } finally {
       setSaving(false);

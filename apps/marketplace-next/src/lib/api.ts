@@ -129,6 +129,18 @@ export function errorMessage(err: unknown, fallback: string): string {
   return fallback;
 }
 
+/**
+ * رسالة ودية لسطح المستخدم — أخطاء المصادقة (401) بتتحول لرسالة جلسة واضحة
+ * بدل الرسالة الخام من الباك إند (زي «missing token») اللي بتبهر المستخدم.
+ * الصفحات المحمية بتستخدمها في الـ catch بتاعها.
+ */
+export function friendlyError(err: unknown, fallback: string): string {
+  if (err instanceof ApiError && err.status === 401) {
+    return 'انتهت مدة الجلسة — سجّل الدخول من جديد';
+  }
+  return errorMessage(err, fallback);
+}
+
 export function backendApiUrl(path: string): string {
   return `${BACKEND_URL}${apiPath(path)}`;
 }

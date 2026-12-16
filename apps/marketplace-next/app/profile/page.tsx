@@ -13,6 +13,7 @@ import {
   XCircle,
 } from 'lucide-react';
 import { api, extractList } from '@/lib/api';
+import { useWishlist } from '@/lib/wishlist';
 import { useProfileUser } from './layout';
 
 interface Order {
@@ -30,6 +31,9 @@ interface Order {
  */
 export default function ProfilePage() {
   const { user } = useProfileUser();
+  // المفضلة محفوظة محليًا (WishlistProvider) — العدّاد بيتحدث فورًا مع أي
+  // إضافة/إزالة من أي صفحة، وبيهيدرات من localStorage عند فتح الصفحة.
+  const { count: wishlistCount } = useWishlist();
   const [orders, setOrders] = useState<Order[]>([]);
   const [loading, setLoading] = useState(true);
 
@@ -109,7 +113,7 @@ export default function ProfilePage() {
               المفضلة
             </span>
           </div>
-          <div className="text-2xl font-bold text-slate-900 dark:text-white">0</div>
+          <div className="text-2xl font-bold text-slate-900 dark:text-white">{wishlistCount}</div>
         </div>
         <div className="bg-white dark:bg-slate-800 rounded-xl border border-slate-200 dark:border-slate-700 p-4">
           <div className="flex items-center gap-2 mb-2">

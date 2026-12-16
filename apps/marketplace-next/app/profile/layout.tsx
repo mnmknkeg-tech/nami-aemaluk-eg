@@ -13,7 +13,7 @@ import {
   CalendarDays,
   ChevronRight,
 } from 'lucide-react';
-import { api, clearStoredAuthToken, isSessionActive } from '@/lib/api';
+import { api, ApiError, clearStoredAuthToken, isSessionActive } from '@/lib/api';
 import { ProfileShellSkeleton } from '@/components/Skeleton';
 
 /**
@@ -75,6 +75,14 @@ function ProfileUserProvider({ children }: { children: ReactNode }) {
         setUser(unwrapUser(res));
       } catch (error) {
         console.error('Failed to fetch profile:', error);
+        // الجلسة موتة فعلًا (الكوكي/التوكن انتهوا والـ refresh فشل) — نمسح
+        // الحالة المحلية ونحوّل لتسجيل الدخول، بدل ما صفحات البروفايل تعرض
+        // أخطاء خام من الباك إند زي «missing token».
+        if (error instanceof ApiError && error.status === 401) {
+          clearStoredAuthToken();
+          router.replace(`/login?returnTo=${encodeURIComponent(pathname || '/profile')}`);
+          return;
+        }
       } finally {
         setLoading(false);
       }

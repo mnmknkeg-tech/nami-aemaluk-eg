@@ -3,7 +3,7 @@
 import { useState, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
 import { Save, Lock, Check, Phone, Plus, Trash2, AlertTriangle, Loader2 } from 'lucide-react';
-import { api, clearStoredAuthToken, errorMessage } from '@/lib/api';
+import { api, clearStoredAuthToken, friendlyError } from '@/lib/api';
 import { normalizeEgyptianPhone, toLocalEgyptianPhone } from '@/lib/phone';
 import { useProfileUser } from '../layout';
 
@@ -75,7 +75,7 @@ export default function ProfileSettingsPage() {
       setSuccessMsg('تم حفظ البيانات بنجاح');
       setTimeout(() => setSuccessMsg(''), 4000);
     } catch (err) {
-      setErrorMsg(errorMessage(err, 'حدث خطأ أثناء حفظ البيانات'));
+      setErrorMsg(friendlyError(err, 'حدث خطأ أثناء حفظ البيانات'));
     } finally {
       setSaving(false);
     }
@@ -123,7 +123,7 @@ export default function ProfileSettingsPage() {
       clearStoredAuthToken();
       router.push('/?deleted=1');
     } catch (err) {
-      setDeleteError(errorMessage(err, 'فشل حذف الحساب، حاول تاني'));
+      setDeleteError(friendlyError(err, 'فشل حذف الحساب، حاول تاني'));
       setDeleting(false);
     }
   };

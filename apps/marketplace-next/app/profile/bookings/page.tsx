@@ -3,7 +3,7 @@
 import { useState, useEffect } from 'react';
 import Link from 'next/link';
 import { CalendarDays, Clock, MapPin, ArrowRight } from 'lucide-react';
-import { api, errorMessage, extractList } from '@/lib/api';
+import { api, extractList, friendlyError } from '@/lib/api';
 
 /**
  * Customer bookings — content only (shell lives in app/profile/layout.tsx).
@@ -86,7 +86,7 @@ export default function ProfileBookingsPage() {
         // it safe even when the backend returns `data: null` for new users.
         setBookings(extractList<Booking>(res));
       } catch (err) {
-        setError(errorMessage(err, 'فشل تحميل الحجوزات'));
+        setError(friendlyError(err, 'فشل تحميل الحجوزات'));
       } finally {
         setLoading(false);
       }
