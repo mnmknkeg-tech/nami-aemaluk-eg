@@ -120,11 +120,30 @@ export function UnifiedShopView({
 
   const hasServices = (services?.length ?? 0) > 0;
   const hasPlans = (plans?.length ?? 0) > 0;
-  // نشاط الصيدلية («صيدلية ومستحضرات») — قسم إرسال الروشتة
-  const isPharmacy = shop.activity === 'health';
-  // قسم المنتجات: يظهر بالمنتجات، وحالة «لا توجد منتجات» بس لو مفيش
-  // أي قسم نشاط تاني — عشان صفحة الدكتور/الجيم متبوظش ببوكس فاضي.
-  const showProductsSection = products.length > 0 || (!hasServices && !hasPlans && !isPharmacy);
+  // ─── النشاط هو اللي بيسمح بالأقسام، ومحتوى اللوحة هو اللي بيظهرها ───
+  // قيم النشاط نصوص عربية من الاونبوردنج («مطعم / كافيه»، «حجوزات ومواعيد»،
+  // «صيدلية / مستحضرات»...) — بنمشي على الكلمات المفتاحية.
+  const activityText = (shop.activity || '').trim();
+  // نشاط المطاعم/الكافيهات: منيو ومنتجات فقط — مفيش حجز ولا باقات حتى لو
+  // فيه بيانات حجز/باقات في اللوحة (بيانات تجريبية أو وحدة مفعلة افتراضيًا).
+  const isFoodActivity =
+    /مطعم|كافيه|مقهى|حلويات|أكل|اكل|فطور|مشويات|بيتزا|برجر/.test(activityText) ||
+    shop.category === 'RESTAURANT';
+  // نشاط الحجز (عيادات/دكتور/صالون/جيم/نادي/سبا/برنامج إدارة حجوزات) —
+  // قسم الحجز ظاهر دايمًا: بخدمات التاجر لو معرفها، وطلب زيارة سريع لو لأ.
+  const isBookingActivity = /حجز|حجوزات|موعد|مواعيد|عياد|دكتور|صالون|جيم|نادي|سبا|كشف/.test(
+    activityText
+  );
+  // نشاط الصيدلية — قسم إرسال الروشتة
+  const isPharmacy = /صيدلي|مستحضر|روشت/.test(activityText);
+  // الحجز: نشاط حجز → ظاهر دايمًا؛ غير كده يظهر بس لو التاجر فعلاً ضاف
+  // خدمات حجز من اللوحة (ومش نشاط مطعم) — مربوط باللوحة تلقائيًا.
+  const showBooking = !isFoodActivity && (isBookingActivity || hasServices);
+  // الباقات: تظهر بس بمحتوى فعلي من اللوحة (باقات نشطة) — ومش لنشاط مطعم.
+  const showPackages = !isFoodActivity && hasPlans;
+  // المنتجات: تظهر بالمنتجات، وحالة «لا توجد منتجات» بس لو مفيش أي قسم
+  // نشاط تاني — عشان صفحة الدكتور/الجيم متبوظش ببوكس فاضي.
+  const showProductsSection = products.length > 0 || (!showBooking && !showPackages && !isPharmacy);
 
   return (
     <div
@@ -319,13 +338,13 @@ export function UnifiedShopView({
 
         {/* ─── خريطة المتجر التفاعلية ─── */}
 
-        {/* ─── الحجز (عيادات/جيم/صالونات...) — لو التاجر معرف خدمات ─── */}
-        {hasServices && (
-          <BookingsSection shopId={shop.id} shopSlug={shop.slug} services={services!} />
+        {/* ─── الحجز — لأنشاط الحجز (عيادات/جيم/صالونات) أو تاجر ضاف خدمات ─── */}
+        {showBooking && (
+          <BookingsSection shopId={shop.id} shopSlug={shop.slug} services={services ?? []} />
         )}
 
-        {/* ─── باقات الاشتراك (جيم/نوادي...) — لو التاجر معرف باقات ─── */}
-        {hasPlans && plans && <PackagesSection shopId={shop.id} plans={plans} />}
+        {/* ─── باقات الاشتراك — بس لو التاجر عرف باقات من لوحته ─── */}
+        {showPackages && plans && <PackagesSection shopId={shop.id} plans={plans} />}
 
         {/* ─── المنتجات ─── */}
         {showProductsSection && (
