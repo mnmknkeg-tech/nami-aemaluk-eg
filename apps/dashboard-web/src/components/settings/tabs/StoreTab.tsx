@@ -35,6 +35,10 @@ export default function StoreTab({ shop, onSaved }: StoreTabProps) {
   const [deliveryDisabled, setDeliveryDisabled] = useState<boolean>(
     Boolean(shop?.deliveryDisabled ?? shop?.delivery_disabled)
   );
+  const [togglingReviews, setTogglingReviews] = useState(false);
+  // تقييمات العملاء مخفية افتراضيًا — التاجر هو اللي بيظهرها لما يحب
+  // (layoutConfig.storefront.reviewsVisible، والغياب يعني مخفية).
+  const reviewsVisible = shop?.layoutConfig?.storefront?.reviewsVisible === true;
   const [logoUrl, setLogoUrl] = useState(String(shop?.logoUrl || shop?.logo_url || ''));
   const [logoFile, setLogoFile] = useState<File | null>(null);
   const [logoPreviewUrl, setLogoPreviewUrl] = useState('');
@@ -376,6 +380,43 @@ export default function StoreTab({ shop, onSaved }: StoreTabProps) {
     }
   };
 
+  const handleToggleReviewsVisible = async () => {
+    setTogglingReviews(true);
+    const next = !reviewsVisible;
+    try {
+      const layout = getLayoutBase(shop);
+      const storefront = {
+        ...(layout.storefront &&
+        typeof layout.storefront === 'object' &&
+        !Array.isArray(layout.storefront)
+          ? layout.storefront
+          : {}),
+      };
+      storefront.reviewsVisible = next;
+      layout.storefront = storefront;
+      commitLayoutWrite(layout);
+      await apiRequest('/shops/me', {
+        method: 'PATCH',
+        body: JSON.stringify({ layoutConfig: layout }),
+      });
+      toast({
+        title: 'تم التحديث',
+        description: next
+          ? 'تم إظهار تقييمات العملاء في صفحة متجرك'
+          : 'تم إخفاء تقييمات العملاء من صفحة متجرك',
+      });
+      onSaved();
+    } catch (e: any) {
+      toast({
+        title: 'خطأ',
+        description: e?.message || 'فشل تحديث إظهار التقييمات',
+        variant: 'destructive',
+      });
+    } finally {
+      setTogglingReviews(false);
+    }
+  };
+
   // Silent when invoked by the settings shell save-all: the shell fires ONE
   // summary toast, so sections stay quiet on success to avoid toast storms.
   const saveStoreSettings = useCallback(
@@ -546,6 +587,31 @@ export default function StoreTab({ shop, onSaved }: StoreTabProps) {
               : publicDisabled
                 ? 'إظهار في الماركت'
                 : 'إخفاء من الماركت'}
+          </Button>
+        </CardFooter>
+      </Card>
+
+      <Card>
+        <CardHeader>
+          <CardTitle>تقييمات العملاء</CardTitle>
+          <CardDescription>
+            {reviewsVisible
+              ? 'التعليقات والتقييمات ظاهرة للعملاء في صفحة متجرك داخل الماركت.'
+              : 'التعليقات والتقييمات مخفية افتراضيًا — محمية من التعليقات غير اللائقة. فعّل الإظهار لو حابب العملاء يشوفوها.'}
+          </CardDescription>
+        </CardHeader>
+        <CardFooter className="flex justify-end">
+          <Button
+            type="button"
+            onClick={handleToggleReviewsVisible}
+            disabled={togglingReviews}
+            variant={reviewsVisible ? 'destructive' : 'default'}
+          >
+            {togglingReviews
+              ? 'جاري التحديث...'
+              : reviewsVisible
+                ? 'إخفاء التعليقات'
+                : 'إظهار التعليقات'}
           </Button>
         </CardFooter>
       </Card>

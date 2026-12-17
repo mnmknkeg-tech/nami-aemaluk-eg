@@ -302,7 +302,7 @@ export function UnifiedShopView({
             )}
             {shop.whatsapp && (
               <a
-                href={`https://wa.me/${shop.whatsapp}`}
+                href={`https://wa.me/${shop.whatsapp.replace(/\D/g, '')}`}
                 target="_blank"
                 rel="noopener noreferrer"
                 aria-label="واتساب"
@@ -386,10 +386,12 @@ export function UnifiedShopView({
         {/* ─── الروشتة — محلات الصيدلية ─── */}
         {isPharmacy && <PrescriptionSection shopId={shop.id} whatsapp={shop.whatsapp} />}
 
-        {/* ─── التقييمات ─── */}
-        <section className="bg-white rounded-3xl border border-slate-200/70 shadow-card p-5 md:p-6">
-          <ReviewsSection type="shop" targetId={shop.id} />
-        </section>
+        {/* ─── التقييمات — مخفية افتراضيًا؛ التاجر بيظهرها من إعدادات متجره ─── */}
+        {shop.layoutConfig?.storefront?.reviewsVisible === true && (
+          <section className="bg-white rounded-3xl border border-slate-200/70 shadow-card p-5 md:p-6">
+            <ReviewsSection type="shop" targetId={shop.id} />
+          </section>
+        )}
 
         {/* ─── متاجر تانية ممكن تعجبك ─── */}
         {suggestions && suggestions.length > 0 && (

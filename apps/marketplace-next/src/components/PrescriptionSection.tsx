@@ -30,6 +30,13 @@ export function PrescriptionSection({ shopId, whatsapp }: PrescriptionSectionPro
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
   const [bookingNumber, setBookingNumber] = useState('');
+  // رسالة واتساب جاهزة بعد نجاح الإرسال — فيها بيانات الطلب وعليها الصورة.
+  const [waText, setWaText] = useState('');
+
+  /** wa.me بيقبل أرقام دولية من غير + أو مسافات. */
+  const waNumber = (whatsapp || '').replace(/\D/g, '');
+  const waHref = (text: string) =>
+    waNumber ? `https://wa.me/${waNumber}?text=${encodeURIComponent(text)}` : '';
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -60,7 +67,14 @@ export function PrescriptionSection({ shopId, whatsapp }: PrescriptionSectionPro
       });
       const data = await res.json().catch(() => null);
       if (!res.ok) throw new Error(errMsg(data, 'فشل إرسال الطلب — حاول تاني'));
-      setBookingNumber(String(data?.data?.bookingNumber || 'تم'));
+      const num = String(data?.data?.bookingNumber || '');
+      setBookingNumber(num);
+      // رسالة واتساب ملفوقة: بيانات العميل + قائمة الطلبات — الصورة العميل
+      // يبعتها بنفسه في الشات (wa.me مش بيدعم إرفاق ملفات).
+      const numLine = num ? `رقم الطلب في التطبيق: ${num}\n` : '';
+      setWaText(
+        `طلب روشتة من تطبيق «من مكانك»\n${numLine}الاسم: ${name.trim() || '—'}\nالموبايل: ${phone.trim()}\n\nالطلبات:\n${notes.trim()}\n\n(هبعت صورة الروشتة في الرسالة الجاية)`
+      );
     } catch (err) {
       setError(err instanceof Error && err.message ? err.message : 'فشل إرسال الطلب — حاول تاني');
     } finally {
@@ -90,8 +104,21 @@ export function PrescriptionSection({ shopId, whatsapp }: PrescriptionSectionPro
           <p className="text-sm font-bold text-green-600 mt-1">
             رقم الطلب: <span className="font-black">{bookingNumber}</span>
           </p>
-          <p className="text-xs font-semibold text-green-600/80 mt-2">
-            الصيدلية هتتواصل معاك في أقرب وقت
+          {waHref(waText) && (
+            <a
+              href={waHref(waText)}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="mt-4 inline-flex items-center justify-center gap-2 w-full sm:w-auto px-6 py-3 rounded-xl bg-green-500 text-white font-black text-sm hover:bg-green-600 transition-colors shadow-lg shadow-green-500/25"
+            >
+              <MessageCircle className="w-4 h-4" />
+              كمّل على واتساب الصيدلية — ابعت صورة الروشتة
+            </a>
+          )}
+          <p className="text-xs font-semibold text-green-600/80 mt-3">
+            {waHref(waText)
+              ? 'الطلب اتسجل عند الصيدلية — وابعت صورة الروشتة في الشات عشان يجهزولك الأوردر'
+              : 'الصيدلية هتتواصل معاك في أقرب وقت'}
           </p>
         </div>
       ) : (
@@ -139,9 +166,9 @@ export function PrescriptionSection({ shopId, whatsapp }: PrescriptionSectionPro
               {submitting && <Loader2 className="w-4 h-4 animate-spin" />}
               {submitting ? 'جاري الإرسال...' : 'إرسال الطلب'}
             </button>
-            {whatsapp && (
+            {waHref('عايز أبعت صورة روشتة لصيدليتكم من تطبيق «من مكانك»') && (
               <a
-                href={`https://wa.me/${whatsapp}`}
+                href={waHref('عايز أبعت صورة روشتة لصيدليتكم من تطبيق «من مكانك»')}
                 target="_blank"
                 rel="noopener noreferrer"
                 className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-green-50 text-green-600 font-black text-xs hover:bg-green-100 transition-colors"
