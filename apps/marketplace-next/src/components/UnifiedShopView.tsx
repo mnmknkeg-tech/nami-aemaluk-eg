@@ -87,7 +87,16 @@ export function UnifiedShopView({
     fetch(apiPath(`/bookings/public/services?slug=${encodeURIComponent(shop.slug || '')}`))
       .then((r) => (r.ok ? r.json() : null))
       .then((d) => {
-        if (alive) setServices(Array.isArray(d?.data) ? d.data : []);
+        if (!alive) return;
+        // /bookings/public/services بيرجّع {data:{services:[…],settings:…}}
+        const payload = d?.data;
+        setServices(
+          Array.isArray(payload)
+            ? payload
+            : Array.isArray(payload?.services)
+              ? payload.services
+              : []
+        );
       })
       .catch(() => {
         if (alive) setServices([]);
