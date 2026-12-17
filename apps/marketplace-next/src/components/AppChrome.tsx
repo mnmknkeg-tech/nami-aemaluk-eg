@@ -45,8 +45,19 @@ export function AppChrome({ children }: { children: React.ReactNode }) {
   if (isMerchantSite || onMerchantHost) {
     return (
       <>
-        <main className="min-h-screen">{children}</main>
-        {isLegacyShop && <CartDrawer />}
+        {/* متاجر /shop/* جوّه التطبيق بياخدوا شريط التنقل السفلي الموحد
+            (الرئيسية/العروض/الأقسام/حسابي) — المستخدم يقدر يرجّع للتطبيق
+            من أي محل ومفيش صفحة محل «محشورة» من غير فوتر. مواقع التاجر
+            على دوميناتها (/site/* بعد rewrite) تفضل مستقلة تمامًا. */}
+        <main className={isLegacyShop ? 'min-h-screen pb-28 lg:pb-0' : 'min-h-screen'}>
+          {children}
+        </main>
+        {isLegacyShop && (
+          <>
+            <MobileFooter />
+            <CartDrawer />
+          </>
+        )}
       </>
     );
   }

@@ -135,9 +135,45 @@ export function sanitizeCartItems(value: unknown): CartItem[] {
   return value.filter(isValidCartItem).map((item) => ({ ...item }));
 }
 
-function storageKeyForPath(pathname: string | null): string {
-  const merchant = pathname?.match(/^\/(site|shop)\/([^/]+)/);
-  return merchant ? `${STORAGE_KEY}:${merchant[1]}:${merchant[2]}` : STORAGE_KEY;
+/**
+ * سلة واحدة للتطبيق كله — منتجات كل المحلات في مفتاح واحد، وكل سطر يحمل
+ * shopId/shopSlug بتاعه (التقسيم للمحل بيحصل في العرض والشيك أوت عبر
+ * itemsByShop، مش في التخزين).
+ *
+ * قبل كده السلة كانت مفتاح localStorage منفصل لكل مسار محل
+ * (mnmknk_cart:shop:<slug>) — فالإضافة من محل ثم العودة للرئيسية كانت
+ * سلتين مختلفتين فعليًا. الدالة دي بترحّل أي سلات قديمة مفصولة بمحل للسلة
+ * الموحدة (دمج على مستوى المنتج: الكمية الأكبر تفوز) وتمسح المفاتيح
+ * القديمة — فسلات المحلات بتتربط ببعض مرة واحدة عند الترطيب.
+ */
+function migrateShopScopedCarts(): CartItem[] {
+  const merged = new Map<string, CartItem>();
+  for (const item of loadFromStorage(STORAGE_KEY)) {
+    merged.set(item.productId, item);
+  }
+  let legacyKeys: string[] = [];
+  try {
+    for (let i = 0; i < localStorage.length; i++) {
+      const key = localStorage.key(i);
+      if (key && key.startsWith(`${STORAGE_KEY}:`)) legacyKeys.push(key);
+    }
+  } catch {
+    legacyKeys = [];
+  }
+  for (const key of legacyKeys) {
+    for (const item of loadFromStorage(key)) {
+      const existing = merged.get(item.productId);
+      if (!existing) {
+        merged.set(item.productId, item);
+      } else if (item.quantity > existing.quantity) {
+        existing.quantity = item.quantity;
+      }
+    }
+    try {
+      localStorage.removeItem(key);
+    } catch {}
+  }
+  return [...merged.values()];
 }
 
 function loadFromStorage(storageKey: string): CartItem[] {
@@ -160,7 +196,6 @@ function saveToStorage(storageKey: string, items: CartItem[]) {
 
 export function CartProvider({ children }: { children: ReactNode }) {
   const pathname = usePathname();
-  const storageKey = storageKeyForPath(pathname);
   const [items, setItems] = useState<CartItem[]>([]);
   const [isCartOpen, setCartOpen] = useState(false);
   const [hydrated, setHydrated] = useState(false);
@@ -168,16 +203,21 @@ export function CartProvider({ children }: { children: ReactNode }) {
   const [authGateOpen, setAuthGateOpen] = useState(false);
   const pendingAddRef = useRef<PendingAdd | null>(null);
 
+  // ترطيب مرة واحدة عند التحميل + ربط أي سلات قديمة مفصولة بمحل
   useEffect(() => {
-    setHydrated(false);
-    setItems(loadFromStorage(storageKey));
+    setItems(migrateShopScopedCarts());
     setHydrated(true);
-    setCartOpen(false);
-  }, [storageKey]);
+  }, []);
 
+  // الحفظ في مفتاح واحد دايمًا — السلة نفسها في كل الصفحات
   useEffect(() => {
-    if (hydrated) saveToStorage(storageKey, items);
-  }, [items, hydrated, storageKey]);
+    if (hydrated) saveToStorage(STORAGE_KEY, items);
+  }, [items, hydrated]);
+
+  // قفل درو السلة عند تغيير الصفحة (كان بيتقفل مع إعادة الترطيب قبل كده)
+  useEffect(() => {
+    setCartOpen(false);
+  }, [pathname]);
 
   const addItem = useCallback(
     (

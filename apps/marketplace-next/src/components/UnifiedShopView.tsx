@@ -1,5 +1,6 @@
 'use client';
 
+import { useEffect, useState } from 'react';
 import Image from 'next/image';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
@@ -14,6 +15,7 @@ import {
   Store,
 } from 'lucide-react';
 import { getShopAppBranding, type Shop, type Product } from '@/lib/services';
+import { apiPath } from '@/lib/api';
 import { ShopProducts } from '@/components/ShopProducts';
 import { ShopCard } from '@/components/ShopCard';
 import {
@@ -24,6 +26,9 @@ import {
 import ShareButton from '@/components/ShareButton';
 import { FollowButton } from '@/components/FollowButton';
 import { ReviewsSection } from '@/components/ReviewsSection';
+import { BookingsSection, type BookingServiceLite } from '@/components/BookingsSection';
+import { PackagesSection, type SubscriptionPlanLite } from '@/components/PackagesSection';
+import { PrescriptionSection } from '@/components/PrescriptionSection';
 
 /**
  * UnifiedShopView — الثيم الموحد لتطبيق "من مكانك".
@@ -69,6 +74,48 @@ export function UnifiedShopView({
   };
 
   const locationLabel = [shop.city, shop.district].filter(Boolean).join(' - ');
+
+  // ─── أقسام النشاط: الحجز / الاشتراكات / الروشتة ───
+  // البيانات بتتقرا من الراوتات العامة (خدمات الحجز بالـ slug والباقات بمعرف
+  // المتجر)، والقسم بيظهر لو عنده محتوى فعلي — فتاجر بيعمل أكتر من نشاط
+  // (دكتور + متجر + جيم) هيشوف الأقسام الثلاثة جنب بعض في نفس الصفحة.
+  const [services, setServices] = useState<BookingServiceLite[] | null>(null);
+  const [plans, setPlans] = useState<SubscriptionPlanLite[] | null>(null);
+
+  useEffect(() => {
+    let alive = true;
+    fetch(apiPath(`/bookings/public/services?slug=${encodeURIComponent(shop.slug || '')}`))
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => {
+        if (alive) setServices(Array.isArray(d?.data) ? d.data : []);
+      })
+      .catch(() => {
+        if (alive) setServices([]);
+      });
+    if (shop.id) {
+      fetch(apiPath(`/public/shops/${encodeURIComponent(shop.id)}/subscriptions/plans`))
+        .then((r) => (r.ok ? r.json() : null))
+        .then((d) => {
+          if (alive) setPlans(Array.isArray(d?.data) ? d.data : []);
+        })
+        .catch(() => {
+          if (alive) setPlans([]);
+        });
+    } else if (alive) {
+      setPlans([]);
+    }
+    return () => {
+      alive = false;
+    };
+  }, [shop.id, shop.slug]);
+
+  const hasServices = (services?.length ?? 0) > 0;
+  const hasPlans = (plans?.length ?? 0) > 0;
+  // نشاط الصيدلية («صيدلية ومستحضرات») — قسم إرسال الروشتة
+  const isPharmacy = shop.activity === 'health';
+  // قسم المنتجات: يظهر بالمنتجات، وحالة «لا توجد منتجات» بس لو مفيش
+  // أي قسم نشاط تاني — عشان صفحة الدكتور/الجيم متبوظش ببوكس فاضي.
+  const showProductsSection = products.length > 0 || (!hasServices && !hasPlans && !isPharmacy);
 
   return (
     <div
@@ -263,40 +310,53 @@ export function UnifiedShopView({
 
         {/* ─── خريطة المتجر التفاعلية ─── */}
 
-        {/* ─── المنتجات ─── */}
-        <section className="bg-white rounded-3xl border border-slate-200/70 shadow-card p-5 md:p-6">
-          <div className="flex items-center justify-between mb-5">
-            <h3 className="flex items-center gap-2 text-lg md:text-xl font-black text-slate-900">
-              <span className="w-8 h-8 rounded-xl bg-brand-orange-soft flex items-center justify-center">
-                <ShoppingBag className="w-4 h-4 text-brand-orange-dark" />
-              </span>
-              المنتجات
-              {products.length > 0 && (
-                <span className="text-xs font-black text-slate-400">({products.length})</span>
-              )}
-            </h3>
-            <Link
-              href="/dalil"
-              className="text-xs font-black text-brand-orange-dark hover:underline"
-            >
-              استكشف متاجر تانية
-            </Link>
-          </div>
+        {/* ─── الحجز (عيادات/جيم/صالونات...) — لو التاجر معرف خدمات ─── */}
+        {hasServices && (
+          <BookingsSection shopId={shop.id} shopSlug={shop.slug} services={services!} />
+        )}
 
-          {products.length > 0 ? (
-            <ShopProducts products={products} primaryColor="#F97316" />
-          ) : (
-            <div className="text-center py-12">
-              <div className="w-16 h-16 rounded-2xl bg-brand-orange-soft flex items-center justify-center mx-auto mb-4">
-                <Store className="w-8 h-8 text-brand-orange" />
-              </div>
-              <p className="font-black text-slate-700">لا توجد منتجات بعد</p>
-              <p className="text-xs font-semibold text-slate-400 mt-1.5">
-                كل منتجات المتجر هتظهر هنا بألوان التطبيق الموحدة
-              </p>
+        {/* ─── باقات الاشتراك (جيم/نوادي...) — لو التاجر معرف باقات ─── */}
+        {hasPlans && plans && <PackagesSection shopId={shop.id} plans={plans} />}
+
+        {/* ─── المنتجات ─── */}
+        {showProductsSection && (
+          <section className="bg-white rounded-3xl border border-slate-200/70 shadow-card p-5 md:p-6">
+            <div className="flex items-center justify-between mb-5">
+              <h3 className="flex items-center gap-2 text-lg md:text-xl font-black text-slate-900">
+                <span className="w-8 h-8 rounded-xl bg-brand-orange-soft flex items-center justify-center">
+                  <ShoppingBag className="w-4 h-4 text-brand-orange-dark" />
+                </span>
+                المنتجات
+                {products.length > 0 && (
+                  <span className="text-xs font-black text-slate-400">({products.length})</span>
+                )}
+              </h3>
+              <Link
+                href="/dalil"
+                className="text-xs font-black text-brand-orange-dark hover:underline"
+              >
+                استكشف متاجر تانية
+              </Link>
             </div>
-          )}
-        </section>
+
+            {products.length > 0 ? (
+              <ShopProducts products={products} primaryColor="#F97316" />
+            ) : (
+              <div className="text-center py-12">
+                <div className="w-16 h-16 rounded-2xl bg-brand-orange-soft flex items-center justify-center mx-auto mb-4">
+                  <Store className="w-8 h-8 text-brand-orange" />
+                </div>
+                <p className="font-black text-slate-700">لا توجد منتجات بعد</p>
+                <p className="text-xs font-semibold text-slate-400 mt-1.5">
+                  كل منتجات المتجر هتظهر هنا بألوان التطبيق الموحدة
+                </p>
+              </div>
+            )}
+          </section>
+        )}
+
+        {/* ─── الروشتة — محلات الصيدلية ─── */}
+        {isPharmacy && <PrescriptionSection shopId={shop.id} whatsapp={shop.whatsapp} />}
 
         {/* ─── التقييمات ─── */}
         <section className="bg-white rounded-3xl border border-slate-200/70 shadow-card p-5 md:p-6">
