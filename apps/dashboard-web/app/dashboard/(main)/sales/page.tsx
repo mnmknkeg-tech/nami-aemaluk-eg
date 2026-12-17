@@ -831,6 +831,11 @@ export default function SalesPage() {
                             تحصيل: {Number(req?.codAmount).toLocaleString()} ج.م
                           </span>
                         )}
+                        {st === 'DONE' && req?.orderId && (
+                          <span className="text-[10px] font-black text-emerald-600">
+                            أوردر #{String(req.orderId).slice(0, 8)}
+                          </span>
+                        )}
                         <span
                           className={`px-2 py-0.5 rounded-full border text-[10px] font-black ${tone}`}
                         >

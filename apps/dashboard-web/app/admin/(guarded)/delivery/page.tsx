@@ -674,6 +674,11 @@ function AdminDeliveryContent() {
                           <span className="text-sm font-black text-slate-900">
                             {String(req?.shopName || 'متجر')}
                           </span>
+                          {req?.orderId && (
+                            <span className="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-700 text-[10px] font-black">
+                              أوردر #{String(req.orderId).slice(0, 8)}
+                            </span>
+                          )}
                           <span className="text-[11px] font-bold text-slate-400">
                             {req?.createdAt ? fmtDate(req.createdAt) : ''}
                           </span>

@@ -319,7 +319,7 @@ func New(cfg *config.Config) (*App, error) {
 		// Courier requests: merchant-initiated delivery requests the admin
 		// dispatches manually (قفل التوصيل merchants are blocked service-side).
 		courierRequestsRepo := courierrequests.NewRepository(pool)
-		courierRequestsSvc := courierrequests.NewService(courierRequestsRepo)
+		courierRequestsSvc := courierrequests.NewService(courierRequestsRepo, ordersSvc)
 		courierRequestsHandler = courierrequests.NewHandler(courierRequestsSvc, cfg)
 
 		builderSvc := shops.NewBuilderService(shopsRepo, log)

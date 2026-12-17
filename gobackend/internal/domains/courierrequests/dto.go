@@ -30,6 +30,7 @@ type CourierRequestDTO struct {
 	CodAmount       float64   `json:"codAmount"`
 	Notes           string    `json:"notes,omitempty"`
 	Status          string    `json:"status"`
+	OrderID         string    `json:"orderId,omitempty"`
 	CreatedAt       string    `json:"createdAt"`
 	UpdatedAt       string    `json:"updatedAt"`
 }

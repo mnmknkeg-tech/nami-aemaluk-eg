@@ -5,18 +5,21 @@ import (
 	"regexp"
 	"strings"
 
+	"github.com/Sayedtaha55/ray-eg/gobackend/internal/domains/orders"
 	"github.com/Sayedtaha55/ray-eg/gobackend/internal/platform/errors"
 	"github.com/Sayedtaha55/ray-eg/gobackend/internal/platform/middleware"
 )
 
 // Service holds the courier requests business rules.
 type Service struct {
-	repo *Repository
+	repo   *Repository
+	orders *orders.Service
 }
 
-// NewService creates a courier requests service.
-func NewService(repo *Repository) *Service {
-	return &Service{repo: repo}
+// NewService creates a courier requests service. The orders service is used to
+// convert a DONE request into a real order in the shop's orders list.
+func NewService(repo *Repository, ordersSvc *orders.Service) *Service {
+	return &Service{repo: repo, orders: ordersSvc}
 }
 
 var egyptianPhoneRe = regexp.MustCompile(`^01[0125][0-9]{8}$`)
@@ -121,5 +124,52 @@ func (s *Service) UpdateStatus(ctx context.Context, id, status string) (*Courier
 		return nil, err
 	}
 	existing.Status = status
+
+	// «تم التسليم» — الطلب يتحول لأوردر حقيقي في قائمة طلبات المتجر العامة.
+	if status == "DONE" {
+		if err := s.convertToOrder(ctx, id, existing); err != nil {
+			return nil, err
+		}
+	}
 	return existing, nil
+}
+
+// convertToOrder creates the real order for a DONE request (idempotent — the
+// conversion claim guards duplicate admin clicks).
+func (s *Service) convertToOrder(ctx context.Context, id string, dto *CourierRequestDTO) error {
+	claimed, err := s.repo.ClaimOrderConversion(ctx, id)
+	if err != nil {
+		return err
+	}
+	if !claimed {
+		// اتحول بالفعل (أو تحويل تاني شغال في نفس اللحظة).
+		fresh, getErr := s.repo.GetByID(ctx, id)
+		if getErr == nil && fresh != nil {
+			dto.OrderID = fresh.OrderID
+		}
+		return nil
+	}
+
+	order, createErr := s.orders.CreateFromCourierRequest(ctx, orders.CreateCourierDeliveryParams{
+		ShopID:          dto.ShopID,
+		CustomerName:    dto.CustomerName,
+		CustomerPhone:   dto.CustomerPhone,
+		CustomerAddress: dto.CustomerAddress,
+		Area:            dto.Area,
+		PackageDesc:     dto.PackageDesc,
+		CodAmount:       dto.CodAmount,
+		Notes:           dto.Notes,
+	})
+	if createErr != nil {
+		// حرر القفل عشان الأدمن يقدر يعيد المحاولة.
+		if resetErr := s.repo.ResetOrderID(ctx, id); resetErr != nil {
+			return resetErr
+		}
+		return createErr
+	}
+	if err := s.repo.SetOrderID(ctx, id, order.ID); err != nil {
+		return err
+	}
+	dto.OrderID = order.ID
+	return nil
 }

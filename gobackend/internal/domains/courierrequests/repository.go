@@ -2,11 +2,17 @@ package courierrequests
 
 import (
 	"context"
+	"database/sql"
+	"strings"
 	"time"
 
 	"github.com/Sayedtaha55/ray-eg/gobackend/internal/platform/db"
 	"github.com/jackc/pgx/v5"
 )
+
+// convertingPrefix marks a request whose order is being created right now —
+// guards the DONE → order conversion against duplicate clicks.
+const convertingPrefix = "converting:"
 
 // Repository handles persistence for the courier requests domain.
 type Repository struct {
@@ -30,12 +36,13 @@ type row struct {
 	CodAmount       float64
 	Notes           string
 	Status          string
+	OrderID         sql.NullString
 	CreatedAt       time.Time
 	UpdatedAt       time.Time
 }
 
 func (r *row) toDTO() *CourierRequestDTO {
-	return &CourierRequestDTO{
+	dto := &CourierRequestDTO{
 		ID:              r.ID,
 		ShopID:          r.ShopID,
 		ShopName:        r.ShopName,
@@ -50,11 +57,16 @@ func (r *row) toDTO() *CourierRequestDTO {
 		CreatedAt:       r.CreatedAt.Format(time.RFC3339),
 		UpdatedAt:       r.UpdatedAt.Format(time.RFC3339),
 	}
+	// عرض الطلب المرتبط فقط لما التحويل خلص (مش علامة converting الداخلية).
+	if r.OrderID.Valid && !strings.HasPrefix(r.OrderID.String, convertingPrefix) {
+		dto.OrderID = r.OrderID.String
+	}
+	return dto
 }
 
 const selectCols = `cr.id, cr.shop_id, COALESCE(s.name, ''), cr.customer_name,
 	cr.customer_phone, cr.customer_address, cr.area, cr.package_desc,
-	cr.cod_amount, cr.notes, cr.status, cr.created_at, cr.updated_at`
+	cr.cod_amount, cr.notes, cr.status, cr.order_id, cr.created_at, cr.updated_at`
 
 const selectFrom = `FROM courier_requests cr LEFT JOIN shops s ON s.id = cr.shop_id`
 
@@ -62,7 +74,7 @@ func scanRow(scan func(dest ...any) error) (*row, error) {
 	var r row
 	if err := scan(&r.ID, &r.ShopID, &r.ShopName, &r.CustomerName, &r.CustomerPhone,
 		&r.CustomerAddress, &r.Area, &r.PackageDesc, &r.CodAmount, &r.Notes,
-		&r.Status, &r.CreatedAt, &r.UpdatedAt); err != nil {
+		&r.Status, &r.OrderID, &r.CreatedAt, &r.UpdatedAt); err != nil {
 		return nil, err
 	}
 	return &r, nil
@@ -202,4 +214,36 @@ func (r *Repository) ShopDeliveryLocked(ctx context.Context, shopID string) (boo
 		return false, err
 	}
 	return disabled, nil
+}
+
+// ClaimOrderConversion atomically marks a request as converting so two admins
+// clicking «تم التسليم» at once cannot create two orders. Returns true when
+// this caller owns the conversion.
+func (r *Repository) ClaimOrderConversion(ctx context.Context, id string) (bool, error) {
+	tag, err := r.pool.Exec(ctx,
+		`UPDATE courier_requests SET order_id = $2, updated_at = now()
+		 WHERE id = $1 AND order_id IS NULL`,
+		id, convertingPrefix+id)
+	if err != nil {
+		return false, err
+	}
+	return tag.RowsAffected() == 1, nil
+}
+
+// SetOrderID stores the created order id on the request after conversion.
+func (r *Repository) SetOrderID(ctx context.Context, id, orderID string) error {
+	_, err := r.pool.Exec(ctx,
+		`UPDATE courier_requests SET order_id = $2, updated_at = now() WHERE id = $1`,
+		id, orderID)
+	return err
+}
+
+// ResetOrderID clears a stale converting marker after a failed conversion so
+// the admin can retry.
+func (r *Repository) ResetOrderID(ctx context.Context, id string) error {
+	_, err := r.pool.Exec(ctx,
+		`UPDATE courier_requests SET order_id = NULL, updated_at = now()
+		 WHERE id = $1 AND order_id LIKE $2`,
+		id, convertingPrefix+"%")
+	return err
 }

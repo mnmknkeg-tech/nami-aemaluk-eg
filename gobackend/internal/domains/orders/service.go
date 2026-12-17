@@ -1144,3 +1144,81 @@ func ParsePageLimit(pageStr, limitStr string) (int, int) {
 	}
 	return page, limit
 }
+
+// CreateCourierDeliveryParams carries the data of a completed courier request
+// that should become a real order in the shop's general orders list.
+type CreateCourierDeliveryParams struct {
+	ShopID          string
+	CustomerName    string
+	CustomerPhone   string
+	CustomerAddress string
+	Area            string
+	PackageDesc     string
+	CodAmount       float64
+	Notes           string
+}
+
+// CreateFromCourierRequest converts a delivered courier request into a real
+// DELIVERED order (source "courier", channel "courier_request") with one
+// synthetic line item carrying the COD amount — no product or stock involved.
+// It lands in the merchant's قائمة الطلبات، الإحصائيات، وصفحة العمليات للأدمن.
+func (s *Service) CreateFromCourierRequest(ctx context.Context, p CreateCourierDeliveryParams) (*Order, error) {
+	if strings.TrimSpace(p.ShopID) == "" {
+		return nil, errors.Validation("shop_required", "المتجر مطلوب")
+	}
+
+	desc := strings.TrimSpace(p.PackageDesc)
+	if desc == "" {
+		desc = "شحنة توصيل"
+	}
+	address := strings.TrimSpace(p.CustomerAddress)
+	if area := strings.TrimSpace(p.Area); area != "" {
+		address = address + " — " + area
+	}
+
+	cod := p.CodAmount
+	if cod < 0 {
+		cod = 0
+	}
+	paymentStatus := "UNPAID"
+	if cod > 0 {
+		paymentStatus = "PAID"
+	}
+
+	order := &Order{
+		ShopID:                p.ShopID,
+		Status:                OrderStatusDelivered,
+		Total:                 cod,
+		Discount:              0,
+		PaymentMethod:         stringPtr("COD"),
+		PaymentStatus:         stringPtr(paymentStatus),
+		CustomerName:          stringPtr(strings.TrimSpace(p.CustomerName)),
+		CustomerPhone:         stringPtr(strings.TrimSpace(p.CustomerPhone)),
+		DeliveryAddressManual: stringPtr(address),
+		Source:                "courier",
+		SalesChannel:          "courier_request",
+		Items: []OrderItem{{
+			ProductID:   "",
+			ProductName: desc,
+			Name:        desc,
+			Quantity:    1,
+			Price:       cod,
+			TrackStock:  false,
+		}},
+	}
+	if notes := strings.TrimSpace(p.Notes); notes != "" {
+		order.Notes = stringPtr(notes)
+	}
+
+	created, _, err := s.repo.CreateOrder(ctx, order, "")
+	return created, err
+}
+
+// stringPtr returns a pointer to a trimmed string, or nil when empty.
+func stringPtr(s string) *string {
+	s = strings.TrimSpace(s)
+	if s == "" {
+		return nil
+	}
+	return &s
+}
