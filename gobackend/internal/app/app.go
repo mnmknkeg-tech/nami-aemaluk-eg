@@ -38,6 +38,7 @@ import (
 	"github.com/Sayedtaha55/ray-eg/gobackend/internal/domains/media"
 	"github.com/Sayedtaha55/ray-eg/gobackend/internal/domains/notification"
 	"github.com/Sayedtaha55/ray-eg/gobackend/internal/domains/offers"
+	"github.com/Sayedtaha55/ray-eg/gobackend/internal/domains/courierrequests"
 	"github.com/Sayedtaha55/ray-eg/gobackend/internal/domains/orders"
 	"github.com/Sayedtaha55/ray-eg/gobackend/internal/domains/portal"
 	"github.com/Sayedtaha55/ray-eg/gobackend/internal/domains/pos"
@@ -88,6 +89,7 @@ type App struct {
 	shopsHandler             *shops.Handler
 	productsHandler          *products.Handler
 	ordersHandler            *orders.Handler
+	courierRequestsHandler   *courierrequests.Handler
 	mediaHandler             *media.Handler
 	offersHandler            *offers.Handler
 	couponsHandler           *coupons.Handler
@@ -192,6 +194,7 @@ func New(cfg *config.Config) (*App, error) {
 		shopsHandler             *shops.Handler
 		productsHandler          *products.Handler
 		ordersHandler            *orders.Handler
+		courierRequestsHandler   *courierrequests.Handler
 		mediaHandler             *media.Handler
 		offersHandler            *offers.Handler
 		couponsHandler           *coupons.Handler
@@ -312,6 +315,12 @@ func New(cfg *config.Config) (*App, error) {
 		couponRepo := coupons.NewRepository(pool)
 		ordersSvc.SetCouponRepository(couponRepo)
 		ordersHandler = orders.NewHandler(ordersSvc, cfg)
+
+		// Courier requests: merchant-initiated delivery requests the admin
+		// dispatches manually (قفل التوصيل merchants are blocked service-side).
+		courierRequestsRepo := courierrequests.NewRepository(pool)
+		courierRequestsSvc := courierrequests.NewService(courierRequestsRepo)
+		courierRequestsHandler = courierrequests.NewHandler(courierRequestsSvc, cfg)
 
 		builderSvc := shops.NewBuilderService(shopsRepo, log)
 		builderHandler = shops.NewBuilderHandler(builderSvc)
@@ -513,6 +522,7 @@ func New(cfg *config.Config) (*App, error) {
 		shopsHandler:             shopsHandler,
 		productsHandler:          productsHandler,
 		ordersHandler:            ordersHandler,
+		courierRequestsHandler:   courierRequestsHandler,
 		mediaHandler:             mediaHandler,
 		offersHandler:            offersHandler,
 		couponsHandler:           couponsHandler,
@@ -667,6 +677,11 @@ func (a *App) registerRoutes() {
 	// Orders domain routes.
 	if a.ordersHandler != nil {
 		a.ordersHandler.RegisterRoutes(api)
+	}
+
+	// Courier requests domain routes.
+	if a.courierRequestsHandler != nil {
+		a.courierRequestsHandler.RegisterRoutes(api)
 	}
 
 	// External app integration surface (SSO secret-gated, no panel session):

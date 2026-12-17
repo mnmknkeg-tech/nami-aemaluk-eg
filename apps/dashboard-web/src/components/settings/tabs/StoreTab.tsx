@@ -620,7 +620,9 @@ export default function StoreTab({ shop, onSaved }: StoreTabProps) {
         <CardHeader>
           <CardTitle>التوصيل</CardTitle>
           <CardDescription>
-            {deliveryDisabled ? 'خدمة التوصيل معطّلة' : 'خدمة التوصيل مفعّلة'}
+            {deliveryDisabled
+              ? 'التوصيل مقفول — طلباتك مش هتظهر في طلبات المندوبين وشركاء التوصيل، ومفيش خيار توصيل في الماركت. فعّله لو زادت الطلبات أو حبيت تطلب مندوب.'
+              : 'التوصيل مفتوح — تقدر تطلب مندوب من صفحة الطلبات، وطلباتك ممكن تظهر لشركاء التوصيل.'}
           </CardDescription>
         </CardHeader>
         <CardFooter className="flex justify-end">

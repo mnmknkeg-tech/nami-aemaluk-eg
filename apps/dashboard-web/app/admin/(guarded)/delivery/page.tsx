@@ -46,7 +46,7 @@ import {
   formatEGP,
 } from '@/components/admin/ui';
 
-type TabKey = 'orders' | 'couriers' | 'pending' | 'create';
+type TabKey = 'orders' | 'couriers' | 'pending' | 'create' | 'requests';
 
 function AdminDeliveryContent() {
   const { toast } = useToast();
@@ -77,15 +77,50 @@ function AdminDeliveryContent() {
   const [createPassword, setCreatePassword] = useState('');
   const [creating, setCreating] = useState(false);
 
+  // طلبات المندوبين — طلبات التاجر اللي الأدمن يوجّهها يدويًا
+  const [courierRequests, setCourierRequests] = useState<any[]>([]);
+  const [loadingRequests, setLoadingRequests] = useState(true);
+  const [updatingRequestId, setUpdatingRequestId] = useState('');
+
+  const loadCourierRequests = async (silent = false) => {
+    if (!silent) setLoadingRequests(true);
+    try {
+      const data = await apiRequest('/courier-requests/admin');
+      setCourierRequests(Array.isArray(data) ? data : []);
+    } catch {
+      setCourierRequests([]);
+    } finally {
+      if (!silent) setLoadingRequests(false);
+    }
+  };
+
+  const patchCourierRequestStatus = async (id: string, status: string) => {
+    setUpdatingRequestId(id);
+    try {
+      await apiRequest(`/courier-requests/admin/${id}`, {
+        method: 'PATCH',
+        body: JSON.stringify({ status }),
+      });
+      toast({ title: 'تم التحديث' });
+      loadCourierRequests(true);
+    } catch (e: any) {
+      toast({ title: String(e?.message || 'فشل تحديث الحالة'), variant: 'destructive' });
+    } finally {
+      setUpdatingRequestId('');
+    }
+  };
+
   const loadMarketplaceOrders = async (silent = false) => {
     if (!silent) setLoadingOrders(true);
     try {
       const result = await fetchAdminOrders({ limit: 50, page: 1 });
-      const marketplace = (Array.isArray(result.orders) ? result.orders : []).filter((order: any) => {
-        const channel = String(order?.salesChannel || order?.sales_channel || '').toLowerCase();
-        const source = String(order?.source || '').toLowerCase();
-        return channel === 'marketplace' || source === 'marketplace';
-      });
+      const marketplace = (Array.isArray(result.orders) ? result.orders : []).filter(
+        (order: any) => {
+          const channel = String(order?.salesChannel || order?.sales_channel || '').toLowerCase();
+          const source = String(order?.source || '').toLowerCase();
+          return channel === 'marketplace' || source === 'marketplace';
+        }
+      );
       setMarketOrders(marketplace);
       setOrdersPage(1);
       setHasMoreOrders(Boolean(result.meta?.hasMore));
@@ -105,11 +140,13 @@ function AdminDeliveryContent() {
     try {
       const nextPage = ordersPage + 1;
       const result = await fetchAdminOrders({ limit: 50, page: nextPage });
-      const marketplace = (Array.isArray(result.orders) ? result.orders : []).filter((order: any) => {
-        const channel = String(order?.salesChannel || order?.sales_channel || '').toLowerCase();
-        const source = String(order?.source || '').toLowerCase();
-        return channel === 'marketplace' || source === 'marketplace';
-      });
+      const marketplace = (Array.isArray(result.orders) ? result.orders : []).filter(
+        (order: any) => {
+          const channel = String(order?.salesChannel || order?.sales_channel || '').toLowerCase();
+          const source = String(order?.source || '').toLowerCase();
+          return channel === 'marketplace' || source === 'marketplace';
+        }
+      );
       setMarketOrders((previous) => {
         const seen = new Set(previous.map((order) => String(order.id)));
         return [...previous, ...marketplace.filter((order: any) => !seen.has(String(order.id)))];
@@ -126,7 +163,10 @@ function AdminDeliveryContent() {
   const assignMarketplaceOrder = async (order: any, courierId: string) => {
     const activeCouriers = couriers.filter((courier) => courier?.isActive);
     if (!activeCouriers.length) {
-      toast({ title: 'لا يوجد مندوب نشط. فعّل مندوباً أو أنشئ مندوباً أولاً.', variant: 'destructive' });
+      toast({
+        title: 'لا يوجد مندوب نشط. فعّل مندوباً أو أنشئ مندوباً أولاً.',
+        variant: 'destructive',
+      });
       return;
     }
     if (!activeCouriers.some((courier) => String(courier.id) === String(courierId))) {
@@ -176,13 +216,15 @@ function AdminDeliveryContent() {
     loadMarketplaceOrders();
     loadCouriers();
     loadPendingCouriers();
+    loadCourierRequests();
   }, []);
 
   useEffect(() => {
     const t = String(searchParams?.get('tab') || '')
       .trim()
       .toLowerCase();
-    if (t === 'orders' || t === 'couriers' || t === 'pending' || t === 'create') setTab(t as TabKey);
+    if (t === 'orders' || t === 'couriers' || t === 'pending' || t === 'create' || t === 'requests')
+      setTab(t as TabKey);
   }, [searchParams]);
 
   const filteredMarketplaceOrders = useMemo(() => {
@@ -330,13 +372,24 @@ function AdminDeliveryContent() {
         actions={
           <TabBar
             tabs={[
-              { id: 'orders', label: 'طلبات الماركت', icon: PackageCheck, badge: marketOrders.length },
+              {
+                id: 'orders',
+                label: 'طلبات الماركت',
+                icon: PackageCheck,
+                badge: marketOrders.length,
+              },
               { id: 'couriers', label: 'المندوبون', icon: Users },
               {
                 id: 'pending',
                 label: 'الطلبات المعلقة',
                 icon: Check,
                 badge: pendingCouriers.length,
+              },
+              {
+                id: 'requests',
+                label: 'طلبات المندوبين',
+                icon: Truck,
+                badge: courierRequests.filter((r) => String(r?.status) === 'NEW').length,
               },
               { id: 'create', label: 'إنشاء مندوب', icon: UserPlus },
             ]}
@@ -358,12 +411,18 @@ function AdminDeliveryContent() {
               <StatChip label="طلبات الماركت" value={marketOrders.length} />
               <StatChip
                 label="بدون مندوب"
-                value={marketOrders.filter((order) => !order?.courierId && !order?.courier?.id).length}
+                value={
+                  marketOrders.filter((order) => !order?.courierId && !order?.courier?.id).length
+                }
                 tone="amber"
               />
               <StatChip
                 label="تم التوصيل"
-                value={marketOrders.filter((order) => String(order?.status).toUpperCase() === 'DELIVERED').length}
+                value={
+                  marketOrders.filter(
+                    (order) => String(order?.status).toUpperCase() === 'DELIVERED'
+                  ).length
+                }
                 tone="green"
               />
               <button
@@ -387,15 +446,25 @@ function AdminDeliveryContent() {
                 {filteredMarketplaceOrders.map((order) => {
                   const status = String(order?.status || 'PENDING').toUpperCase();
                   const statusTone =
-                    status === 'DELIVERED' ? 'green' :
-                    status === 'CANCELLED' ? 'red' :
-                    status === 'READY' ? 'sky' : 'amber';
-                  const customerName = order?.customerName || order?.customer?.name || 'عميل الماركت';
+                    status === 'DELIVERED'
+                      ? 'green'
+                      : status === 'CANCELLED'
+                        ? 'red'
+                        : status === 'READY'
+                          ? 'sky'
+                          : 'amber';
+                  const customerName =
+                    order?.customerName || order?.customer?.name || 'عميل الماركت';
                   const customerPhone = order?.customerPhone || order?.customer?.phone || '';
-                  const address = order?.deliveryAddressManual || order?.deliveryAddress || order?.shippingAddress || '';
+                  const address =
+                    order?.deliveryAddressManual ||
+                    order?.deliveryAddress ||
+                    order?.shippingAddress ||
+                    '';
                   const lat = Number(order?.deliveryLat ?? order?.delivery_lat);
                   const lng = Number(order?.deliveryLng ?? order?.delivery_lng);
-                  const hasCoordinates = Number.isFinite(lat) && Number.isFinite(lng) && (lat !== 0 || lng !== 0);
+                  const hasCoordinates =
+                    Number.isFinite(lat) && Number.isFinite(lng) && (lat !== 0 || lng !== 0);
                   const mapHref = hasCoordinates
                     ? `https://www.google.com/maps?q=${lat},${lng}`
                     : address
@@ -403,12 +472,21 @@ function AdminDeliveryContent() {
                       : '';
                   const courier = order?.courier;
                   return (
-                    <article key={String(order.id)} className="rounded-2xl border border-slate-200 bg-white p-4 space-y-3">
+                    <article
+                      key={String(order.id)}
+                      className="rounded-2xl border border-slate-200 bg-white p-4 space-y-3"
+                    >
                       <div className="flex items-start justify-between gap-3">
                         <div className="min-w-0 text-right">
-                          <div className="font-black text-slate-900">طلب #{String(order.id || '').slice(0, 8).toUpperCase()}</div>
+                          <div className="font-black text-slate-900">
+                            طلب #
+                            {String(order.id || '')
+                              .slice(0, 8)
+                              .toUpperCase()}
+                          </div>
                           <div className="text-xs text-slate-500 font-bold mt-1">
-                            {order?.shop?.name || order?.shopName || 'متجر'} · {fmtDate(order?.createdAt)}
+                            {order?.shop?.name || order?.shopName || 'متجر'} ·{' '}
+                            {fmtDate(order?.createdAt)}
                           </div>
                         </div>
                         <Badge tone={statusTone as any}>{status}</Badge>
@@ -417,18 +495,30 @@ function AdminDeliveryContent() {
                       <div className="rounded-xl bg-slate-50 p-3 text-right space-y-1">
                         <div className="font-black text-slate-800">{customerName}</div>
                         {customerPhone ? (
-                          <a href={`tel:${customerPhone}`} dir="ltr" className="inline-flex text-cyan-700 font-bold text-sm hover:underline">
+                          <a
+                            href={`tel:${customerPhone}`}
+                            dir="ltr"
+                            className="inline-flex text-cyan-700 font-bold text-sm hover:underline"
+                          >
                             {customerPhone}
                           </a>
                         ) : (
                           <div className="text-xs text-slate-400">لا يوجد رقم هاتف مسجل</div>
                         )}
-                        <div className="text-sm text-slate-600 leading-6">{address || 'عنوان التوصيل غير متوفر'}</div>
-                        {order?.deliveryNote && <div className="text-xs text-slate-500">ملاحظة التوصيل: {order.deliveryNote}</div>}
+                        <div className="text-sm text-slate-600 leading-6">
+                          {address || 'عنوان التوصيل غير متوفر'}
+                        </div>
+                        {order?.deliveryNote && (
+                          <div className="text-xs text-slate-500">
+                            ملاحظة التوصيل: {order.deliveryNote}
+                          </div>
+                        )}
                       </div>
 
                       <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
-                        <div className="font-black text-cyan-700">{formatEGP(Number(order?.total || 0))}</div>
+                        <div className="font-black text-cyan-700">
+                          {formatEGP(Number(order?.total || 0))}
+                        </div>
                         <div className="text-slate-500 font-bold">
                           {courier?.name ? `المندوب: ${courier.name}` : 'لم يتم تعيين مندوب'}
                           {courier?.phone ? ` · ${courier.phone}` : ''}
@@ -437,12 +527,7 @@ function AdminDeliveryContent() {
 
                       <div className="flex flex-wrap gap-2 justify-end border-t border-slate-100 pt-3">
                         {mapHref && (
-                          <a
-                            href={mapHref}
-                            target="_blank"
-                            rel="noreferrer"
-                            className={BTN_SOFT}
-                          >
+                          <a href={mapHref} target="_blank" rel="noreferrer" className={BTN_SOFT}>
                             <MapPin size={15} /> فتح موقع العميل
                           </a>
                         )}
@@ -459,17 +544,24 @@ function AdminDeliveryContent() {
                           disabled={actionId === String(order.id)}
                         >
                           <option value="">اختر المندوب</option>
-                          {couriers.filter((item) => item?.isActive).map((item) => (
-                            <option key={String(item.id)} value={String(item.id)}>
-                              {item.name || item.phone || item.email || 'مندوب'}
-                            </option>
-                          ))}
+                          {couriers
+                            .filter((item) => item?.isActive)
+                            .map((item) => (
+                              <option key={String(item.id)} value={String(item.id)}>
+                                {item.name || item.phone || item.email || 'مندوب'}
+                              </option>
+                            ))}
                         </select>
                         <button
                           type="button"
-                          disabled={actionId === String(order.id) || !couriers.some((item) => item?.isActive)}
+                          disabled={
+                            actionId === String(order.id) ||
+                            !couriers.some((item) => item?.isActive)
+                          }
                           onClick={() => {
-                            const select = document.getElementById(`courier-${order.id}`) as HTMLSelectElement | null;
+                            const select = document.getElementById(
+                              `courier-${order.id}`
+                            ) as HTMLSelectElement | null;
                             if (select?.value) assignMarketplaceOrder(order, select.value);
                             else toast({ title: 'اختار مندوباً أولاً', variant: 'destructive' });
                           }}
@@ -498,8 +590,179 @@ function AdminDeliveryContent() {
             </div>
           )}
           <p className="text-xs text-slate-500 font-bold text-right">
-            يتم تحميل الطلبات على دفعات من 50 طلباً حتى تقدر توصل لكل طلبات الماركت بدون تحميل السجل كله مرة واحدة. بعد تعيين المندوب سيظهر الطلب في قائمة طلباته الحالية؛ ويمكنك التواصل معه ومع العميل يدوياً من هنا.
+            يتم تحميل الطلبات على دفعات من 50 طلباً حتى تقدر توصل لكل طلبات الماركت بدون تحميل السجل
+            كله مرة واحدة. بعد تعيين المندوب سيظهر الطلب في قائمة طلباته الحالية؛ ويمكنك التواصل معه
+            ومع العميل يدوياً من هنا.
           </p>
+        </div>
+      )}
+
+      {tab === 'requests' && (
+        <div className="space-y-4">
+          <div className="flex flex-col md:flex-row gap-3 items-stretch md:items-center">
+            <SearchInput
+              value={orderSearch}
+              onChange={setOrderSearch}
+              placeholder="ابحث باسم العميل أو المتجر أو الهاتف أو العنوان..."
+            />
+            <div className="flex gap-2 flex-wrap">
+              <StatChip label="كل الطلبات" value={courierRequests.length} />
+              <StatChip
+                label="جديدة"
+                value={courierRequests.filter((r) => String(r?.status) === 'NEW').length}
+                tone="amber"
+              />
+              <StatChip
+                label="جاري التنفيذ"
+                value={courierRequests.filter((r) => String(r?.status) === 'IN_PROGRESS').length}
+                tone="cyan"
+              />
+              <StatChip
+                label="تمت"
+                value={courierRequests.filter((r) => String(r?.status) === 'DONE').length}
+                tone="green"
+              />
+            </div>
+          </div>
+
+          {loadingRequests ? (
+            <LoadingBlock />
+          ) : courierRequests.length === 0 ? (
+            <EmptyState
+              icon={Truck}
+              title="لا توجد طلبات مندوب بعد"
+              subtitle="لما التاجر يطلب مندوب من لوحته (صفحة الطلبات → طلب مندوب) الطلب هيظهر هنا ووجه مندوبك يدويًا."
+            />
+          ) : (
+            <div className="space-y-3">
+              {courierRequests
+                .filter((req) => {
+                  const q = orderSearch.trim().toLowerCase();
+                  if (!q) return true;
+                  return [
+                    req?.customerName,
+                    req?.customerPhone,
+                    req?.customerAddress,
+                    req?.area,
+                    req?.shopName,
+                    req?.packageDesc,
+                  ]
+                    .map((v) => String(v || '').toLowerCase())
+                    .some((v) => v.includes(q));
+                })
+                .map((req) => {
+                  const st = String(req?.status || 'NEW');
+                  const stMeta: Record<string, { label: string; cls: string }> = {
+                    NEW: { label: 'جديد', cls: 'bg-amber-100 text-amber-800' },
+                    IN_PROGRESS: { label: 'جاري التنفيذ', cls: 'bg-blue-100 text-blue-800' },
+                    DONE: { label: 'تم', cls: 'bg-emerald-100 text-emerald-800' },
+                    CANCELLED: { label: 'ملغي', cls: 'bg-slate-200 text-slate-600' },
+                  };
+                  const meta = stMeta[st] || stMeta.NEW;
+                  return (
+                    <div
+                      key={String(req?.id)}
+                      className="rounded-2xl border border-slate-200 bg-white p-4"
+                    >
+                      <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
+                        <div className="flex items-center gap-2 flex-wrap">
+                          <span
+                            className={`px-2.5 py-1 rounded-full text-[11px] font-black ${meta.cls}`}
+                          >
+                            {meta.label}
+                          </span>
+                          <span className="text-sm font-black text-slate-900">
+                            {String(req?.shopName || 'متجر')}
+                          </span>
+                          <span className="text-[11px] font-bold text-slate-400">
+                            {req?.createdAt ? fmtDate(req.createdAt) : ''}
+                          </span>
+                        </div>
+                        <div className="flex items-center gap-2">
+                          {st !== 'IN_PROGRESS' && st !== 'DONE' && st !== 'CANCELLED' && (
+                            <button
+                              onClick={() =>
+                                patchCourierRequestStatus(String(req?.id), 'IN_PROGRESS')
+                              }
+                              disabled={updatingRequestId === String(req?.id)}
+                              className={BTN_PRIMARY + ' px-3 py-1.5 text-[11px]'}
+                            >
+                              {updatingRequestId === String(req?.id) ? <Spinner /> : 'ابدأ التنفيذ'}
+                            </button>
+                          )}
+                          {st !== 'DONE' && st !== 'CANCELLED' && (
+                            <button
+                              onClick={() => patchCourierRequestStatus(String(req?.id), 'DONE')}
+                              disabled={updatingRequestId === String(req?.id)}
+                              className={BTN_SUCCESS + ' px-3 py-1.5 text-[11px]'}
+                            >
+                              تم التسليم
+                            </button>
+                          )}
+                          {st !== 'DONE' && st !== 'CANCELLED' && (
+                            <button
+                              onClick={() =>
+                                patchCourierRequestStatus(String(req?.id), 'CANCELLED')
+                              }
+                              disabled={updatingRequestId === String(req?.id)}
+                              className={BTN_DANGER_SOFT + ' px-3 py-1.5 text-[11px]'}
+                            >
+                              إلغاء
+                            </button>
+                          )}
+                        </div>
+                      </div>
+                      <div className="grid grid-cols-1 md:grid-cols-2 gap-x-6 gap-y-1.5 text-[12px] font-bold text-slate-700">
+                        <div className="flex items-center gap-1.5">
+                          <Users size={13} className="text-slate-400 shrink-0" />
+                          <span>{String(req?.customerName || '—')}</span>
+                        </div>
+                        <div className="flex items-center gap-1.5">
+                          <Phone size={13} className="text-slate-400 shrink-0" />
+                          <span dir="ltr">{String(req?.customerPhone || '—')}</span>
+                          <a
+                            href={`https://wa.me/${String(req?.customerPhone || '').replace(/\D/g, '')}`}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="text-emerald-600 font-black text-[11px] hover:underline"
+                          >
+                            واتساب
+                          </a>
+                        </div>
+                        <div className="flex items-center gap-1.5 md:col-span-2">
+                          <MapPin size={13} className="text-slate-400 shrink-0" />
+                          <span>
+                            {String(req?.customerAddress || '—')}
+                            {req?.area ? ` — ${String(req.area)}` : ''}
+                          </span>
+                        </div>
+                        <div className="flex items-center gap-1.5">
+                          <PackageCheck size={13} className="text-slate-400 shrink-0" />
+                          <span>{String(req?.packageDesc || '—')}</span>
+                        </div>
+                        <div className="flex items-center gap-1.5">
+                          <Clock3 size={13} className="text-slate-400 shrink-0" />
+                          {Number(req?.codAmount) > 0 ? (
+                            <span>تحصيل من العميل: {formatEGP(Number(req.codAmount))}</span>
+                          ) : (
+                            <span className="text-slate-400">بدون تحصيل</span>
+                          )}
+                        </div>
+                        {req?.notes ? (
+                          <div className="md:col-span-2 rounded-xl bg-slate-50 border border-slate-100 px-3 py-2 text-slate-600 font-bold">
+                            {String(req.notes)}
+                          </div>
+                        ) : null}
+                      </div>
+                    </div>
+                  );
+                })}
+              <p className="text-xs text-slate-500 font-bold text-right">
+                اتصّل بالتاجر أو العميل ووجّه مندوبك يدويًا من هنا — لما نشتغل مع شركات توصيل حقيقية
+                هتتصل بالمنظومة تلقائيًا.
+              </p>
+            </div>
+          )}
         </div>
       )}
 
@@ -951,7 +1214,8 @@ function AdminDeliveryContent() {
                             </div>
                             {(order?.deliveryFee != null || order?.deliveryZone) && (
                               <div className="text-[11px] text-slate-500 font-bold mt-1">
-                                التوصيل{order?.deliveryZone ? ` · ${order.deliveryZone}` : ''}: {formatEGP(order?.deliveryFee || 0)}
+                                التوصيل{order?.deliveryZone ? ` · ${order.deliveryZone}` : ''}:{' '}
+                                {formatEGP(order?.deliveryFee || 0)}
                               </div>
                             )}
                             <div className="text-[11px] text-slate-500 font-bold mt-1">

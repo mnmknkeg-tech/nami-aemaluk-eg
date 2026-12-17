@@ -82,6 +82,22 @@ export default function SalesPage() {
   });
   const [creating, setCreating] = useState(false);
 
+  // طلب مندوب — شحنة خارج سلة الماركت؛ الأدمن يوجّه المندوب يدويًا
+  const [showCourierModal, setShowCourierModal] = useState(false);
+  const [courierList, setCourierList] = useState<any[]>([]);
+  const [courierLoading, setCourierLoading] = useState(false);
+  const [courierSubmitting, setCourierSubmitting] = useState(false);
+  const [courierMsg, setCourierMsg] = useState<{ ok: boolean; text: string } | null>(null);
+  const [courierForm, setCourierForm] = useState({
+    customerName: '',
+    customerPhone: '',
+    customerAddress: '',
+    area: '',
+    packageDesc: '',
+    codAmount: '',
+    notes: '',
+  });
+
   // Bulk selection
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
 
@@ -156,6 +172,10 @@ export default function SalesPage() {
 
   // Get shop data for category-based customization
   const { shop } = useShop();
+  // قفل التوصيل: التاجر اللي عنده توصيل خاص مش بيهظهر في طلبات المندوبين
+  const deliveryLocked = Boolean(
+    (shop as any)?.deliveryDisabled ?? (shop as any)?.delivery_disabled
+  );
   const shopCategory = shop?.category?.toUpperCase() || 'RETAIL';
   const isRestaurant = shopCategory === 'RESTAURANT';
   const isRetail = shopCategory === 'RETAIL';
@@ -389,6 +409,61 @@ export default function SalesPage() {
       window.removeEventListener('ray_new_website_order', handleUpdate);
     };
   }, [fetchOrders]);
+
+  const loadCourierRequests = useCallback(async (silent = false) => {
+    if (!silent) setCourierLoading(true);
+    try {
+      const data = await apiRequest('/courier-requests/me');
+      setCourierList(Array.isArray(data) ? data : []);
+    } catch {
+      setCourierList([]);
+    } finally {
+      if (!silent) setCourierLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    loadCourierRequests();
+  }, [loadCourierRequests]);
+
+  const submitCourierRequest = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setCourierSubmitting(true);
+    setCourierMsg(null);
+    try {
+      await apiRequest('/courier-requests', {
+        method: 'POST',
+        body: JSON.stringify({
+          customerName: courierForm.customerName,
+          customerPhone: courierForm.customerPhone,
+          customerAddress: courierForm.customerAddress,
+          area: courierForm.area,
+          packageDesc: courierForm.packageDesc,
+          codAmount: Number(courierForm.codAmount) || 0,
+          notes: courierForm.notes,
+        }),
+      });
+      setCourierMsg({
+        ok: true,
+        text: 'تم إرسال طلب المندوب — فريق التوصيل هيتواصل معاك لتأكيد التفاصيل',
+      });
+      setCourierForm({
+        customerName: '',
+        customerPhone: '',
+        customerAddress: '',
+        area: '',
+        packageDesc: '',
+        codAmount: '',
+        notes: '',
+      });
+      setShowCourierModal(false);
+      loadCourierRequests(true);
+    } catch (err: any) {
+      setCourierMsg({ ok: false, text: err?.message || 'فشل إرسال الطلب — حاول تاني' });
+    } finally {
+      setCourierSubmitting(false);
+    }
+  };
 
   const updateStatus = useCallback(
     async (id: string, status: string) => {
@@ -683,6 +758,16 @@ export default function SalesPage() {
               disabled={exportRows.length === 0}
             />
             <button
+              onClick={() => {
+                setCourierMsg(null);
+                setShowCourierModal(true);
+              }}
+              className="h-10 px-5 rounded-full bg-emerald-600 text-white text-[12px] font-bold hover:bg-emerald-700 flex items-center gap-2"
+            >
+              <Truck size={14} />
+              طلب مندوب
+            </button>
+            <button
               onClick={() => setShowCreateModal(true)}
               className="h-10 px-5 rounded-full bg-slate-900 text-white text-[12px] font-bold hover:bg-slate-700"
             >
@@ -691,6 +776,75 @@ export default function SalesPage() {
           </div>
         </div>
       </div>
+
+      {/* طلبات المندوب — آخر الطلبات وحالتها */}
+      {(courierList.length > 0 || courierLoading) && (
+        <div className="max-w-[1400px] mx-auto px-4 sm:px-6 mt-4">
+          <div className="bg-white border border-slate-200 rounded-2xl p-4">
+            <div className="flex items-center gap-2 mb-3">
+              <Truck size={16} className="text-emerald-600" />
+              <span className="text-[13px] font-bold text-slate-900">طلبات المندوب</span>
+              <span className="text-[10px] font-bold text-slate-400">
+                فريق التوصيل بيجي ليا من الأدمن ويوجّه المندوب
+              </span>
+            </div>
+            {courierLoading ? (
+              <div className="flex items-center gap-2 text-[11px] text-slate-400 font-bold py-2">
+                <Loader2 size={14} className="animate-spin" />
+                جاري التحميل...
+              </div>
+            ) : (
+              <div className="space-y-2">
+                {courierList.slice(0, 5).map((req) => {
+                  const st = String(req?.status || 'NEW');
+                  const tone =
+                    st === 'NEW'
+                      ? 'bg-amber-50 text-amber-700 border-amber-200'
+                      : st === 'IN_PROGRESS'
+                        ? 'bg-blue-50 text-blue-700 border-blue-200'
+                        : st === 'DONE'
+                          ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                          : 'bg-slate-100 text-slate-500 border-slate-200';
+                  const stLabel =
+                    st === 'NEW'
+                      ? 'جديد'
+                      : st === 'IN_PROGRESS'
+                        ? 'جاري التنفيذ'
+                        : st === 'DONE'
+                          ? 'تم'
+                          : 'ملغي';
+                  return (
+                    <div
+                      key={String(req?.id)}
+                      className="flex flex-wrap items-center gap-2 justify-between rounded-xl border border-slate-100 px-3 py-2"
+                    >
+                      <div className="flex flex-wrap items-center gap-2 text-[11px] font-bold text-slate-700">
+                        <span>{String(req?.customerName || '—')}</span>
+                        <span className="text-slate-400">•</span>
+                        <span dir="ltr">{String(req?.customerPhone || '')}</span>
+                        <span className="text-slate-400">•</span>
+                        <span className="text-slate-500">{String(req?.packageDesc || '')}</span>
+                      </div>
+                      <div className="flex items-center gap-2">
+                        {Number(req?.codAmount) > 0 && (
+                          <span className="text-[11px] font-black text-slate-900">
+                            تحصيل: {Number(req?.codAmount).toLocaleString()} ج.م
+                          </span>
+                        )}
+                        <span
+                          className={`px-2 py-0.5 rounded-full border text-[10px] font-black ${tone}`}
+                        >
+                          {stLabel}
+                        </span>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+        </div>
+      )}
 
       {/* رسالة نجاح المرتجع */}
       {returnSuccess && (
@@ -832,6 +986,176 @@ export default function SalesPage() {
           processReturn={processReturn}
           returnModalItems={returnModalItems}
         />
+      )}
+
+      {showCourierModal && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4"
+          onClick={() => setShowCourierModal(false)}
+        >
+          <div
+            className="bg-white rounded-2xl w-full max-w-lg max-h-[90vh] overflow-y-auto p-5"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between mb-1">
+              <div className="flex items-center gap-2">
+                <Truck size={18} className="text-emerald-600" />
+                <h3 className="text-base font-black text-slate-900">طلب مندوب</h3>
+              </div>
+              <button
+                onClick={() => setShowCourierModal(false)}
+                className="p-1.5 rounded-lg hover:bg-slate-100 text-slate-400"
+                aria-label="إغلاق"
+              >
+                <X size={16} />
+              </button>
+            </div>
+            <p className="text-[11px] font-bold text-slate-400 mb-4">
+              امل بيانات الشحنة — فريق التوصيل هيستلم الطلب من الأدمن ويتواصل معاك لتأكيد التكلفة
+              والموعد
+            </p>
+
+            {deliveryLocked && (
+              <div className="mb-4 rounded-xl bg-amber-50 border border-amber-200 p-3 text-[11px] font-bold text-amber-700">
+                التوصيل مقفول عندك — فعّله من إعدادات المتجر عشان تقدر تطلب مندوب
+              </div>
+            )}
+
+            <form onSubmit={submitCourierRequest} className="space-y-3">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-[11px] font-black text-slate-500 mb-1">
+                    اسم العميل
+                  </label>
+                  <input
+                    value={courierForm.customerName}
+                    onChange={(e) =>
+                      setCourierForm({ ...courierForm, customerName: e.target.value })
+                    }
+                    required
+                    disabled={deliveryLocked}
+                    placeholder="اسم المستلم"
+                    className="w-full rounded-xl border border-slate-200 px-3 py-2 text-[12px] font-bold text-slate-800 outline-none focus:border-emerald-500"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[11px] font-black text-slate-500 mb-1">
+                    رقم الموبايل
+                  </label>
+                  <input
+                    value={courierForm.customerPhone}
+                    onChange={(e) =>
+                      setCourierForm({ ...courierForm, customerPhone: e.target.value })
+                    }
+                    required
+                    disabled={deliveryLocked}
+                    inputMode="tel"
+                    placeholder="01xxxxxxxxx"
+                    className="w-full rounded-xl border border-slate-200 px-3 py-2 text-[12px] font-bold text-slate-800 outline-none focus:border-emerald-500"
+                  />
+                </div>
+              </div>
+              <div>
+                <label className="block text-[11px] font-black text-slate-500 mb-1">
+                  عنوان التسليم
+                </label>
+                <input
+                  value={courierForm.customerAddress}
+                  onChange={(e) =>
+                    setCourierForm({ ...courierForm, customerAddress: e.target.value })
+                  }
+                  required
+                  disabled={deliveryLocked}
+                  placeholder="المحافظة — المنطقة — الشارع — رقم العمارة"
+                  className="w-full rounded-xl border border-slate-200 px-3 py-2 text-[12px] font-bold text-slate-800 outline-none focus:border-emerald-500"
+                />
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-[11px] font-black text-slate-500 mb-1">
+                    المنطقة / الحي
+                  </label>
+                  <input
+                    value={courierForm.area}
+                    onChange={(e) => setCourierForm({ ...courierForm, area: e.target.value })}
+                    disabled={deliveryLocked}
+                    placeholder="مثال: مدينة نصر"
+                    className="w-full rounded-xl border border-slate-200 px-3 py-2 text-[12px] font-bold text-slate-800 outline-none focus:border-emerald-500"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[11px] font-black text-slate-500 mb-1">
+                    مبلغ التحصيل من العميل (اختياري)
+                  </label>
+                  <input
+                    value={courierForm.codAmount}
+                    onChange={(e) => setCourierForm({ ...courierForm, codAmount: e.target.value })}
+                    disabled={deliveryLocked}
+                    inputMode="decimal"
+                    placeholder="0"
+                    className="w-full rounded-xl border border-slate-200 px-3 py-2 text-[12px] font-bold text-slate-800 outline-none focus:border-emerald-500"
+                  />
+                </div>
+              </div>
+              <div>
+                <label className="block text-[11px] font-black text-slate-500 mb-1">
+                  وصف الشحنة
+                </label>
+                <input
+                  value={courierForm.packageDesc}
+                  onChange={(e) => setCourierForm({ ...courierForm, packageDesc: e.target.value })}
+                  required
+                  disabled={deliveryLocked}
+                  placeholder="مثال: 2 كرتونة أدوية — حجم صغير"
+                  className="w-full rounded-xl border border-slate-200 px-3 py-2 text-[12px] font-bold text-slate-800 outline-none focus:border-emerald-500"
+                />
+              </div>
+              <div>
+                <label className="block text-[11px] font-black text-slate-500 mb-1">
+                  ملاحظات (اختياري)
+                </label>
+                <textarea
+                  value={courierForm.notes}
+                  onChange={(e) => setCourierForm({ ...courierForm, notes: e.target.value })}
+                  disabled={deliveryLocked}
+                  rows={2}
+                  placeholder="أي تفاصيل للمندوب: ميعاد، عمارة، علامة مميزة..."
+                  className="w-full rounded-xl border border-slate-200 px-3 py-2 text-[12px] font-bold text-slate-800 outline-none focus:border-emerald-500 resize-none"
+                />
+              </div>
+
+              {courierMsg && (
+                <div
+                  className={`rounded-xl p-3 text-[11px] font-bold ${
+                    courierMsg.ok
+                      ? 'bg-emerald-50 border border-emerald-200 text-emerald-700'
+                      : 'bg-red-50 border border-red-200 text-red-600'
+                  }`}
+                >
+                  {courierMsg.text}
+                </div>
+              )}
+
+              <div className="flex items-center justify-end gap-2 pt-1">
+                <button
+                  type="button"
+                  onClick={() => setShowCourierModal(false)}
+                  className="h-9 px-4 rounded-xl border border-slate-200 text-slate-500 text-[12px] font-bold hover:bg-slate-50"
+                >
+                  إلغاء
+                </button>
+                <button
+                  type="submit"
+                  disabled={courierSubmitting || deliveryLocked}
+                  className="h-9 px-5 rounded-xl bg-emerald-600 text-white text-[12px] font-black hover:bg-emerald-700 disabled:opacity-50 flex items-center gap-2"
+                >
+                  {courierSubmitting && <Loader2 size={14} className="animate-spin" />}
+                  {courierSubmitting ? 'جاري الإرسال...' : 'إرسال الطلب'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
       )}
 
       {guideOpen && <SalesGuideDrawer setGuideOpen={setGuideOpen} />}
