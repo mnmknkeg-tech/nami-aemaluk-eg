@@ -13,6 +13,8 @@ type Product struct {
 	ImageURL      *string        `json:"imageUrl,omitempty"`
 	IsActive      bool           `json:"isActive"`
 	AppActive     bool           `json:"appActive"`
+	// متوسط التقييم الحقيقي (1-5) — بيتحدّث من جدول reviews بعد كل إضافة/حذف.
+	Rating        float64        `json:"rating"`
 	ShopID        string         `json:"shopId"`
 	TrackStock    bool           `json:"trackStock"`
 	Unit          *string        `json:"unit,omitempty"`

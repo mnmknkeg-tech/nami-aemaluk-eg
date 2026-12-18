@@ -122,11 +122,44 @@ func (r *Repository) HasReview(ctx context.Context, userID string, targetType Re
 	return exists, err
 }
 
-// DeleteReview deletes a review by ID (only by the owner)
-func (r *Repository) DeleteReview(ctx context.Context, reviewID, userID string) error {
-	_, err := r.pool.Exec(ctx,
-		"DELETE FROM reviews WHERE id = $1 AND user_id = $2",
+// DeleteReview deletes a review by ID (only by the owner) and returns the
+// deleted review's target so the caller can recompute the target's rating.
+func (r *Repository) DeleteReview(ctx context.Context, reviewID, userID string) (ReviewTarget, string, error) {
+	var targetType ReviewTarget
+	var targetID string
+	err := r.pool.QueryRow(ctx,
+		"DELETE FROM reviews WHERE id = $1 AND user_id = $2 RETURNING target_type, target_id",
 		reviewID, userID,
-	)
-	return err
+	).Scan(&targetType, &targetID)
+	if err != nil {
+		return "", "", err
+	}
+	return targetType, targetID, nil
+}
+
+// RecalcTargetRating writes the live average rating back onto the target row:
+// shops.rating feeds the dashboard tile + shop header; products.rating feeds
+// the product page and cards. Called after every create/delete so the stored
+// average is always real.
+func (r *Repository) RecalcTargetRating(ctx context.Context, targetType ReviewTarget, targetID string) error {
+	if targetType == ReviewTargetShop {
+		_, err := r.pool.Exec(ctx,
+			`UPDATE shops SET rating = COALESCE((
+				SELECT ROUND(AVG(rating)::numeric, 1) FROM reviews
+				WHERE target_type = 'shop' AND target_id = $1
+			), 0) WHERE id = NULLIF($1, '')::uuid`, targetID)
+		if err != nil {
+			return fmt.Errorf("recalc shop rating: %w", err)
+		}
+		return nil
+	}
+	_, err := r.pool.Exec(ctx,
+		`UPDATE products SET rating = COALESCE((
+			SELECT ROUND(AVG(rating)::numeric, 1) FROM reviews
+			WHERE target_type = 'product' AND target_id = $1
+		), 0) WHERE id = $1`, targetID)
+	if err != nil {
+		return fmt.Errorf("recalc product rating: %w", err)
+	}
+	return nil
 }

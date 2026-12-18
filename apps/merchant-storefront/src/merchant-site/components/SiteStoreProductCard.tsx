@@ -1,7 +1,7 @@
 'use client';
 
 import Link from 'next/link';
-import { Check, ShoppingCart } from 'lucide-react';
+import { Check, ShoppingCart, Star } from 'lucide-react';
 import { useState } from 'react';
 import { getSiteProductImageUrl } from '@ray-eg/shared/builder';
 import { useSiteCart } from '@/lib/site-cart';
@@ -63,6 +63,12 @@ export function SiteStoreProductCard({
           >
             {product.name}
           </Link>
+          {Number(product.rating) > 0 && (
+            <span className="mt-1 inline-flex items-center gap-1 text-xs font-bold text-amber-600">
+              <Star className="h-3.5 w-3.5 fill-amber-400 text-amber-400" />
+              {Number(product.rating).toFixed(1)}
+            </span>
+          )}
           {product.description && (
             <p className="mt-1 line-clamp-2 text-sm leading-6 text-slate-500">
               {product.description}

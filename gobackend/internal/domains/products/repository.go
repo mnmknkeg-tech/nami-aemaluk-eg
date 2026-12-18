@@ -496,7 +496,7 @@ func (r *Repository) upsertFurnitureMetaTx(ctx context.Context, tx pgx.Tx, produ
 
 const productColumns = `
 	p.id, p.name, p.description, p.price, p.stock, p.category, p.image_url, p.is_active, p.app_active,
-	p.shop_id, p.track_stock, p.unit, p.images, p.colors, p.sizes, p.addons,
+	p.rating, p.shop_id, p.track_stock, p.unit, p.images, p.colors, p.sizes, p.addons,
 	p.menu_variants, p.pack_options, p.model_3d_url, p.spin_images, p.extra_data, p.created_at, p.updated_at,
 	fm.id AS fm_id, fm.unit AS fm_unit, fm.length_cm AS fm_length, fm.width_cm AS fm_width, fm.height_cm AS fm_height
 `
@@ -505,7 +505,7 @@ const productColumns = `
 // clauses can only reference the mutated table, never a joined one.
 const fmNullColumns = `
 	p.id, p.name, p.description, p.price, p.stock, p.category, p.image_url, p.is_active, p.app_active,
-	p.shop_id, p.track_stock, p.unit, p.images, p.colors, p.sizes, p.addons,
+	p.rating, p.shop_id, p.track_stock, p.unit, p.images, p.colors, p.sizes, p.addons,
 	p.menu_variants, p.pack_options, p.model_3d_url, p.spin_images, p.extra_data, p.created_at, p.updated_at,
 	NULL::text AS fm_id, NULL::text AS fm_unit, NULL::float8 AS fm_length, NULL::float8 AS fm_width, NULL::float8 AS fm_height
 `
@@ -514,7 +514,7 @@ const fmNullColumns = `
 // target table's columns bare (no alias exists for INSERT).
 const fmNullColumnsNoAlias = `
 	id, name, description, price, stock, category, image_url, is_active, app_active,
-	shop_id, track_stock, unit, images, colors, sizes, addons,
+	rating, shop_id, track_stock, unit, images, colors, sizes, addons,
 	menu_variants, pack_options, model_3d_url, spin_images, extra_data, created_at, updated_at,
 	NULL::text AS fm_id, NULL::text AS fm_unit, NULL::float8 AS fm_length, NULL::float8 AS fm_width, NULL::float8 AS fm_height
 `
@@ -530,7 +530,7 @@ func scanProduct(row pgx.Row) (*Product, error) {
 
 	err := row.Scan(
 		&p.ID, &p.Name, &desc, &p.Price, &p.Stock, &p.Category, &imageURL, &p.IsActive, &p.AppActive,
-		&p.ShopID, &p.TrackStock, &unit, &p.Images, &p.Colors, &p.Sizes, &p.Addons,
+		&p.Rating, &p.ShopID, &p.TrackStock, &unit, &p.Images, &p.Colors, &p.Sizes, &p.Addons,
 		&p.MenuVariants, &p.PackOptions, &model3d, &p.SpinImages, &extraData, &p.CreatedAt, &p.UpdatedAt,
 		&fmID, &fmUnit, &fmLength, &fmWidth, &fmHeight,
 	)

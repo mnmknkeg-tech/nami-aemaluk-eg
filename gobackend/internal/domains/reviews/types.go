@@ -1,11 +1,12 @@
 package reviews
 
-// ReviewTarget represents the target type of a review
-type ReviewTarget string
-
+// ReviewTarget represents the target type of a review.
+// UPPERCASE constants violated the reviews.target_type CHECK constraint
+// ('product','shop') — every review insert failed silently since day one,
+// so ratings never appeared anywhere. These MUST stay lowercase.
 const (
-	ReviewTargetProduct ReviewTarget = "PRODUCT"
-	ReviewTargetShop    ReviewTarget = "SHOP"
+	ReviewTargetProduct ReviewTarget = "product"
+	ReviewTargetShop    ReviewTarget = "shop"
 )
 
 // Review represents a review entity
