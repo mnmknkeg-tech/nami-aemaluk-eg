@@ -1,5 +1,17 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { ImageUp, Link2, Loader2, MousePointerClick, Plus, Trash2, Type } from 'lucide-react';
+import {
+  Eye,
+  EyeOff,
+  ImageUp,
+  Layers,
+  Link2,
+  Loader2,
+  MousePointerClick,
+  Palette,
+  Plus,
+  Trash2,
+  Type,
+} from 'lucide-react';
 import { useBuilder } from '../../context/BuilderContext';
 import { uploadMediaFile } from '../../../../lib/api/upload';
 import { CODE_SECTION_BLOCKS, type CodeSectionBlock } from '@ray-eg/shared/builder';
@@ -13,6 +25,20 @@ import { CODE_SECTION_BLOCKS, type CodeSectionBlock } from '@ray-eg/shared/build
 // applyCodeSiteEdit → pages/<slug>/body.html (draft → history → autosave),
 // so it publishes exactly like any other code edit.
 // ---------------------------------------------------------------------------
+
+/** Parse an inline style attribute ("a:b;c:d") into a record. */
+function parseInlineStyle(stylesText: string | undefined): Record<string, string> {
+  const out: Record<string, string> = {};
+  if (!stylesText) return out;
+  for (const decl of stylesText.split(';')) {
+    const idx = decl.indexOf(':');
+    if (idx <= 0) continue;
+    const prop = decl.slice(0, idx).trim().toLowerCase();
+    const value = decl.slice(idx + 1).trim();
+    if (prop && value) out[prop] = value;
+  }
+  return out;
+}
 
 function extractBgUrl(bgImage: string | undefined): string {
   if (!bgImage) return '';
@@ -46,8 +72,14 @@ export const CodeSectionGallery: React.FC<{ onInsert: (block: CodeSectionBlock) 
 );
 
 export const CodeElementInspector: React.FC = () => {
-  const { codeSelection, applyCodeSiteEdit, selectCodeElement, builderShopId, pushCodeEditNotice } =
-    useBuilder();
+  const {
+    codeSelection,
+    applyCodeSiteEdit,
+    selectCodeElement,
+    clearCodeSelectionIntoNode,
+    builderShopId,
+    pushCodeEditNotice,
+  } = useBuilder();
   const selection = codeSelection;
   const [text, setText] = useState('');
   const [src, setSrc] = useState('');
@@ -57,6 +89,14 @@ export const CodeElementInspector: React.FC = () => {
   const [galleryOpen, setGalleryOpen] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const uploadTargetRef = useRef<'img' | 'bg'>('img');
+  // Style controls — seeded from the element's inline style on selection.
+  const [textColor, setTextColor] = useState('');
+  const [bgColor, setBgColor] = useState('');
+  const [fontSize, setFontSize] = useState('');
+  const [fontWeight, setFontWeight] = useState('');
+  const [textAlign, setTextAlign] = useState('');
+  const [radius, setRadius] = useState('');
+  const [padding, setPadding] = useState('');
 
   const selectionKey = useMemo(
     () => (selection ? `${selection.tagChain.join('>')}:${selection.path.join('.')}` : ''),
@@ -70,6 +110,18 @@ export const CodeElementInspector: React.FC = () => {
     setHref(selection?.href ?? '');
     setBgUrl(extractBgUrl(selection?.bgImage));
     setGalleryOpen(false);
+    const inline = parseInlineStyle(selection?.stylesText);
+    const hexOnly = (v: string | undefined): string =>
+      v && /^#[0-9a-fA-F]{3,8}$/.test(v.trim()) ? v.trim() : '';
+    const pxOnly = (v: string | undefined): string =>
+      v && /^\d+(\.\d+)?px$/.test(v.trim()) ? String(Math.round(parseFloat(v))) : '';
+    setTextColor(hexOnly(inline['color']));
+    setBgColor(hexOnly(inline['background-color']));
+    setFontSize(pxOnly(inline['font-size']));
+    setFontWeight(inline['font-weight'] ?? '');
+    setTextAlign(inline['text-align'] ?? '');
+    setRadius(pxOnly(inline['border-radius']));
+    setPadding(pxOnly(inline['padding']));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [selectionKey]);
 
@@ -77,6 +129,11 @@ export const CodeElementInspector: React.FC = () => {
   const tagName = selection.tagChain[selection.tagChain.length - 1] || 'عنصر';
   const ref = { path: selection.path, tagChain: selection.tagChain };
   const canEditText = selection.childElements === 0;
+
+  /** Write a style patch straight into the page code (canvas = published). */
+  const setStyle = (patch: Record<string, string | null>) => {
+    applyCodeSiteEdit({ kind: 'style', stylePatch: patch, ...ref });
+  };
 
   const handleUploadClick = (target: 'img' | 'bg') => {
     uploadTargetRef.current = target;
@@ -158,6 +215,172 @@ export const CodeElementInspector: React.FC = () => {
               عايزه واكتب مكانه.
             </p>
           )}
+        </div>
+
+        {/* Style — visual controls written into the code */}
+        <div className="p-3 space-y-2">
+          <div className="flex items-center gap-1.5 text-slate-700">
+            <Palette className="w-3.5 h-3.5" />
+            <span className="text-xs font-bold">الشكل والستايل</span>
+          </div>
+          <p className="text-[10px] text-slate-500 leading-relaxed">
+            بيتكتب جوّه كود الصفحة نفسه — ينعكس على المعاينة فورًا وينشر زي أي تعديل كود.
+          </p>
+          <div className="grid grid-cols-2 gap-2">
+            <label className="flex items-center justify-between gap-1 rounded-lg border border-slate-200 bg-white px-2 py-1.5">
+              <span className="text-[10px] font-bold text-slate-600">لون النص</span>
+              <input
+                type="color"
+                value={textColor || '#111827'}
+                onChange={(e) => {
+                  setTextColor(e.target.value);
+                  setStyle({ color: e.target.value });
+                }}
+                className="w-7 h-7 rounded cursor-pointer border-0 bg-transparent p-0"
+              />
+            </label>
+            <label className="flex items-center justify-between gap-1 rounded-lg border border-slate-200 bg-white px-2 py-1.5">
+              <span className="text-[10px] font-bold text-slate-600">الخلفية</span>
+              <input
+                type="color"
+                value={bgColor || '#ffffff'}
+                onChange={(e) => {
+                  setBgColor(e.target.value);
+                  setStyle({ 'background-color': e.target.value });
+                }}
+                className="w-7 h-7 rounded cursor-pointer border-0 bg-transparent p-0"
+              />
+            </label>
+          </div>
+          <div className="flex gap-2">
+            <button
+              type="button"
+              onClick={() => {
+                setTextColor('');
+                setStyle({ color: null });
+              }}
+              className="flex-1 rounded-lg border border-slate-200 bg-white text-[10px] font-bold text-slate-600 py-1.5 hover:bg-slate-50"
+            >
+              امسح لون النص
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setBgColor('');
+                setStyle({ 'background-color': null });
+              }}
+              className="flex-1 rounded-lg border border-slate-200 bg-white text-[10px] font-bold text-slate-600 py-1.5 hover:bg-slate-50"
+            >
+              امسح الخلفية
+            </button>
+          </div>
+          <div className="grid grid-cols-2 gap-2">
+            <label className="rounded-lg border border-slate-200 bg-white px-2 py-1.5 flex items-center gap-1.5">
+              <span className="text-[10px] font-bold text-slate-600 shrink-0">حجم الخط</span>
+              <input
+                type="number"
+                min={8}
+                max={120}
+                value={fontSize}
+                onChange={(e) => {
+                  const v = e.target.value;
+                  setFontSize(v);
+                  setStyle({ 'font-size': v ? `${v}px` : null });
+                }}
+                className="w-full text-xs text-slate-800 focus:outline-none"
+                placeholder="16"
+              />
+            </label>
+            <label className="rounded-lg border border-slate-200 bg-white px-2 py-1.5 flex items-center gap-1.5">
+              <span className="text-[10px] font-bold text-slate-600 shrink-0">الحواف</span>
+              <input
+                type="number"
+                min={0}
+                max={80}
+                value={radius}
+                onChange={(e) => {
+                  const v = e.target.value;
+                  setRadius(v);
+                  setStyle({ 'border-radius': v ? `${v}px` : null });
+                }}
+                className="w-full text-xs text-slate-800 focus:outline-none"
+                placeholder="0"
+              />
+            </label>
+          </div>
+          <label className="rounded-lg border border-slate-200 bg-white px-2 py-1.5 flex items-center gap-1.5">
+            <span className="text-[10px] font-bold text-slate-600 shrink-0">تباعد داخلي</span>
+            <input
+              type="number"
+              min={0}
+              max={120}
+              value={padding}
+              onChange={(e) => {
+                const v = e.target.value;
+                setPadding(v);
+                setStyle({ padding: v ? `${v}px` : null });
+              }}
+              className="w-full text-xs text-slate-800 focus:outline-none"
+              placeholder="0"
+            />
+          </label>
+          <div className="flex gap-2">
+            <select
+              value={fontWeight}
+              onChange={(e) => {
+                setFontWeight(e.target.value);
+                setStyle({ 'font-weight': e.target.value || null });
+              }}
+              className="flex-1 rounded-lg border border-slate-200 bg-white px-2 py-1.5 text-xs text-slate-800 focus:outline-none"
+            >
+              <option value="">وزن الخط (كما هو)</option>
+              <option value="300">خفيف 300</option>
+              <option value="400">عادي 400</option>
+              <option value="600">نصف عريض 600</option>
+              <option value="800">عريض 800</option>
+              <option value="900">أسود 900</option>
+            </select>
+            <div className="flex rounded-lg border border-slate-200 bg-white overflow-hidden">
+              {(['right', 'center', 'left'] as const).map((align) => (
+                <button
+                  key={align}
+                  type="button"
+                  onClick={() => {
+                    const next = textAlign === align ? '' : align;
+                    setTextAlign(next);
+                    setStyle({ 'text-align': next || null });
+                  }}
+                  title={align === 'right' ? 'يمين' : align === 'center' ? 'وسط' : 'شمال'}
+                  className={`px-2.5 py-1.5 text-[10px] font-bold transition-colors ${
+                    textAlign === align
+                      ? 'bg-blue-600 text-white'
+                      : 'text-slate-600 hover:bg-slate-50'
+                  }`}
+                >
+                  {align === 'right' ? '⇥' : align === 'center' ? '≡' : '⇤'}
+                </button>
+              ))}
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={() => setStyle(selection.hidden ? { display: null } : { display: 'none' })}
+            className={`w-full flex items-center justify-center gap-1.5 rounded-lg border text-xs font-bold py-2 ${
+              selection.hidden
+                ? 'border-emerald-200 bg-emerald-50 text-emerald-700 hover:bg-emerald-100'
+                : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
+            }`}
+          >
+            {selection.hidden ? (
+              <>
+                <Eye className="w-3.5 h-3.5" /> إظهار العنصر
+              </>
+            ) : (
+              <>
+                <EyeOff className="w-3.5 h-3.5" /> إخفاء العنصر
+              </>
+            )}
+          </button>
         </div>
 
         {/* Image / Logo */}
@@ -295,6 +518,19 @@ export const CodeElementInspector: React.FC = () => {
               }}
             />
           )}
+        </div>
+
+        {/* Tree handoff */}
+        <div className="p-3">
+          <button
+            type="button"
+            onClick={() => clearCodeSelectionIntoNode()}
+            className="w-full flex items-center justify-center gap-1.5 rounded-lg border border-slate-200 bg-white text-slate-700 text-xs font-bold py-2 hover:bg-slate-50"
+            title="بدّل التحديد لعقدة القسم نفسها في شجرة الطبقات — لتنسيق الحواف الخارجية والتباعد حوالين الكود"
+          >
+            <Layers className="w-3.5 h-3.5" />
+            حدد عقدة القسم نفسها في الشجرة
+          </button>
         </div>
 
         {/* Delete */}

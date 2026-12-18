@@ -69,10 +69,7 @@ export const ComponentRenderer: React.FC<ComponentRendererProps> = ({
     // empty. This fires when the page has NO renderable tree at all — a
     // missing root (fresh shop, template mismatch, cleared config) or a root
     // whose children all point nowhere. The merchant can then add sections.
-    if (
-      isPageRoot &&
-      (!node || !(node.childrenIds || []).some((id) => website.components[id]))
-    ) {
+    if (isPageRoot && (!node || !(node.childrenIds || []).some((id) => website.components[id]))) {
       return (
         <div
           id={nodeId}
@@ -560,6 +557,10 @@ export const ComponentRenderer: React.FC<ComponentRendererProps> = ({
         onMouseLeave={handleMouseLeave}
       >
         <CustomCodeRenderer node={node} isInteractivePreview={isInteractivePreview} />
+        {/* Parity with the type-switch branch below: pre-normalization states
+            can still carry children — dropping them made the canvas differ
+            from the published render. */}
+        {renderChildren()}
       </div>
     );
   }

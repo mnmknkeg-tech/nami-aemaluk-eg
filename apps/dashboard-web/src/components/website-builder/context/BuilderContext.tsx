@@ -212,10 +212,13 @@ export const BuilderProvider: React.FC<{
 
   // الخادم هو المرجع عند تعارض الحفظ التلقائي: المحرر يتبنى نسخة الخادم فورًا
   // (مثلاً حفظ MCP أو جهاز آخر) بدل مزاحمة المستخدم بدايلوج في كل حفظ تلقائي.
-  const adoptServerWebsite = useCallback((serverWebsite: Website, version: number) => {
-    draftVersionRef.current = version;
-    setWebsite(normalizeWebsite(serverWebsite));
-  }, [setWebsite]);
+  const adoptServerWebsite = useCallback(
+    (serverWebsite: Website, version: number) => {
+      draftVersionRef.current = version;
+      setWebsite(normalizeWebsite(serverWebsite));
+    },
+    [setWebsite]
+  );
 
   // ── History sub-hook ─────────────────────────────────────────────────────
   const {
@@ -529,11 +532,22 @@ export const BuilderProvider: React.FC<{
   );
 
   const { setSelectedNodeId: setNodeSelection } = componentOps;
+  /** Hand the selection back to the tree: clears the code-element selection
+      and selects the code node itself (wrapper spacing / layers ops). */
+  const clearCodeSelectionIntoNode = useCallback(() => {
+    const nodeId = codeSelectionNodeIdRef.current;
+    codeSelectionNodeIdRef.current = null;
+    setCodeSelection(null);
+    setCodeSelectionNodeId(null);
+    if (nodeId && websiteRef.current.components?.[nodeId]) {
+      setNodeSelection(nodeId);
+    }
+  }, [setNodeSelection]);
   const selectCodeElement = useCallback(
     (info: CodeSelectionInfo | null, opts?: { nodeId?: string | null }) => {
       codeSelectionNodeIdRef.current = opts?.nodeId ?? null;
       setCodeSelection(info);
-      setCodeSelectionNodeId(info ? opts?.nodeId ?? null : null);
+      setCodeSelectionNodeId(info ? (opts?.nodeId ?? null) : null);
       if (info) {
         setNodeSelection(null);
         // Match tree-node selection UX: the inspector opens on mobile too.
@@ -757,6 +771,7 @@ export const BuilderProvider: React.FC<{
         // Modals
         isCodeWorkspaceOpen,
         setIsCodeWorkspaceOpen,
+        clearCodeSelectionIntoNode,
         codeActiveFile,
         setCodeActiveFile,
         editingMode,

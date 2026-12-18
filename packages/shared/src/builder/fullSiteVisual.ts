@@ -53,6 +53,10 @@ export interface CodeSelectionInfo extends CodeElementRef {
   href: string;
   bgImage: string;
   snippet: string;
+  /** True when the element carries an inline display:none (hidden by the merchant). */
+  hidden: boolean;
+  /** Raw inline style attribute so the inspector can seed its style controls. */
+  stylesText: string;
 }
 
 export type CodeEditOp =
@@ -60,6 +64,7 @@ export type CodeEditOp =
   | ({ kind: 'html'; html: string } & CodeElementRef)
   | ({ kind: 'attr'; attr: string; value: string } & CodeElementRef)
   | ({ kind: 'bg'; url: string } & CodeElementRef)
+  | ({ kind: 'style'; stylePatch: Record<string, string | null> } & CodeElementRef)
   | ({ kind: 'remove' } & CodeElementRef)
   | {
       kind: 'insert-section';
@@ -267,6 +272,36 @@ export function applyCodeEditOp(code: string, op: CodeEditOp): CodeEditResult {
       target.style.backgroundImage = `url("${url.replace(/"/g, '%22')}")`;
       break;
     }
+    case 'style': {
+      // Visual style controls (color/size/spacing/hide…) written straight into
+      // the code so canvas and published output stay identical.
+      const entries = Object.entries(op.stylePatch || {});
+      if (entries.length === 0) break;
+      for (const [rawName, rawValue] of entries) {
+        const prop = String(rawName || '')
+          .trim()
+          .toLowerCase();
+        if (!/^[a-z][a-z-]{1,39}$/.test(prop)) {
+          return { code: source, error: `الخاصية "${rawName}" مش مسموحة` };
+        }
+        if (rawValue === null || rawValue === undefined || String(rawValue).trim() === '') {
+          target.style.removeProperty(prop);
+          continue;
+        }
+        const value = String(rawValue).trim();
+        if (value.length > 300) {
+          return { code: source, error: 'القيمة طويلة أوي' };
+        }
+        if (/url\s*\(|expression\s*\(|javascript:|@import|behavior\s*:/i.test(value)) {
+          return {
+            code: source,
+            error: 'القيمة دي مش مسموحة هنا — الخلفيات بتتعدل من زر صورة الخلفية',
+          };
+        }
+        target.style.setProperty(prop, value);
+      }
+      break;
+    }
     case 'remove': {
       if (target === parsed.body) {
         return { code: source, error: 'مش ممكن تمسح كل محتوى الصفحة' };
@@ -378,8 +413,19 @@ export const RAY_CODE_EDITOR_BRIDGE_JS = String.raw`
       src: el.tagName === 'IMG' ? String(el.getAttribute('src') || '') : '',
       href: el.tagName === 'A' ? String(el.getAttribute('href') || '') : '',
       bgImage: bg,
-      snippet: snippet
+      snippet: snippet,
+      hidden: !!(el.style && el.style.display === 'none'),
+      stylesText: String(el.getAttribute('style') || '').slice(0, 2000)
     };
+  }
+  function chainOk(el, chain) {
+    if (!chain || !chain.length || chain[0] !== 'BODY') return false;
+    var n = el, i = chain.length - 1;
+    while (n && n !== document.body) {
+      if (i <= 0 || n.tagName !== chain[i]) return false;
+      n = n.parentElement; i--;
+    }
+    return n === document.body && i === 0;
   }
   function clearMark(el, attr) { if (el) el.removeAttribute(attr); }
   function select(el, silent) {
@@ -506,7 +552,9 @@ export const RAY_CODE_EDITOR_BRIDGE_JS = String.raw`
     if (!d || d.source !== 'ray-code-editor') return;
     if (d.type === 'select') {
       var el = byPath(d.path || []);
-      if (el && !isGenerated(el)) { stopEditing(true); select(el, true); }
+      if (el && !isGenerated(el) && (!d.tagChain || chainOk(el, d.tagChain))) {
+        stopEditing(true); select(el, true);
+      }
     } else if (d.type === 'deselect') {
       stopEditing(true);
       select(null);

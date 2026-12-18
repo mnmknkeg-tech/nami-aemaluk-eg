@@ -142,6 +142,12 @@ export function buildFullSiteDocument(
      * is the same one CustomCodeFrame already listens on ('custom-code-height').
      */
     reportHeightId?: string;
+    /**
+     * Widget-in-page embedding: start the document body TRANSPARENT so the
+     * widget blends with the builder page it sits on (merchant CSS still
+     * paints it however it wants — this style loads first).
+     */
+    transparentBody?: boolean;
   }
 ): string {
   const body = unwrapFullSiteBody(code);
@@ -174,6 +180,7 @@ export function buildFullSiteDocument(
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
+  ${options?.transparentBody ? '<style>html,body{background:transparent;}</style>' : ''}
   <title>${title}</title>${canonical}
 </head>
 <body>

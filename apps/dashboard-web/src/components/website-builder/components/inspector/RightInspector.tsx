@@ -1,13 +1,5 @@
 import React, { useState } from 'react';
-import {
-  Sparkles,
-  Paintbrush,
-  Layers,
-  ChevronLeft,
-  ChevronRight,
-  X,
-  Check,
-} from 'lucide-react';
+import { Sparkles, Paintbrush, Layers, ChevronLeft, ChevronRight, X, Check } from 'lucide-react';
 import { useBuilder } from '../../context/BuilderContext';
 import {
   LayoutSection,
@@ -17,6 +9,7 @@ import {
 } from './InspectorSections';
 import { IntegratedSectionEditor } from './IntegratedSectionEditor';
 import { CodeElementInspector } from './CodeElementInspector';
+import { CodeNodePanel } from './CodeNodePanel';
 
 export const RightInspector: React.FC = () => {
   const {
@@ -28,10 +21,18 @@ export const RightInspector: React.FC = () => {
     isFocusMode,
     isMobileInspectorOpen,
     setIsMobileInspectorOpen,
+    activeInspectorTab,
   } = useBuilder();
 
   const [isInspectorOpen, setIsInspectorOpen] = useState(true);
   const [inspectorMode, setInspectorMode] = useState<'integrated' | 'style'>('integrated');
+
+  // The floating canvas toolbar's تصميم/محتوى buttons route here — without
+  // this wiring the buttons wrote a context value nobody read (dead UI).
+  React.useEffect(() => {
+    if (activeInspectorTab === 'style') setInspectorMode('style');
+    else if (activeInspectorTab === 'props') setInspectorMode('integrated');
+  }, [activeInspectorTab]);
 
   // Auto-open desktop inspector when an element is clicked
   React.useEffect(() => {
@@ -65,6 +66,11 @@ export const RightInspector: React.FC = () => {
     // A selected element inside any code surface (embedded full-site code
     // nodes) — the code element inspector takes over.
     if (codeSelection) return <CodeElementInspector />;
+
+    // A custom-code NODE selected in the tree: the generic sections used to
+    // render and silently style the wrapper div (invisible on the iframe
+    // content). Route to the honest code panel instead.
+    if (selectedNode?.type === 'custom-code') return <CodeNodePanel node={selectedNode} />;
 
     if (!selectedNode) {
       return (

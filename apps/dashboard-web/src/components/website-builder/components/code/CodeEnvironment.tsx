@@ -217,6 +217,7 @@ export const CodeEnvironment: React.FC = () => {
     setIsCodeWorkspaceOpen,
     codeActiveFile,
     website,
+    previewWebsite,
     codeDrafts: contextDrafts,
     setCodeDraftFile,
     selectedNodeId,
@@ -242,6 +243,10 @@ export const CodeEnvironment: React.FC = () => {
   // Debounced streaming of drafts into the context (canvas live preview).
   const pendingSyncRef = useRef<Map<string, string>>(new Map());
   const syncTimerRef = useRef<number | null>(null);
+  // Paths THIS editor session has typed into. External draft changes (visual
+  // code edits, session-restored drafts) only sync into untouched paths so we
+  // never fight the merchant's keystrokes.
+  const locallyTouchedRef = useRef<Set<string>>(new Set());
 
   const flushDraftSync = useCallback(() => {
     if (syncTimerRef.current) {
@@ -258,6 +263,41 @@ export const CodeEnvironment: React.FC = () => {
   useEffect(() => {
     return () => flushDraftSync();
   }, [flushDraftSync]);
+
+  // Mirror external draft changes for paths we never typed in — otherwise the
+  // editor buffer holds stale content and "حفظ" reverts newer visual edits.
+  useEffect(() => {
+    setDrafts((prev) => {
+      let changed = false;
+      const next: Record<string, string> = {};
+      const known = new Set(Object.keys(contextDrafts));
+      for (const path of Object.keys(prev)) {
+        if (locallyTouchedRef.current.has(path)) {
+          next[path] = prev[path];
+          continue;
+        }
+        if (known.has(path)) {
+          if (prev[path] !== contextDrafts[path]) {
+            next[path] = contextDrafts[path];
+            changed = true;
+          } else {
+            next[path] = prev[path];
+          }
+        } else {
+          // external draft was committed/cleared — fall back to the saved site
+          changed = true;
+        }
+      }
+      for (const [path, value] of Object.entries(contextDrafts)) {
+        if (locallyTouchedRef.current.has(path)) continue;
+        if (!(path in next)) {
+          next[path] = value;
+          changed = true;
+        }
+      }
+      return changed ? next : prev;
+    });
+  }, [contextDrafts]);
 
   useEffect(() => {
     setMounted(true);
@@ -334,14 +374,18 @@ export const CodeEnvironment: React.FC = () => {
 
   const activeFile = files.find((f) => f.path === activePath) || null;
   const draftValue = drafts[activePath];
+  // Read from the PREVIEW website (drafts composited): visual code edits made
+  // outside this editor are drafts too — reading the saved website here made
+  // the editor show stale content, and its next save silently reverted them.
   const content =
-    draftValue !== undefined ? draftValue : (readWebsiteFile(website, activePath) ?? '');
+    draftValue !== undefined ? draftValue : (readWebsiteFile(previewWebsite, activePath) ?? '');
 
   const dirtyPaths = useMemo(() => Object.keys(drafts), [drafts]);
   const isDirty = dirtyPaths.length > 0;
 
   const handleChange = useCallback(
     (value: string) => {
+      locallyTouchedRef.current.add(activePath);
       setDrafts((prev) => ({ ...prev, [activePath]: value }));
       // Stream into the context (debounced) → canvas preview updates live.
       pendingSyncRef.current.set(activePath, value);
@@ -378,6 +422,9 @@ export const CodeEnvironment: React.FC = () => {
         `تعديل الكود عبر بيئة الكود (${applied.length} ${applied.length === 1 ? 'ملف' : 'ملفات'})`,
         next
       );
+      // Committed paths become the saved site again — future external changes
+      // must flow into the mirror instead of being blocked by touch marks.
+      applied.forEach((path) => locallyTouchedRef.current.delete(path));
     }
     // Successful drafts are cleared (locally AND from the context overlay —
     // they are now the saved state); failed ones stay so nothing is lost.
@@ -501,6 +548,8 @@ export const CodeEnvironment: React.FC = () => {
   const handleCreateComponent = useCallback(() => {
     const id = `custom_code_${crypto.randomUUID()}`;
     const parentId = selectedNode?.parentId || activePage.rootNodeId;
+    const starterHtml =
+      '<section class="custom-section">\n  <h2>عنوان القسم</h2>\n  <p>اكتب محتوى هذا المكوّن هنا.</p>\n</section>';
     insertNode(
       {
         id,
@@ -510,11 +559,13 @@ export const CodeEnvironment: React.FC = () => {
         parentId,
         childrenIds: [],
         props: {
-          html: '<section class="custom-section">\n  <h2>عنوان القسم</h2>\n  <p>اكتب محتوى هذا المكوّن هنا.</p>\n</section>',
+          html: starterHtml,
           title: 'مكوّن مخصص جديد',
         },
         styles: { desktop: { paddingTop: '1rem', paddingBottom: '1rem' } },
-        customCode: { enabled: true, tsxSnippet: '', cssSnippet: '', jsSnippet: '' },
+        // tsxSnippet must carry the starter too: an empty string used to shadow
+        // props.html and the editor opened the new component's file EMPTY.
+        customCode: { enabled: true, tsxSnippet: starterHtml, cssSnippet: '', jsSnippet: '' },
       },
       parentId
     );

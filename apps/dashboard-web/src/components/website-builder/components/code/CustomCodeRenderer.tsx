@@ -96,7 +96,15 @@ export const CustomCodeRenderer: React.FC<CustomCodeRendererProps> = ({
     if (!codeSelection || codeSelectionNodeId !== node.id) return;
     try {
       iframeRef.current?.contentWindow?.postMessage(
-        { source: 'ray-code-editor', type: 'select', path: codeSelection.path },
+        // tagChain included: the bridge validates the walk before highlighting,
+        // so a structurally-drifted restore silently fails instead of marking
+        // the wrong element.
+        {
+          source: 'ray-code-editor',
+          type: 'select',
+          path: codeSelection.path,
+          tagChain: codeSelection.tagChain,
+        },
         '*'
       );
     } catch {
@@ -141,17 +149,32 @@ export const CustomCodeRenderer: React.FC<CustomCodeRendererProps> = ({
   // published page. In the editor the visual bridge is stamped with the node
   // id so no-code edits route to this node's code files. Height: never below
   // a usable viewport until the first height report arrives.
-  if (isFullSiteNode) {
-    const fullSiteDoc = buildFullSiteDocument(
+  //
+  // WIDGET parity (editor): plain custom-code nodes used to render as an inert
+  // stripped-script sandbox with pointer-events:none — clicking an element
+  // inside the code could never select it, and no style edit could reach the
+  // content (the "أحدد ومش بيتغير" report). In EDIT mode they now render
+  // through the same live bridge document: click = select, double-click =
+  // inline edit, inspector style ops write into the code itself. The inert
+  // sandbox remains for the interactive published-style preview.
+  const liveDocOptions = isInteractivePreview
+    ? { reportHeightId: node.id, transparentBody: !isFullSiteNode }
+    : {
+        editor: true,
+        editorNodeId: node.id,
+        reportHeightId: node.id,
+        transparentBody: !isFullSiteNode,
+      };
+
+  if (isFullSiteNode || !isInteractivePreview) {
+    const liveDoc = buildFullSiteDocument(
       customHtml,
       node.props?.title || node.name || 'الموقع',
       undefined,
       websiteCtx?.tenantId
         ? { shop: { id: websiteCtx.tenantId, name: websiteCtx.name || '' } }
         : undefined,
-      isInteractivePreview
-        ? { reportHeightId: node.id }
-        : { editor: true, editorNodeId: node.id, reportHeightId: node.id }
+      liveDocOptions
     );
     return (
       <div className="custom-code-node-wrapper relative w-full overflow-hidden">
@@ -166,10 +189,10 @@ export const CustomCodeRenderer: React.FC<CustomCodeRendererProps> = ({
         )}
         <iframe
           ref={iframeRef}
-          title={`full-site-${node.id}`}
-          className="w-full border-0 bg-white"
-          style={{ height: Math.max(iframeHeight, 600) }}
-          srcDoc={fullSiteDoc}
+          title={`code-${node.id}`}
+          className={`w-full border-0 ${isFullSiteNode ? 'bg-white' : 'bg-transparent'}`}
+          style={{ height: isFullSiteNode ? Math.max(iframeHeight, 600) : iframeHeight }}
+          srcDoc={liveDoc}
           onLoad={restoreSelection}
         />
       </div>

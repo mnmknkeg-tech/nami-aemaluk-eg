@@ -594,45 +594,6 @@ export const useBuilderComponentOperations = ({
     [recordHistory, websiteRef]
   );
 
-  const updateNodeCustomCode = useCallback(
-    (nodeId: string, codePatch: Partial<CustomCodeScope>) => {
-      const target = websiteRef.current.components[nodeId];
-      if (!target) return;
-      recordHistory(`تعديل كود (${target.name})`, (current) =>
-        replaceNode(current, nodeId, (node) => ({
-          ...node,
-          customCode: { ...node.customCode, ...codePatch },
-        }))
-      );
-    },
-    [recordHistory, websiteRef]
-  );
-
-  const updateScopedComponentCode = useCallback(
-    (nodeId: string, file: string, code: string) => {
-      const target = websiteRef.current.components[nodeId];
-      if (!target) return;
-      const key =
-        file === 'component.tsx'
-          ? 'tsxSnippet'
-          : file === 'styles.css'
-            ? 'cssSnippet'
-            : file === 'interactions.ts'
-              ? 'jsSnippet'
-              : file === 'schema.json'
-                ? 'propsSchema'
-                : null;
-      if (!key) return;
-      recordHistory(`تعديل كود مخصص (${file}) لـ (${target.name})`, (current) =>
-        replaceNode(current, nodeId, (node) => ({
-          ...node,
-          customCode: { ...node.customCode, [key]: code },
-        }))
-      );
-    },
-    [recordHistory, websiteRef]
-  );
-
   return {
     selectedNodeId: resolvedSelectedNodeId,
     selectedNode,
@@ -653,7 +614,5 @@ export const useBuilderComponentOperations = ({
     toggleNodeVisibility,
     toggleNodeLock,
     renameNode,
-    updateNodeCustomCode,
-    updateScopedComponentCode,
   };
 };

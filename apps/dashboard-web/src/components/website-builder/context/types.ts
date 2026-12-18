@@ -92,7 +92,6 @@ export interface BuilderContextType {
   toggleNodeVisibility: (id: string) => void;
   toggleNodeLock: (id: string) => void;
   renameNode: (id: string, newName: string) => void;
-  updateNodeCustomCode: (id: string, codePatch: Partial<CustomCodeScope>) => void;
 
   // Design System Tokens
   theme: DesignTokens;
@@ -120,7 +119,6 @@ export interface BuilderContextType {
   setCodeActiveFile: (
     file: 'component.tsx' | 'styles.css' | 'interactions.ts' | 'schema.json'
   ) => void;
-  updateScopedComponentCode: (id: string, file: string, code: string) => void;
 
   // ── Code environment live drafts ────────────────────────────────────────
   // Shopify model: typing code shows it in the preview immediately, WITHOUT
@@ -147,6 +145,8 @@ export interface BuilderContextType {
       the embedding full-site node (merge flow) so later inspector edits
       route to that node's code file. */
   selectCodeElement: (info: CodeSelectionInfo | null, opts?: { nodeId?: string | null }) => void;
+  /** Drop the code-element selection and select its code NODE in the tree instead. */
+  clearCodeSelectionIntoNode: () => void;
   /** Apply one visual edit to the active page's code or the embedding
       full-site node's code (auto-committed). */
   applyCodeSiteEdit: (op: CodeEditOp, opts?: { nodeId?: string | null }) => void;

@@ -374,7 +374,12 @@ const readNodeSnippet = (node: ComponentNode, kind: 'css' | 'js' | 'html'): stri
   const cc = node.customCode || {};
   if (kind === 'css') return String(cc.cssSnippet ?? cc.css ?? '');
   if (kind === 'js') return String(cc.jsSnippet ?? cc.js ?? '');
-  return String(cc.tsxSnippet ?? cc.tsx ?? node.props?.html ?? '');
+  // An empty tsxSnippet must NOT shadow real content: nodes created before the
+  // props.html sync convention carry their html in props only, so an empty
+  // string used to blank the editor file (first save then wiped the content).
+  const htmlSnippet = cc.tsxSnippet ?? cc.tsx;
+  if (htmlSnippet !== undefined && String(htmlSnippet).trim() !== '') return String(htmlSnippet);
+  return String(node.props?.html ?? '');
 };
 
 const nodeCodeEnabled = (node: ComponentNode): boolean => node.customCode?.enabled !== false;
