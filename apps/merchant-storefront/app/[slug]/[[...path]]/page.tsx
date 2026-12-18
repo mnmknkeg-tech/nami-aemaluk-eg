@@ -5,6 +5,7 @@ import { MapPin, MessageCircle, Store } from 'lucide-react';
 import { api } from '@/lib/api';
 import { getProducts } from '@/lib/services';
 import { SiteStoreProductCard } from '@/merchant-site/components/SiteStoreProductCard';
+import { SiteVisitTracker } from '@/merchant-site/components/SiteVisitTracker';
 import { getMerchantStorefrontUrl, getPublishedSitePath } from '@ray-eg/shared/merchant/siteUrls';
 import {
   mapSiteProduct,
@@ -303,6 +304,7 @@ export default async function PublishedSitePage({ params }: Props) {
         {headRest && (
           <div style={{ display: 'none' }} dangerouslySetInnerHTML={{ __html: headRest }} />
         )}
+        <SiteVisitTracker shopId={site.shop.id} />
         <SiteCartBridge
           website={website}
           shop={shopCtx}
@@ -320,7 +322,12 @@ export default async function PublishedSitePage({ params }: Props) {
   }
 
   // Legacy sites (flat banner/keys config) keep the classic template.
-  return <LegacyPublishedSiteView site={site} products={siteProducts} />;
+  return (
+    <>
+      <SiteVisitTracker shopId={site.shop.id} />
+      <LegacyPublishedSiteView site={site} products={siteProducts} />
+    </>
+  );
 }
 
 // ---------------------------------------------------------------------------

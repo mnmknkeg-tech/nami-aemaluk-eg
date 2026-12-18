@@ -900,7 +900,7 @@ export default function DashboardOverview() {
                   <span className="text-lg font-extrabold text-slate-900 tabular-nums">
                     {fmtNum(shop?.followers || 0)}
                   </span>
-                  <div className="text-[11px] text-slate-400 font-semibold mt-1">متابع</div>
+                  <div className="text-[11px] text-slate-400 font-semibold mt-1">متابع التطبيق</div>
                 </div>
               </div>
             </MotionCard>

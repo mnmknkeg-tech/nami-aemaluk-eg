@@ -16,6 +16,7 @@ import {
 } from 'lucide-react';
 import { getShopAppBranding, type Shop, type Product } from '@/lib/services';
 import { apiPath } from '@/lib/api';
+import { trackShopVisit } from '@/lib/visitSession';
 import { ShopProducts } from '@/components/ShopProducts';
 import { ShopCard } from '@/components/ShopCard';
 import {
@@ -59,6 +60,11 @@ export function UnifiedShopView({
   suggestions,
 }: UnifiedShopViewProps) {
   const router = useRouter();
+
+  // تتبع زيارة المتجر من التطبيق — جلسة واحدة لكل زيارة (الباكند بيمنع التكرار).
+  useEffect(() => {
+    if (shop?.id) trackShopVisit(shop.id, 'app');
+  }, [shop?.id]);
 
   const design = (shop.pageDesign || {}) as Record<string, any>;
   const appBranding = getShopAppBranding(shop);

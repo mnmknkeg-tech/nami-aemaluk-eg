@@ -204,16 +204,34 @@ func (r *reportsRepository) GetAnalyticsOverview(ctx context.Context, shopID str
 	_ = r.pool.QueryRow(ctx,
 		"SELECT COALESCE(SUM(total), 0) FROM orders WHERE shop_id = $1 AND created_at >= $2 AND created_at <= $3 AND status IN ('CONFIRMED','PREPARING','READY','DELIVERED')",
 		shopID, start, end).Scan(&totalRevenue)
-	_ = r.pool.QueryRow(ctx, "SELECT COALESCE(visitors, 0) FROM shops WHERE id = $1", shopID).Scan(&totalVisitors)
+
+	// الزوار = جلسات زيارات حقيقية (جدول visit_sessions) مقسّمة حسب المصدر:
+	// الموقع المنشور مقابل تطبيق العملاء — جلسة واحدة مهما تنقّل الزائر.
+	var siteSessions int64
+	var appSessions int64
 	_ = r.pool.QueryRow(ctx,
-		"SELECT COUNT(DISTINCT user_id) FROM orders WHERE shop_id = $1 AND created_at >= $2 AND created_at <= $3 AND user_id IS NOT NULL",
-		shopID, start, end).Scan(&totalCustomers)
+		"SELECT COUNT(*) FROM visit_sessions WHERE shop_id = $1::uuid AND source = 'site' AND created_at >= $2 AND created_at <= $3",
+		shopID, start, end).Scan(&siteSessions)
+	_ = r.pool.QueryRow(ctx,
+		"SELECT COUNT(*) FROM visit_sessions WHERE shop_id = $1::uuid AND source = 'app' AND created_at >= $2 AND created_at <= $3",
+		shopID, start, end).Scan(&appSessions)
+	totalVisitors = siteSessions + appSessions
+
+	// العملاء = كل عملاء المتجر في دفتر العملاء (مش بس من معنده طلب بتسجيل دخول).
+	_ = r.pool.QueryRow(ctx, "SELECT COUNT(*) FROM customers WHERE shop_id = $1", shopID).Scan(&totalCustomers)
+	var newCustomers int64
+	_ = r.pool.QueryRow(ctx,
+		"SELECT COUNT(*) FROM customers WHERE shop_id = $1 AND created_at >= $2 AND created_at <= $3",
+		shopID, start, end).Scan(&newCustomers)
 
 	stats := []OverviewStat{
 		{Label: "Revenue", LabelAr: "الإيرادات", Value: fmt.Sprintf("%.2f", totalRevenue), Change: "+0%", Up: true, Icon: "dollar", Color: "bg-green-50 text-green-600"},
 		{Label: "Orders", LabelAr: "الطلبات", Value: fmt.Sprintf("%d", totalOrders), Change: "+0%", Up: true, Icon: "cart", Color: "bg-blue-50 text-blue-600"},
 		{Label: "Customers", LabelAr: "العملاء", Value: fmt.Sprintf("%d", totalCustomers), Change: "+0%", Up: true, Icon: "users", Color: "bg-purple-50 text-purple-600"},
-		{Label: "Views", LabelAr: "المشاهدات", Value: fmt.Sprintf("%d", totalVisitors), Change: "+0%", Up: false, Icon: "eye", Color: "bg-amber-50 text-amber-600"},
+		{Label: "NewCustomers", LabelAr: "عملاء جدد", Value: fmt.Sprintf("%d", newCustomers), Change: "+0%", Up: true, Icon: "users", Color: "bg-purple-50 text-purple-600"},
+		{Label: "SiteVisitors", LabelAr: "زوار الموقع", Value: fmt.Sprintf("%d", siteSessions), Change: "+0%", Up: false, Icon: "eye", Color: "bg-amber-50 text-amber-600"},
+		{Label: "AppVisitors", LabelAr: "زوار التطبيق", Value: fmt.Sprintf("%d", appSessions), Change: "+0%", Up: false, Icon: "eye", Color: "bg-amber-50 text-amber-600"},
+		{Label: "Views", LabelAr: "الزوار", Value: fmt.Sprintf("%d", totalVisitors), Change: "+0%", Up: false, Icon: "eye", Color: "bg-amber-50 text-amber-600"},
 	}
 
 	// Weekly data: last 7 days revenue.

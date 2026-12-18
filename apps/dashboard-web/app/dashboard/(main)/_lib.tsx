@@ -83,20 +83,27 @@ export function buildKpis(i: KpisInput) {
     {
       key: 'Customers',
       label: 'العملاء',
+      // كل عملاء المتجر المسجلين في دفتر العملاء (مش بس من معنده طلب مسجل دخول).
       value: fmtNum(statByLabel.Customers || 0),
-      delta: pctDelta(statByLabel.Customers || 0, prevByLabel.Customers || 0),
+      delta: pctDelta(statByLabel.NewCustomers || 0, prevByLabel.NewCustomers || 0),
       spark: [] as number[],
       icon: <Users size={14} />,
       href: analyticsHref('/dashboard/analytics/customers?tab=insights', '/dashboard/customers'),
+      sub:
+        (statByLabel.NewCustomers || 0) > 0
+          ? `${fmtNum(statByLabel.NewCustomers || 0)} جديد في الفترة`
+          : undefined,
     },
     {
       key: 'Views',
-      label: 'زوار المتجر',
-      value: fmtNum(statByLabel.Views || 0),
+      label: 'الزوار',
+      // جلسات زيارات حقيقية في نفس المربع: الموقع المنشور والتطبيق، كل واحد من مصدره.
+      value: fmtNum((statByLabel.SiteVisitors || 0) + (statByLabel.AppVisitors || 0)),
       delta: null,
       spark: [] as number[],
       icon: <Eye size={14} />,
       href: analyticsHref('/dashboard/analytics/customers?tab=conversions', '/dashboard/website'),
+      sub: `الموقع ${fmtNum(statByLabel.SiteVisitors || 0)} • التطبيق ${fmtNum(statByLabel.AppVisitors || 0)}`,
     },
   ];
 }

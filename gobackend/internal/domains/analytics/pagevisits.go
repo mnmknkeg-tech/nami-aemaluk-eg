@@ -24,6 +24,12 @@ const (
 	DeviceTablet  = "tablet"
 )
 
+// Visit session sources: the published website vs the customer app.
+const (
+	SourceSite = "site"
+	SourceApp  = "app"
+)
+
 // PageVisit is a single recorded page view. It is written by the public
 // storefronts (marketplace/business) and read by the admin dashboard only.
 type PageVisit struct {
@@ -46,6 +52,12 @@ type RecordPageVisitRequest struct {
 	DeviceType string `json:"device_type,omitempty" validate:"omitempty,oneof=desktop mobile tablet"`
 	VisitorID  string `json:"visitor_id,omitempty" validate:"omitempty,max=128"`
 	ShopID     string `json:"shop_id,omitempty" validate:"omitempty,max=128"`
+	// SessionID identifies one browser/app session (see visitSession.ts): every
+	// navigation inside the same session counts as ONE visit per shop.
+	SessionID string `json:"session_id,omitempty" validate:"omitempty,max=128"`
+	// Source tells where the visitor came from: 'site' (الموقع المنشور) or 'app'
+	// (تطبيق العملاء) so the dashboard can show زوار الموقع / زوار التطبيق.
+	Source string `json:"source,omitempty" validate:"omitempty,oneof=site app"`
 }
 
 // PageVisitDeviceCount holds the visit count for one device class.
@@ -263,6 +275,24 @@ func (r *Repository) InsertPageVisit(ctx context.Context, v *PageVisit) error {
 	return nil
 }
 
+// InsertVisitSession records ONE visit per (shop, session): the session's
+// first request inserts the row (created_at = visit time); every later request
+// in the same session only refreshes last_seen_at — never double-counts.
+func (r *Repository) InsertVisitSession(ctx context.Context, shopID, sessionID, source string) error {
+	if source != SourceApp {
+		source = SourceSite
+	}
+	_, err := r.pool.Exec(ctx,
+		`INSERT INTO visit_sessions (shop_id, session_id, source)
+		 VALUES (NULLIF($1, '')::uuid, $2, $3)
+		 ON CONFLICT (shop_id, session_id) DO UPDATE SET last_seen_at = NOW()`,
+		normalizeUUID(shopID), truncate(sessionID, 128), source)
+	if err != nil {
+		return fmt.Errorf("insert visit session: %w", err)
+	}
+	return nil
+}
+
 const pageVisitColumns = `
 	id::text, path, COALESCE(referrer, ''), device_type,
 	COALESCE(user_agent, ''), COALESCE(ip_address::text, ''),
@@ -466,6 +496,11 @@ func (s *Service) RecordPageVisit(ctx context.Context, visit *PageVisit) error {
 	return s.repo.InsertPageVisit(ctx, visit)
 }
 
+// RecordVisitSession counts one visit session for a shop (site or app source).
+func (s *Service) RecordVisitSession(ctx context.Context, shopID, sessionID, source string) error {
+	return s.repo.InsertVisitSession(ctx, shopID, sessionID, source)
+}
+
 // ListPageVisits returns the raw visit log for the admin table.
 func (s *Service) ListPageVisits(ctx context.Context, filter PageVisitFilter) ([]PageVisit, int64, error) {
 	return s.repo.ListPageVisits(ctx, filter)
@@ -511,6 +546,12 @@ func (h *Handler) RecordVisit(c *fiber.Ctx) error {
 
 	if err := h.service.RecordPageVisit(c.UserContext(), visit); err != nil {
 		return errors.Internal("visit_record_failed", err)
+	}
+
+	// جلسة الزيارة — تُحسب مرة واحدة لكل جلسة لكل متجر (موقع أو تطبيق).
+	// غير قاتلة: فشلها لا يعطّل تسجيل المشاهدة نفسها.
+	if sessionID := truncate(strings.TrimSpace(req.SessionID), 128); sessionID != "" && visit.ShopID != "" {
+		_ = h.service.RecordVisitSession(c.UserContext(), visit.ShopID, sessionID, req.Source)
 	}
 
 	return c.Status(fiber.StatusAccepted).JSON(fiber.Map{"success": true, "data": fiber.Map{"recorded": true}})
