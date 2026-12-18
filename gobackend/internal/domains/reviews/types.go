@@ -4,6 +4,8 @@ package reviews
 // UPPERCASE constants violated the reviews.target_type CHECK constraint
 // ('product','shop') — every review insert failed silently since day one,
 // so ratings never appeared anywhere. These MUST stay lowercase.
+type ReviewTarget string
+
 const (
 	ReviewTargetProduct ReviewTarget = "product"
 	ReviewTargetShop    ReviewTarget = "shop"
