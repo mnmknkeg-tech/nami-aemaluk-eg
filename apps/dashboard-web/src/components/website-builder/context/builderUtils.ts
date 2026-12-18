@@ -10,6 +10,18 @@ import {
   validateTemplateEntry,
   type FullWebsiteTemplateEntry,
 } from '../data/registry';
+import { getMerchantStorefrontUrl } from '@ray-eg/shared/merchant/siteUrls';
+
+// The merchant's real public site URL — same contract the storefront
+// worker serves (siteUrls.ts). Fabricated hosts (mysite.ray.eg,
+// slug.mnmknk.com, …) used to stick in the document identity.
+export const STOREFRONT_HOST = (() => {
+  try {
+    return new URL(getMerchantStorefrontUrl('')).host;
+  } catch {
+    return 'merchant-storefront.mnmknk-eg.workers.dev';
+  }
+})();
 import {
   adaptTemplateLinkDestinations,
   getInvalidPageDestinations,
@@ -125,7 +137,7 @@ export const BLANK_WEBSITE: Website = {
   id: 'site_blank_initial',
   tenantId: 'guest',
   name: 'موقعي الجديد',
-  domain: 'mysite.ray.eg',
+  domain: STOREFRONT_HOST,
   subdomain: 'mysite',
   activity: 'RETAIL' as any,
   language: 'ar',
@@ -324,9 +336,7 @@ export const createFullWebsiteTemplateCandidate = (
         id: identity.preserveExistingIdentity ? currentWebsite.id : identity.shopId,
         tenantId: identity.shopId,
         name: merchantName,
-        domain: identity.preserveExistingIdentity
-          ? currentWebsite.domain
-          : `${identity.shopSlug || 'shop'}.mnmknk.com`,
+        domain: identity.preserveExistingIdentity ? currentWebsite.domain : STOREFRONT_HOST,
         subdomain: identity.preserveExistingIdentity
           ? currentWebsite.subdomain
           : identity.shopSlug || 'shop',

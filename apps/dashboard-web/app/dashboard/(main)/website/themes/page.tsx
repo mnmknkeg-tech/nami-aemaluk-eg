@@ -22,6 +22,7 @@ import {
   X,
   Building2,
   ShoppingBag,
+  Dices,
 } from 'lucide-react';
 import {
   ensureTemplatesLoaded,
@@ -503,7 +504,10 @@ export default function ThemesGalleryPage() {
     return counts;
   }, [catalogThemes]);
 
-  const handleApplyTheme = async (themeId: string) => {
+  const handleApplyTheme = async (themeId: string, reroll = false) => {
+    // "شكل آخر": same template, a different Design DNA variant — every click
+    // derives a coherent NEW design (colors/fonts/shapes/copy) for the activity.
+    const variantParam = reroll ? `&variant=${1 + Math.floor(Math.random() * 99)}` : '';
     const theme = catalogThemes?.find((item) => item.id === themeId);
     if (!theme) return;
     const canonicalTemplateId = resolveFullWebsiteTemplateId(themeId);
@@ -520,7 +524,7 @@ export default function ThemesGalleryPage() {
       '';
     try {
       router.push(
-        `/dashboard/website?template=${encodeURIComponent(canonicalTemplateId)}&applyTemplate=1${presetKey ? `&preset=${encodeURIComponent(presetKey)}` : ''}`
+        `/dashboard/website?template=${encodeURIComponent(canonicalTemplateId)}&applyTemplate=1${presetKey ? `&preset=${encodeURIComponent(presetKey)}` : ''}${variantParam}`
       );
     } catch (error: any) {
       setApplyError(error?.message || 'تعذر فتح محرر الموقع. حاول مرة أخرى.');
@@ -810,6 +814,15 @@ export default function ThemesGalleryPage() {
                           <span>استخدام هذا الثيم</span>
                         </>
                       )}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleApplyTheme(theme.id, true)}
+                      disabled={isApplying}
+                      className="p-2.5 rounded-xl border border-slate-200 hover:bg-slate-50 text-slate-600 transition-colors cursor-pointer disabled:opacity-50"
+                      title="شكل آخر — نفس النشاط بتصميم مختلف تمامًا (ألوان وخطوط وترتيب أقسام جديدة)"
+                    >
+                      <Dices size={15} />
                     </button>
                     <button
                       type="button"

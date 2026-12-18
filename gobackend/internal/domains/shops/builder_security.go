@@ -241,6 +241,51 @@ func rejectStaleReplay(ctx context.Context, tx pgx.Tx, shopID string, currentVer
 	return nil
 }
 
+
+// ---------------------------------------------------------------------------
+// builder_config merge — onboarding data protection
+//
+// shops.builder_config is one column carrying TWO payloads: the onboarding
+// module config ({enabledModules, specialties, moduleFeatures} written at
+// signup) and the builder config ({activityType, website} written on every
+// editor save). The dashboard only ever sends the builder shape, so a
+// wholesale replace silently wiped the merchant's onboarding selections.
+// Merge instead: carry forward any module-config keys the payload omits.
+// ---------------------------------------------------------------------------
+func mergeBuilderConfig(newJSON []byte, previousJSON []byte) []byte {
+	if len(previousJSON) == 0 {
+		return newJSON
+	}
+	var previous map[string]json.RawMessage
+	if err := json.Unmarshal(previousJSON, &previous); err != nil || len(previous) == 0 {
+		return newJSON
+	}
+	var next map[string]json.RawMessage
+	if err := json.Unmarshal(newJSON, &next); err != nil || len(next) == 0 {
+		return newJSON
+	}
+	preserved := 0
+	for _, key := range []string{"enabledModules", "specialties", "moduleFeatures"} {
+		if _, exists := next[key]; exists {
+			continue
+		}
+		raw, ok := previous[key]
+		if !ok || len(raw) == 0 || string(raw) == "null" {
+			continue
+		}
+		next[key] = raw
+		preserved++
+	}
+	if preserved == 0 {
+		return newJSON
+	}
+	merged, err := json.Marshal(next)
+	if err != nil {
+		return newJSON
+	}
+	return merged
+}
+
 func (s *BuilderService) SaveDraftVersion(
 	ctx context.Context,
 	shopID string,
@@ -285,6 +330,7 @@ func (s *BuilderService) SaveDraftVersion(
 	if err != nil {
 		return nil, 0, "", errors.Internal("marshal_failed", err)
 	}
+	configJSON = mergeBuilderConfig(configJSON, oldConfigRaw)
 	checksum := configChecksum(configJSON)
 	var currentVersion int64
 	err = tx.QueryRow(ctx, `SELECT COALESCE(MAX(version_number), 0) FROM builder_versions WHERE shop_id = $1`, shopID).Scan(&currentVersion)

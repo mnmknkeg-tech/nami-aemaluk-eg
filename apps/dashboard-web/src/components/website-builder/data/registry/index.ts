@@ -91,8 +91,14 @@ export const resolveFullWebsiteTemplateId = (id: string) => {
   return _registry!.getCanonicalId(id);
 };
 
-export const loadFullWebsiteTemplate = (id: string) => {
+export const loadFullWebsiteTemplate = (id: string, variant = 0) => {
   requireCanonical();
+  // A variant request re-derives the Design DNA for generated templates; any
+  // template without a generator meta falls back to the canonical entry.
+  if (variant > 0) {
+    const variantEntry = requireCanonical().loadGeneratedWebsiteVariant(id, variant);
+    if (variantEntry) return variantEntry;
+  }
   return _registry!.load(id, 'full-website');
 };
 

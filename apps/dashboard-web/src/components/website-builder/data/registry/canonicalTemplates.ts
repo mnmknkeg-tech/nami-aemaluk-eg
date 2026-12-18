@@ -2,6 +2,7 @@ import { allActivityWebsites, activityTemplatesMeta } from '../templates/allActi
 import { sampleWebsites } from '../templates/automotive';
 import { allSectionTemplates as sectionTemplates } from '../sections/categories';
 import { themePresets } from '../themes/presets';
+import { generateActivityWebsite } from '../templates/catalog/generator';
 import type {
   FullWebsiteTemplateEntry,
   SectionTemplateEntry,
@@ -213,3 +214,31 @@ export const templateSourceAudit: TemplateSourceAudit = {
   duplicateSectionTemplateIds,
   legacyAliases: LEGACY_FULL_WEBSITE_IDS,
 };
+
+/**
+ * Rebuild a GENERATED catalog template with a different Design DNA variant
+ * (the gallery's "شكل آخر" re-roll / ?variant=N). Handcrafted templates and
+ * the blank entry have no generator meta — the caller falls back to the
+ * canonical entry in that case, so a variant request never breaks them.
+ */
+export function loadGeneratedWebsiteVariant(
+  id: string,
+  variant: number
+): FullWebsiteTemplateEntry | null {
+  if (!Number.isFinite(variant) || variant < 1) return null;
+  const metadata = metadataById.get(id);
+  if (!metadata) return null;
+  const website = adaptLegacyWebsite(generateActivityWebsite(metadata, Math.floor(variant)));
+  return {
+    id,
+    category: 'full-website',
+    activity: String(website.activity || metadata.category || ''),
+    displayName: metadata.name,
+    version: '1.0.0',
+    dataSource: 'generatedVariant',
+    schemaVersion: TEMPLATE_SCHEMA_VERSIONS.fullWebsite,
+    capabilities: { preview: true, apply: true },
+    website,
+    metadata,
+  };
+}

@@ -1,16 +1,65 @@
-import { Website, ComponentNode } from '../../../types/builder';
+import { Website, ComponentNode, DesignTokens } from '../../../types/builder';
 import { getMergedThemeTokens } from '../../defaultTheme';
 import { ActivityTemplateMeta } from '../allActivities/types';
 import { megaBusinessActivities } from './megaActivities';
 import { moreBusinessActivities } from './moreActivities';
+import {
+  applyFontPair,
+  applyPaletteShift,
+  applyShapeFamily,
+  deriveDesignDNA,
+  isDarkHexColor,
+  mixHexColors,
+  EXTRA_FEATURES,
+  type DesignDNA,
+} from './designDNA';
+import { getMerchantStorefrontUrl } from '@ray-eg/shared/merchant/siteUrls';
 
-export const generateActivityWebsite = (meta: ActivityTemplateMeta): Website => {
-  const theme = getMergedThemeTokens(meta.themeKey);
+/**
+ * Resolve the DNA hero tone into a concrete LIGHT background color from the
+ * activity's theme tokens. All four treatments stay light because the hero
+ * renderer's text styles assume dark text.
+ */
+function heroBackground(dna: DesignDNA, colors: DesignTokens['colors']): string {
+  switch (dna.heroTone) {
+    case 'tinted':
+      return mixHexColors(colors.surface, colors.primary, 0.1);
+    case 'accent-wash':
+      return mixHexColors(colors.surface, colors.accent, 0.16);
+    case 'plain':
+      return colors.background;
+    case 'surface':
+    default:
+      return colors.surface;
+  }
+}
+
+export const generateActivityWebsite = (meta: ActivityTemplateMeta, variant = 0): Website => {
+  // Design DNA: deterministic per (activityId, variant) — variant 0 keeps the
+  // catalog stable while making every activity LOOK different; higher variants
+  // ("شكل آخر" re-roll) derive a coherent, different design for the SAME activity.
+  const dna = deriveDesignDNA(meta.id, variant);
+  const baseTheme = getMergedThemeTokens(meta.themeKey);
+  const theme = applyPaletteShift(
+    applyShapeFamily(applyFontPair(baseTheme, dna.fontPair), dna.shape),
+    dna.paletteShift
+  );
+  const colors = theme.colors;
+  const heroBg = heroBackground(dna, colors);
+  const heroBorder = mixHexColors(colors.border, colors.primary, 0.06);
+  const footerText = isDarkHexColor(colors.secondary) ? '#f8fafc' : '#0f172a';
+  const metaSlug = meta.id.replace('site_', '');
+  let storefrontHost = '';
+  try {
+    storefrontHost = new URL(getMerchantStorefrontUrl(metaSlug)).host;
+  } catch {
+    storefrontHost = '';
+  }
   const matchedDetail = [...megaBusinessActivities, ...moreBusinessActivities].find(
     (a) => a.id === meta.id
   );
 
-  const heroBadge = matchedDetail?.hero.badge || `${meta.badge} | خبرة وجودة معتمدة`;
+  const heroBadge = matchedDetail?.hero.badge || `${meta.badge} | ${dna.badgeText}`;
   const heroTitle = matchedDetail?.hero.title || `أفضل خدمات ومنتجات ${meta.name}`;
   const heroHighlight = matchedDetail?.hero.highlightTitle || `بأعلى معايير الجودة والضمان`;
   const heroDesc = matchedDetail?.hero.description || meta.description;
@@ -50,12 +99,7 @@ export const generateActivityWebsite = (meta: ActivityTemplateMeta): Website => 
       badge: 'متكامل',
       imageUrl:
         'https://images.unsplash.com/photo-1618221195710-dd6b41faaea6?w=800&auto=format&fit=crop&q=80',
-      features: [
-        'شامل التركيب والمواد',
-        'مواصفات حصرية',
-        'إشراف فني متخصص',
-        'خصم خاص على الكميات',
-      ],
+      features: ['شامل التركيب والمواد', 'مواصفات حصرية', 'إشراف فني متخصص', 'خصم خاص على الكميات'],
       buttonText: 'طلب تسعير',
     },
     {
@@ -82,6 +126,12 @@ export const generateActivityWebsite = (meta: ActivityTemplateMeta): Website => 
     { label: 'تواصل معنا والحجز', destination: { type: 'page' as const, pageId: 'page_contact' } },
   ];
 
+  // Section order varies per DNA so two businesses don't share one rhythm.
+  const homeSections =
+    dna.sectionOrder === 'items-first'
+      ? ['gen_header', 'gen_hero', 'gen_items_grid', 'gen_features', 'gen_form', 'gen_footer']
+      : ['gen_header', 'gen_hero', 'gen_features', 'gen_items_grid', 'gen_form', 'gen_footer'];
+
   const components: Record<string, ComponentNode> = {
     page_root: {
       id: 'page_root',
@@ -89,14 +139,7 @@ export const generateActivityWebsite = (meta: ActivityTemplateMeta): Website => 
       type: 'container',
       category: 'layout',
       parentId: null,
-      childrenIds: [
-        'gen_header',
-        'gen_hero',
-        'gen_features',
-        'gen_items_grid',
-        'gen_form',
-        'gen_footer',
-      ],
+      childrenIds: homeSections,
       props: {},
       styles: {
         desktop: {
@@ -104,8 +147,8 @@ export const generateActivityWebsite = (meta: ActivityTemplateMeta): Website => 
           flexDirection: 'column',
           width: '100%',
           minHeight: '100vh',
-          backgroundColor: '#ffffff',
-          textColor: '#0f172a',
+          backgroundColor: colors.background,
+          textColor: colors.textPrimary,
         },
       },
     },
@@ -125,7 +168,7 @@ export const generateActivityWebsite = (meta: ActivityTemplateMeta): Website => 
           backgroundColor: 'rgba(255, 255, 255, 0.95)',
           backdropBlur: '12px',
           borderBottomWidth: '1px',
-          borderColor: '#f1f5f9',
+          borderColor: colors.border,
           paddingTop: '16px',
           paddingBottom: '16px',
           position: 'sticky',
@@ -176,11 +219,11 @@ export const generateActivityWebsite = (meta: ActivityTemplateMeta): Website => 
       childrenIds: [],
       props: { text: `${meta.icon} ${meta.name}`, level: 'h3' },
       styles: {
-        desktop: { fontSize: '20px', fontWeight: '800', textColor: meta.primaryColor },
+        desktop: { fontSize: '20px', fontWeight: '800', textColor: colors.primary },
         mobile: {
           fontSize: '13px',
           fontWeight: '800',
-          textColor: meta.primaryColor,
+          textColor: colors.primary,
           whiteSpace: 'nowrap',
           overflow: 'hidden',
           textOverflow: 'ellipsis',
@@ -211,10 +254,10 @@ export const generateActivityWebsite = (meta: ActivityTemplateMeta): Website => 
       category: 'action',
       parentId: 'gen_header_inner',
       childrenIds: [],
-      props: { label: 'احجز الآن', variant: 'primary', linkUrl: '#contact' },
+      props: { label: dna.ctaPair.secondary, variant: 'primary', linkUrl: '#contact' },
       styles: {
         desktop: {
-          backgroundColor: meta.primaryColor,
+          backgroundColor: colors.primary,
           textColor: '#ffffff',
           paddingLeft: '20px',
           paddingRight: '20px',
@@ -224,7 +267,7 @@ export const generateActivityWebsite = (meta: ActivityTemplateMeta): Website => 
           fontWeight: '700',
         },
         mobile: {
-          backgroundColor: meta.primaryColor,
+          backgroundColor: colors.primary,
           textColor: '#ffffff',
           paddingLeft: '10px',
           paddingRight: '10px',
@@ -250,37 +293,36 @@ export const generateActivityWebsite = (meta: ActivityTemplateMeta): Website => 
         title: heroTitle,
         highlightTitle: heroHighlight,
         description: heroDesc,
-        primaryCtaText: 'استكشف الخدمات والأسعار',
+        primaryCtaText: dna.ctaPair.primary,
         primaryCtaLink: '#items',
-        secondaryCtaText: 'طلب استشارة فورية',
+        secondaryCtaText: dna.ctaPair.secondary,
         secondaryCtaLink: '#contact',
         imageUrl: heroImg,
         // Service commitments — NOT fabricated numbers. Generated sites used to
         // publish fake "‎+5,000 عميل" / "4.9 ★" stats for brand-new stores.
-        stats: [
-          { label: 'تأكيد الحجوزات', value: 'فوري' },
-          { label: 'الضمان وجودة العمل', value: 'معتمد' },
-          { label: 'خدمة العملاء', value: 'يوميًا' },
-        ],
+        // The DNA picks an honest set per design (empty array hides the row).
+        stats: dna.showStats ? dna.statsSet : [],
       },
       styles: {
         desktop: {
           width: '100%',
-          backgroundColor: '#f8fafc',
+          backgroundColor: heroBg,
+          textAlign: dna.heroCentered ? 'center' : 'right',
           paddingTop: '64px',
           paddingBottom: '64px',
           borderBottomWidth: '1px',
-          borderColor: '#e2e8f0',
+          borderColor: heroBorder,
         },
         mobile: {
           width: '100%',
-          backgroundColor: '#f8fafc',
+          backgroundColor: heroBg,
+          textAlign: dna.heroCentered ? 'center' : 'right',
           paddingTop: '28px',
           paddingBottom: '28px',
           paddingLeft: '14px',
           paddingRight: '14px',
           borderBottomWidth: '1px',
-          borderColor: '#e2e8f0',
+          borderColor: heroBorder,
         },
       },
     },
@@ -310,18 +352,19 @@ export const generateActivityWebsite = (meta: ActivityTemplateMeta): Website => 
             description: 'أفضل قيمة مقابل السعر مع إمكانية التقسيط الميسر عبر الدفع عند الاستلام.',
             iconName: 'CreditCard',
           },
+          ...EXTRA_FEATURES.slice(0, dna.extraFeatureCount),
         ],
       },
       styles: {
         desktop: {
           width: '100%',
-          backgroundColor: '#ffffff',
+          backgroundColor: colors.background,
           paddingTop: '64px',
           paddingBottom: '64px',
         },
         mobile: {
           width: '100%',
-          backgroundColor: '#ffffff',
+          backgroundColor: colors.background,
           paddingTop: '28px',
           paddingBottom: '28px',
           paddingLeft: '14px',
@@ -347,23 +390,23 @@ export const generateActivityWebsite = (meta: ActivityTemplateMeta): Website => 
       styles: {
         desktop: {
           width: '100%',
-          backgroundColor: '#f8fafc',
+          backgroundColor: colors.surface,
           paddingTop: '64px',
           paddingBottom: '64px',
           borderTopWidth: '1px',
           borderBottomWidth: '1px',
-          borderColor: '#e2e8f0',
+          borderColor: colors.border,
         },
         mobile: {
           width: '100%',
-          backgroundColor: '#f8fafc',
+          backgroundColor: colors.surface,
           paddingTop: '28px',
           paddingBottom: '28px',
           paddingLeft: '14px',
           paddingRight: '14px',
           borderTopWidth: '1px',
           borderBottomWidth: '1px',
-          borderColor: '#e2e8f0',
+          borderColor: colors.border,
         },
       },
     },
@@ -375,8 +418,8 @@ export const generateActivityWebsite = (meta: ActivityTemplateMeta): Website => 
       parentId: 'page_root',
       childrenIds: [],
       props: {
-        title: 'احجز موعدك أو اطلب عرض سعر فوري',
-        subtitle: 'سيتواصل معك فريق خدمة العملاء خلال 15 دقيقة لتأكيد كافة التفاصيل وتجهيز طلبك',
+        title: dna.formIntro.title,
+        subtitle: dna.formIntro.subtitle,
         buttonText: 'تأكيد إرسال الطلب',
         fields: [
           {
@@ -405,13 +448,13 @@ export const generateActivityWebsite = (meta: ActivityTemplateMeta): Website => 
       styles: {
         desktop: {
           width: '100%',
-          backgroundColor: '#ffffff',
+          backgroundColor: colors.background,
           paddingTop: '64px',
           paddingBottom: '64px',
         },
         mobile: {
           width: '100%',
-          backgroundColor: '#ffffff',
+          backgroundColor: colors.background,
           paddingTop: '28px',
           paddingBottom: '28px',
           paddingLeft: '14px',
@@ -428,7 +471,7 @@ export const generateActivityWebsite = (meta: ActivityTemplateMeta): Website => 
       childrenIds: [],
       props: {
         brandName: meta.name,
-        description: `${meta.name} - حلول وخدمات موثوقة مصممة لتلبية احتياجات عملائك.`,
+        description: `${meta.name} — ${dna.footerTagline}`,
         // Empty by default: a placeholder email the merchant does not own must
         // never be published (was contact@<slug>.com).
         phone: '',
@@ -438,15 +481,15 @@ export const generateActivityWebsite = (meta: ActivityTemplateMeta): Website => 
       styles: {
         desktop: {
           width: '100%',
-          backgroundColor: '#0f172a',
-          textColor: '#f8fafc',
+          backgroundColor: colors.secondary,
+          textColor: footerText,
           paddingTop: '48px',
           paddingBottom: '32px',
         },
         mobile: {
           width: '100%',
-          backgroundColor: '#0f172a',
-          textColor: '#f8fafc',
+          backgroundColor: colors.secondary,
+          textColor: footerText,
           paddingTop: '24px',
           paddingBottom: '24px',
           paddingLeft: '14px',
@@ -475,8 +518,8 @@ export const generateActivityWebsite = (meta: ActivityTemplateMeta): Website => 
           flexDirection: 'column',
           width: '100%',
           minHeight: '100vh',
-          backgroundColor: '#ffffff',
-          textColor: '#0f172a',
+          backgroundColor: colors.background,
+          textColor: colors.textPrimary,
         },
       },
     },
@@ -499,8 +542,8 @@ export const generateActivityWebsite = (meta: ActivityTemplateMeta): Website => 
           flexDirection: 'column',
           width: '100%',
           minHeight: '100vh',
-          backgroundColor: '#ffffff',
-          textColor: '#0f172a',
+          backgroundColor: colors.background,
+          textColor: colors.textPrimary,
         },
       },
     },
@@ -518,8 +561,8 @@ export const generateActivityWebsite = (meta: ActivityTemplateMeta): Website => 
           flexDirection: 'column',
           width: '100%',
           minHeight: '100vh',
-          backgroundColor: '#ffffff',
-          textColor: '#0f172a',
+          backgroundColor: colors.background,
+          textColor: colors.textPrimary,
         },
       },
     },
@@ -634,8 +677,8 @@ export const generateActivityWebsite = (meta: ActivityTemplateMeta): Website => 
     id: meta.id,
     tenantId: meta.tenantId,
     name: meta.name,
-    domain: `${meta.id.replace('site_', '')}.saassite.com`,
-    subdomain: meta.id.replace('site_', ''),
+    domain: storefrontHost,
+    subdomain: metaSlug,
     activity: 'general' as any,
     language: 'ar',
     defaultDirection: 'rtl',

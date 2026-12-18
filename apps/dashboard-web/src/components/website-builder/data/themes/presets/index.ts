@@ -8,6 +8,7 @@ import { foodRetailPresets } from './foodRetail';
 import { fashionPresets } from './fashion';
 import { servicesPresets } from './services';
 import { regionalPresets } from './regional';
+import { variantPresets } from './variants';
 
 export const themePresets: Record<string, ThemePreset> = {
   ...modernPresets,
@@ -19,6 +20,7 @@ export const themePresets: Record<string, ThemePreset> = {
   ...fashionPresets,
   ...servicesPresets,
   ...regionalPresets,
+  ...variantPresets,
 };
 
 export * from './modern';
@@ -30,3 +32,4 @@ export * from './foodRetail';
 export * from './fashion';
 export * from './services';
 export * from './regional';
+export * from './variants';

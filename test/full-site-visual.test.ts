@@ -88,7 +88,10 @@ describe('buildFullSiteDocument — جسر المحرر', () => {
       products: [],
     });
     expect(doc).not.toContain('ray-editor-bridge');
-    expect(doc).not.toContain('__RAY_EDITOR_MODE__');
+    // The runtime READS __RAY_EDITOR_MODE__ (its error trap is preview-only);
+    // what matters for published documents is that editor mode is never SET
+    // here and the bridge script never ships.
+    expect(doc).not.toMatch(/__RAY_EDITOR_MODE__\s*=\s*(true|!0)/);
     expect(doc).toContain('__SITE_DATA__');
     expect(doc).toContain('id="ray-site-runtime"');
   });

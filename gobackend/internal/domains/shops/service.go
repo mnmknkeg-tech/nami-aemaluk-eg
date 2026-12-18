@@ -1,6 +1,8 @@
 package shops
 
 import (
+	"crypto/rand"
+	"encoding/hex"
         "context"
         "fmt"
         "regexp"
@@ -438,10 +440,7 @@ func (s *Service) FindFirstActiveShop(ctx context.Context) (*Shop, error) {
 }
 
 func (s *Service) generateUniqueSlug(ctx context.Context, name string) (string, error) {
-        slug := slugify(name)
-        if slug == "" {
-                slug = "shop"
-        }
+        slug := slugifyWithFallback(name)
         candidate := slug
         counter := 1
         for {
@@ -482,6 +481,22 @@ func slugify(name string) string {
         name = re.ReplaceAllString(name, "-")
         name = strings.Trim(name, "-")
         return name
+}
+
+// slugifyWithFallback handles Arabic-only shop names, which strip to nothing
+// under the latin slugify rules. The old fallback ("shop") collided for EVERY
+// Arabic merchant, degrading into shop-2, shop-3… Derive a unique random
+// suffix instead; generateUniqueSlug still re-checks uniqueness.
+func slugifyWithFallback(name string) string {
+        slug := slugify(name)
+        if slug != "" {
+                return slug
+        }
+        buf := make([]byte, 4)
+        if _, err := rand.Read(buf); err != nil {
+                return "shop"
+        }
+        return fmt.Sprintf("shop-%s", hex.EncodeToString(buf))
 }
 
 func canAccessPublicly(shop *Shop) bool {

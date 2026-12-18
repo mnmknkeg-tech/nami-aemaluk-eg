@@ -1,3 +1,4 @@
+import { getMerchantStorefrontUrl } from '@ray-eg/shared/merchant/siteUrls';
 import { Dispatch, SetStateAction, useEffect } from 'react';
 import { Tenant, Website } from '../../types/builder';
 import { apiRequest } from '../../../../lib/api/client';
@@ -93,7 +94,8 @@ export const useBuilderBootstrap = ({
               brandName: shop.name,
               logoUrl: shop.logoUrl || shop.logo || prev.businessInfo.logoUrl,
             },
-            customDomain: `${shop.slug || 'shop'}.mnmknk.com`,
+            // The merchant's REAL public storefront URL (was a fabricated host).
+            customDomain: getMerchantStorefrontUrl(shop.slug || 'shop'),
           }));
         }
 

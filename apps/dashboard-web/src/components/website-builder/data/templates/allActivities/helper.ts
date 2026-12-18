@@ -1,5 +1,15 @@
 import { Website, ComponentNode } from '../../../types/builder';
 import { getMergedThemeTokens } from '../../defaultTheme';
+import { getMerchantStorefrontUrl } from '@ray-eg/shared/merchant/siteUrls';
+
+// Real public host per the siteUrls contract (was slug.saassite.com).
+const STOREFRONT_HOST = (() => {
+  try {
+    return new URL(getMerchantStorefrontUrl('')).host;
+  } catch {
+    return 'merchant-storefront.mnmknk-eg.workers.dev';
+  }
+})();
 
 export const createTemplateWebsite = (
   id: string,
@@ -77,9 +87,15 @@ export const createTemplateWebsite = (
               navigationItems: singleHomeFlow
                 ? [
                     { label: 'الرئيسية', destination: { type: 'page', pageId: 'page_home' } },
-                    { label: 'الخدمات والمنتجات', destination: { type: 'page', pageId: 'page_services' } },
+                    {
+                      label: 'الخدمات والمنتجات',
+                      destination: { type: 'page', pageId: 'page_services' },
+                    },
                     { label: 'من نحن وقصتنا', destination: { type: 'page', pageId: 'page_about' } },
-                    { label: 'تواصل معنا والحجز', destination: { type: 'page', pageId: 'page_contact' } },
+                    {
+                      label: 'تواصل معنا والحجز',
+                      destination: { type: 'page', pageId: 'page_contact' },
+                    },
                   ]
                 : undefined,
             },
@@ -109,13 +125,19 @@ export const createTemplateWebsite = (
           props: {
             text: 'الرئيسية • الخدمات والمنتجات • من نحن وقصتنا • تواصل معنا والحجز',
             navigationItems: singleHomeFlow
-                ? [
-                    { label: 'الرئيسية', destination: { type: 'page', pageId: 'page_home' } },
-                    { label: 'الخدمات والمنتجات', destination: { type: 'page', pageId: 'page_services' } },
-                    { label: 'من نحن وقصتنا', destination: { type: 'page', pageId: 'page_about' } },
-                    { label: 'تواصل معنا والحجز', destination: { type: 'page', pageId: 'page_contact' } },
-                  ]
-                : undefined,
+              ? [
+                  { label: 'الرئيسية', destination: { type: 'page', pageId: 'page_home' } },
+                  {
+                    label: 'الخدمات والمنتجات',
+                    destination: { type: 'page', pageId: 'page_services' },
+                  },
+                  { label: 'من نحن وقصتنا', destination: { type: 'page', pageId: 'page_about' } },
+                  {
+                    label: 'تواصل معنا والحجز',
+                    destination: { type: 'page', pageId: 'page_contact' },
+                  },
+                ]
+              : undefined,
           },
           styles: {
             desktop: {
@@ -390,7 +412,7 @@ export const createTemplateWebsite = (
     id,
     tenantId,
     name,
-    domain: `${subdomain}.saassite.com`,
+    domain: STOREFRONT_HOST,
     subdomain,
     activity: activity as any,
     language: 'ar',

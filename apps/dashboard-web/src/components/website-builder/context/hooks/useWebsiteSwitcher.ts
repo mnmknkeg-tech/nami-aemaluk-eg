@@ -63,7 +63,7 @@ export const useWebsiteSwitcher = ({
 }: WebsiteSwitcherDeps) => {
   // Switchers (full template / tenant replacement)
   const switchWebsite = useCallback(
-    async (websiteId: string, presetId?: string): Promise<boolean> => {
+    async (websiteId: string, presetId?: string, variant = 0): Promise<boolean> => {
       let candidate: Website;
       let entry: ReturnType<typeof loadFullWebsiteTemplate>;
       try {
@@ -76,7 +76,7 @@ export const useWebsiteSwitcher = ({
         if (websiteId === 'blank') {
           entry = BLANK_TEMPLATE_ENTRY;
         } else {
-          entry = loadFullWebsiteTemplate(websiteId);
+          entry = loadFullWebsiteTemplate(websiteId, variant);
         }
         const presetTheme = presetId
           ? getMergedThemeTokens(loadThemePreset(presetId).presetKey)
@@ -188,15 +188,18 @@ export const useWebsiteSwitcher = ({
 
     const templateId = url.searchParams.get('template');
     const presetId = url.searchParams.get('preset') || undefined;
-    const requestKey = `${templateId || ''}:${presetId || ''}`;
+    const variantRaw = url.searchParams.get('variant');
+    const variant = variantRaw ? Math.max(0, Number.parseInt(variantRaw, 10) || 0) : 0;
+    const requestKey = `${templateId || ''}:${presetId || ''}:${variant}`;
     if (!templateId || pendingTemplateApplicationRef.current === requestKey) return;
     pendingTemplateApplicationRef.current = requestKey;
 
-    void switchWebsite(templateId, presetId).finally(() => {
+    void switchWebsite(templateId, presetId, variant).finally(() => {
       const currentUrl = new URL(window.location.href);
       currentUrl.searchParams.delete('applyTemplate');
       currentUrl.searchParams.delete('template');
       currentUrl.searchParams.delete('preset');
+      currentUrl.searchParams.delete('variant');
       window.history.replaceState(
         {},
         '',
