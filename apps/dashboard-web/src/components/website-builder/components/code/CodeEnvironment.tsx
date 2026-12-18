@@ -44,6 +44,7 @@ import { javascript as javascriptLang } from '@codemirror/lang-javascript';
 import { json as jsonLang } from '@codemirror/lang-json';
 import { oneDark } from '@codemirror/theme-one-dark';
 import { useBuilder } from '../../context/BuilderContext';
+import { CodeDiagnostics } from './CodeDiagnostics';
 import {
   findPageFullSiteNode,
   listWebsiteFiles,
@@ -763,6 +764,17 @@ export const CodeEnvironment: React.FC = () => {
                 {activeFile.path}
               </code>
             </div>
+          )}
+
+          {/* Live static checks (size limits, syntax, contract checklist) —
+              advisory only; publishing still validates server-side. Recomputes
+              from the same draft value the editor shows. */}
+          {activeFile && (
+            <CodeDiagnostics
+              path={activeFile.path}
+              language={activeFile.language}
+              content={content}
+            />
           )}
 
           {/* Quick CSS Presets — additive effects that layer ON TOP of the

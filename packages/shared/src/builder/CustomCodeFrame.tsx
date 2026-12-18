@@ -3,6 +3,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import type { ComponentNode, SiteShopContext } from './types';
 import { buildFullSiteDocument } from './fullSite';
+import { RAY_CONTENT_HEIGHT_JS } from './fullSiteRuntime';
 
 // ---------------------------------------------------------------------------
 // CustomCodeFrame — hardened sandbox for user-authored HTML/CSS/JS
@@ -79,6 +80,7 @@ export function buildSandboxHtml(node: ComponentNode): string {
 ${customHtml.replace(/<\/script>/gi, '\\u003c/script\\u003e')}
 <script>
   (function () {
+    ${RAY_CONTENT_HEIGHT_JS}
     var denyPatterns = ${JSON.stringify(JS_DENY_PATTERNS)}.map(function (pattern) {
       return new RegExp(pattern, 'i');
     });
@@ -91,7 +93,7 @@ ${customHtml.replace(/<\/script>/gi, '\\u003c/script\\u003e')}
     }
     function reportHeight() {
       try {
-        var height = document.documentElement.scrollHeight;
+        var height = rayContentHeight();
         parent.postMessage({ type: 'custom-code-height', id: ${safeId}, height: height }, '*');
       } catch (e) {}
     }
@@ -142,7 +144,11 @@ export const CustomCodeFrame: React.FC<{
   }, [node.id]);
 
   const fullSiteHtml =
-    node.customCode?.tsxSnippet || node.customCode?.tsx || node.props.html || node.props.customHtml || '';
+    node.customCode?.tsxSnippet ||
+    node.customCode?.tsx ||
+    node.props.html ||
+    node.props.customHtml ||
+    '';
 
   // Full-site node (merge flow): the merchant's whole site code renders as a
   // real standalone document — same-origin, scripts run, runtime wires shop
@@ -162,7 +168,17 @@ export const CustomCodeFrame: React.FC<{
             fullSiteHtml,
             node.props?.title || node.name || 'الموقع',
             undefined,
-            shop ? { shop: { id: shop.id, slug: shop.slug, name: shop.name, phone: shop.phone, logoUrl: shop.logoUrl } } : undefined,
+            shop
+              ? {
+                  shop: {
+                    id: shop.id,
+                    slug: shop.slug,
+                    name: shop.name,
+                    phone: shop.phone,
+                    logoUrl: shop.logoUrl,
+                  },
+                }
+              : undefined,
             { reportHeightId: node.id }
           )}
         />

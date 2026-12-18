@@ -49,6 +49,94 @@ export const FULL_SITE_RUNTIME_JS = String.raw`
   }
   function money(n) { try { return Number(n || 0).toLocaleString('en-US'); } catch (e) { return String(n); } }
 
+  /* ---------- فخ أخطاء التشغيل ----------
+     كود الموقع بتاع التاجر — لما بيحصل خطأ وقت التشغيل بنسجّله في console
+     برسالة واضحة، وفي وضع معاينة المحرر بس (__RAY_EDITOR_MODE__) بنبّه
+     الكانفاس برسالة ray-site-error عشان المطوّر يشوف الخطأ فورًا جوه
+     بيئة الكود بدل ما يكتشفه بعد النشر. المواقع المنشورة ما بتتأثرش. */
+  function reportSiteError(kind, message, source, line) {
+    try { console.error('[ray-site] ' + kind + ': ' + message + (source ? ' (' + source + ':' + line + ')' : '')); } catch (e) {}
+    try {
+      if (window.__RAY_EDITOR_MODE__ && window.parent && window.parent !== window) {
+        window.parent.postMessage({
+          type: 'ray-site-error',
+          id: window.__RAY_EDITOR_NODE_ID__ || '',
+          message: String(message || '').slice(0, 300),
+          source: String(source || ''),
+          line: Number(line) || 0
+        }, '*');
+      }
+    } catch (e) {}
+  }
+  try {
+    window.addEventListener('error', function (ev) {
+      reportSiteError('خطأ تشغيل', ev && ev.message ? ev.message : 'خطأ غير معروف', ev && ev.filename ? ev.filename : '', ev && ev.lineno ? ev.lineno : 0);
+    });
+    window.addEventListener('unhandledrejection', function (ev) {
+      var reason = ev && ev.reason;
+      reportSiteError('وعد مرفوض بدون معالجة', reason && reason.message ? reason.message : String(reason || ''), '', 0);
+    });
+  } catch (e) {}
+
+  /* ---------- جسر الفيو بورت الرسمي ----------
+     الموقع بيتعرض جوه iframe والسكرول بيحصل على الصفحة الأم، فـ
+     position:fixed و100vh وsticky مش بيتصرفوا صح جواه. الجسر ده بيقيس
+     الجزء المرئي فعلًا ويوفّره للموقع بثلاث طرق:
+       • CSS vars:  --ray-top (بداية الجزء المرئي من المستند)
+                    --ray-vh  (ارتفاع الجزء المرئي)
+       • حدث:      'ray:viewport' (detail: { top, height })
+       • API:      RaySite.viewport()
+     مثال — عنصر عايز يتثبت أسفل الشاشة المرئية جوه الموقع:
+       position:absolute; top:calc(var(--ray-top) + var(--ray-vh) - 64px);
+     بره الiframe (الموقع منشور كمستند مستقل) القيم بتكون 0 و100vh
+     فنفس الكود بيشتغل في الحالتين من غير شروط. */
+  var viewport = { top: 0, height: window.innerHeight || 800 };
+  function computeViewport() {
+    var h = window.innerHeight || 800;
+    var top = 0;
+    try {
+      var p = window.parent;
+      if (p && p !== window) {
+        h = p.innerHeight || h;
+        var fe = window.frameElement;
+        if (fe) {
+          var docTop = fe.getBoundingClientRect().top + (p.scrollY || 0);
+          top = Math.max(0, (p.scrollY || 0) - docTop);
+        }
+      }
+    } catch (e) {}
+    return { top: top, height: h };
+  }
+  function applyViewport() {
+    var v = computeViewport();
+    if (Math.abs(v.top - viewport.top) < 1 && Math.abs(v.height - viewport.height) < 1) return;
+    viewport = v;
+    try {
+      var de = document.documentElement;
+      de.style.setProperty('--ray-top', Math.round(viewport.top) + 'px');
+      de.style.setProperty('--ray-vh', Math.round(viewport.height) + 'px');
+      var evt;
+      if (typeof CustomEvent === 'function') {
+        evt = new CustomEvent('ray:viewport', { detail: { top: viewport.top, height: viewport.height } });
+      } else {
+        evt = document.createEvent('CustomEvent');
+        evt.initCustomEvent('ray:viewport', false, false, { top: viewport.top, height: viewport.height });
+      }
+      window.dispatchEvent(evt);
+    } catch (e) {}
+  }
+  try {
+    window.addEventListener('scroll', applyViewport, { passive: true });
+    window.addEventListener('resize', applyViewport);
+    var rayParent = window.parent;
+    if (rayParent && rayParent !== window) {
+      rayParent.addEventListener('scroll', applyViewport, { passive: true });
+      rayParent.addEventListener('resize', applyViewport);
+    }
+  } catch (e) {}
+  setInterval(applyViewport, 1200);
+  applyViewport();
+
   /* ---------- حماية CSRF: توكن مزدوج (كوكي ray_csrf + هيدر X-CSRF-Token) ---------- */
   function readCookie(name) {
     var parts = String(document.cookie || '').split(/;\s*/);
@@ -481,9 +569,12 @@ export const FULL_SITE_RUNTIME_JS = String.raw`
 
   /* ---------- API عامة لمواقع الكود الجديدة ---------- */
   window.RaySite = {
+    version: 2,
     data: DATA,
     shop: SHOP,
     products: function () { return (state.products || []).slice(); },
+    dishes: function () { try { return (window.DISHES || []).slice(); } catch (e) { return []; } },
+    viewport: function () { return { top: viewport.top, height: viewport.height }; },
     cart: function () { return cartItems(); },
     addToCart: function (productId, qty) {
       var d = null;
@@ -518,4 +609,35 @@ export const FULL_SITE_RUNTIME_JS = String.raw`
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);
   else init();
 })();
+`;
+
+/**
+ * JS snippet (ES5, injected verbatim) defining `rayContentHeight()` — the
+ * REAL content height of the document.
+ *
+ * `document.documentElement.scrollHeight` counts absolutely-positioned
+ * stragglers (floating toasts, off-screen drawers, fixed widgets) that
+ * visually sit far below the last content element. Reporting that inflated
+ * number to the embedding iframe leaves a blank strip under the page footer
+ * (the iframe renders a chunk of empty background). This measurement walks
+ * the body's direct children, SKIPS absolute/fixed positioned ones, and
+ * reports the lowest normal-flow bottom edge instead — with a safe fallback
+ * to scrollHeight when nothing measurable exists.
+ */
+export const RAY_CONTENT_HEIGHT_JS = String.raw`
+  function rayContentHeight() {
+    try {
+      var max = 0;
+      var kids = document.body ? document.body.children : [];
+      for (var i = 0; i < kids.length; i++) {
+        var st = null;
+        try { st = getComputedStyle(kids[i]); } catch (e) { st = null; }
+        if (st && (st.position === 'absolute' || st.position === 'fixed')) continue;
+        var bottom = kids[i].getBoundingClientRect().bottom + (window.scrollY || document.documentElement.scrollTop || 0);
+        if (bottom > max) max = bottom;
+      }
+      if (max > 0) return Math.ceil(max + 2);
+    } catch (e) {}
+    return document.documentElement.scrollHeight;
+  }
 `;

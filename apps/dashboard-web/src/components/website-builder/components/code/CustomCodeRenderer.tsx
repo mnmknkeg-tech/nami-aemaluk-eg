@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { ComponentNode } from '../../types/builder';
 import { useBuilder } from '../../context/BuilderContext';
-import { buildFullSiteDocument } from '@ray-eg/shared/builder';
+import { buildFullSiteDocument, RAY_CONTENT_HEIGHT_JS } from '@ray-eg/shared/builder';
 
 interface CustomCodeRendererProps {
   node: ComponentNode;
@@ -13,6 +13,11 @@ export const CustomCodeRenderer: React.FC<CustomCodeRendererProps> = ({
   isInteractivePreview = false,
 }) => {
   const [iframeHeight, setIframeHeight] = useState<number>(180);
+  // Runtime errors reported by the embedded document. The full-site runtime
+  // posts 'ray-site-error' to its parent ONLY in editor preview mode
+  // (__RAY_EDITOR_MODE__), so the merchant sees the broken line in the
+  // canvas immediately instead of discovering it after publishing.
+  const [runtimeError, setRuntimeError] = useState<string | null>(null);
   const iframeRef = useRef<HTMLIFrameElement>(null);
   const { previewWebsite: websiteCtx, codeSelection, codeSelectionNodeId } = useBuilder();
 
@@ -59,6 +64,30 @@ export const CustomCodeRenderer: React.FC<CustomCodeRendererProps> = ({
     win.addEventListener('message', handler);
     return () => win.removeEventListener('message', handler);
   }, [node.id]);
+
+  // Runtime error reports from the embedded document (editor preview only).
+  useEffect(() => {
+    const iframe = iframeRef.current;
+    if (!iframe) return;
+    const win = iframe.ownerDocument?.defaultView ?? window;
+
+    const handler = (e: MessageEvent) => {
+      if (e.source !== iframe.contentWindow) return;
+      const d = e.data;
+      if (!d || typeof d !== 'object') return;
+      if (d.type !== 'ray-site-error' || d.id !== node.id) return;
+      if (typeof d.message !== 'string' || !d.message) return;
+      setRuntimeError(d.message.slice(0, 300));
+    };
+
+    win.addEventListener('message', handler);
+    return () => win.removeEventListener('message', handler);
+  }, [node.id]);
+
+  // New code → the document reloads → the previous error is stale.
+  useEffect(() => {
+    setRuntimeError(null);
+  }, [customHtml, customJs]);
 
   // Selection restore: when the embedded document (re)loads — bridge "ready"
   // or iframe load event — re-apply the active no-code selection so the
@@ -126,6 +155,15 @@ export const CustomCodeRenderer: React.FC<CustomCodeRendererProps> = ({
     );
     return (
       <div className="custom-code-node-wrapper relative w-full overflow-hidden">
+        {runtimeError && (
+          <div
+            role="alert"
+            className="absolute inset-x-0 top-0 z-10 flex items-center gap-2 border-b border-red-800 bg-red-950/90 px-3 py-1.5 text-[11px] font-bold text-red-200"
+          >
+            <span className="shrink-0">⚠️ خطأ في كود الموقع أثناء التشغيل:</span>
+            <code className="truncate font-mono text-red-300">{runtimeError}</code>
+          </div>
+        )}
         <iframe
           ref={iframeRef}
           title={`full-site-${node.id}`}
@@ -140,6 +178,15 @@ export const CustomCodeRenderer: React.FC<CustomCodeRendererProps> = ({
 
   return (
     <div className="custom-code-node-wrapper relative w-full overflow-hidden">
+      {runtimeError && (
+        <div
+          role="alert"
+          className="absolute inset-x-0 top-0 z-10 flex items-center gap-2 border-b border-red-800 bg-red-950/90 px-3 py-1.5 text-[11px] font-bold text-red-200"
+        >
+          <span className="shrink-0">⚠️ خطأ في كود المكوّن أثناء التشغيل:</span>
+          <code className="truncate font-mono text-red-300">{runtimeError}</code>
+        </div>
+      )}
       {/* Custom HTML+CSS+JS are rendered inside a sandboxed iframe so the
           code cannot access the parent page, cookies, or localStorage.
           sandbox="allow-scripts" (without allow-same-origin) keeps it
@@ -168,9 +215,10 @@ export const CustomCodeRenderer: React.FC<CustomCodeRendererProps> = ({
 ${safeHtml}
 <script>
   (function () {
+    ${RAY_CONTENT_HEIGHT_JS}
     function reportHeight() {
       try {
-        parent.postMessage({ type: 'custom-code-height', id: ${nodeIdJson}, height: document.documentElement.scrollHeight }, '*');
+        parent.postMessage({ type: 'custom-code-height', id: ${nodeIdJson}, height: rayContentHeight() }, '*');
       } catch (e) {}
     }
     window.addEventListener('load', reportHeight);

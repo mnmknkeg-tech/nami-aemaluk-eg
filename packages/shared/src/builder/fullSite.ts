@@ -19,7 +19,7 @@
 // ---------------------------------------------------------------------------
 
 import type { Website } from './types';
-import { FULL_SITE_RUNTIME_JS } from './fullSiteRuntime';
+import { FULL_SITE_RUNTIME_JS, RAY_CONTENT_HEIGHT_JS } from './fullSiteRuntime';
 import { RAY_CODE_EDITOR_BRIDGE_JS } from './fullSiteVisual';
 
 const SCRIPT_TAG_RE = /<script[\s>]/i;
@@ -154,10 +154,11 @@ export function buildFullSiteDocument(
     ? `<script>window.__RAY_EDITOR_MODE__ = true;</script>\n${nodeIdScript(options.editorNodeId)}<script id="ray-editor-bridge">${RAY_CODE_EDITOR_BRIDGE_JS}</script>\n`
     : '';
   const heightScript = options?.reportHeightId
-    ? `<script>(function () {
+    ? `<script>${RAY_CONTENT_HEIGHT_JS}
+(function () {
   function reportHeight() {
     try {
-      parent.postMessage({ type: 'custom-code-height', id: ${JSON.stringify(options.reportHeightId).replace(/</g, '\\u003c')}, height: document.documentElement.scrollHeight }, '*');
+      parent.postMessage({ type: 'custom-code-height', id: ${JSON.stringify(options.reportHeightId).replace(/</g, '\\u003c')}, height: rayContentHeight() }, '*');
     } catch (e) {}
   }
   window.addEventListener('load', reportHeight);
