@@ -47,6 +47,10 @@ func (h *Handler) RegisterRoutes(r fiber.Router) {
 	r.Get("/shops/:shopId/customers/:customerId/subscriptions",
 		middleware.RequireAuth(h.cfg, h.cfg.Auth.Issuer, h.cfg.Auth.Audience), h.GetCustomerSubscriptions)
 
+	// «اشتراكاتي» — اشتراكات العميل المسجل عبر كل المتاجر (ملف التطبيق الشخصي)
+	r.Get("/me/subscriptions",
+		middleware.RequireAuth(h.cfg, h.cfg.Auth.Issuer, h.cfg.Auth.Audience), h.ListMySubscriptions)
+
 	// Public storefront routes (unauthenticated)
 	r.Get("/public/shops/:shopId/subscriptions/plans", h.PublicListPlans)
 	r.Post("/public/shops/:shopId/subscriptions/subscribe", h.PublicSubscribe)

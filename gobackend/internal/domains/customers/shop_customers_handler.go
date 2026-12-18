@@ -35,6 +35,9 @@ func (h *Handler) RegisterShopCustomerRoutes(app fiber.Router) {
 
 	// Public loyalty card view for digital wallet page (unauthenticated)
 	app.Get("/public/shops/:shopId/loyalty/card-data", h.GetPublicLoyaltyCardHandler)
+
+	// واجهة العميل في التطبيق — نقاطي وبطاقات الولاء (بالحساب المسجل)
+	h.registerCustomerSelfRoutes(app)
 }
 
 func (h *Handler) shopScopeOK(c *fiber.Ctx, shopID string) bool {

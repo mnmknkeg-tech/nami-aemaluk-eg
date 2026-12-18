@@ -11,6 +11,8 @@ import {
   Clock,
   CheckCircle,
   XCircle,
+  Wallet,
+  BadgePercent,
 } from 'lucide-react';
 import { api, extractList } from '@/lib/api';
 import { useWishlist } from '@/lib/wishlist';
@@ -36,6 +38,9 @@ export default function ProfilePage() {
   const { count: wishlistCount } = useWishlist();
   const [orders, setOrders] = useState<Order[]>([]);
   const [loading, setLoading] = useState(true);
+  const [totalPoints, setTotalPoints] = useState<number | null>(null);
+  const [cardsCount, setCardsCount] = useState(0);
+  const [activeSubs, setActiveSubs] = useState<number | null>(null);
 
   useEffect(() => {
     const fetchUserData = async () => {
@@ -49,6 +54,18 @@ export default function ProfilePage() {
       } finally {
         setLoading(false);
       }
+      // النقاط والاشتراكات — خارج الـ loading الرئيسي عشان ما يحبّطش ظهور الصفحة
+      try {
+        const loyaltyData = await api.get('/me/loyalty');
+        const cards = extractList<{ points?: number }>(loyaltyData);
+        setCardsCount(cards.length);
+        setTotalPoints(cards.reduce((sum, c) => sum + (c.points || 0), 0));
+      } catch {}
+      try {
+        const subsData = await api.get('/me/subscriptions');
+        const subs = extractList<{ status?: string }>(subsData);
+        setActiveSubs(subs.filter((s) => s.status === 'active' || s.status === 'trial').length);
+      } catch {}
     };
     fetchUserData();
   }, []);
@@ -134,6 +151,46 @@ export default function ProfilePage() {
           <div className="text-2xl font-bold text-slate-900 dark:text-white">
             {orders.filter((o) => o.status === 'pending' || o.status === 'processing').length}
           </div>
+        </div>
+      </div>
+
+      {/* نقاطي وبطاقات الولاء — محفظة سريعة بنظرة واحدة */}
+      <div className="bg-gradient-to-l from-slate-900 via-slate-800 to-slate-900 rounded-xl p-5 text-white flex items-center justify-between gap-4">
+        <div className="flex items-center gap-4">
+          <div className="w-12 h-12 rounded-xl bg-amber-400/20 flex items-center justify-center shrink-0">
+            <Wallet className="w-6 h-6 text-amber-400" />
+          </div>
+          <div>
+            <div className="text-2xl font-black">
+              {(totalPoints ?? 0).toLocaleString('ar-EG')}{' '}
+              <span className="text-sm font-bold text-white/60">نقطة</span>
+            </div>
+            <div className="text-xs text-white/60 font-semibold">
+              {cardsCount > 0
+                ? `${cardsCount} ${cardsCount === 1 ? 'بطاقة ولاء' : 'بطاقات ولاء'}${
+                    activeSubs ? ` • ${activeSubs} اشتراك نشط` : ''
+                  }`
+                : 'اجمع نقاطك من المتاجر المشاركة'}
+            </div>
+          </div>
+        </div>
+        <div className="flex items-center gap-2 shrink-0">
+          {activeSubs != null && activeSubs > 0 && (
+            <Link
+              href="/profile/subscriptions"
+              className="hidden sm:inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-white/10 text-white text-xs font-bold hover:bg-white/20 transition-colors"
+            >
+              <BadgePercent className="w-4 h-4" />
+              اشتراكاتي
+            </Link>
+          )}
+          <Link
+            href="/profile/loyalty"
+            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-brand-cyan text-black text-xs font-bold hover:bg-cyan-400 transition-colors"
+          >
+            <Wallet className="w-4 h-4" />
+            بطاقاتي
+          </Link>
         </div>
       </div>
 

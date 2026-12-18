@@ -11,6 +11,8 @@ import {
   Settings,
   LogOut,
   CalendarDays,
+  Wallet,
+  BadgePercent,
   ChevronRight,
 } from 'lucide-react';
 import { api, ApiError, clearStoredAuthToken, isSessionActive } from '@/lib/api';
@@ -111,6 +113,8 @@ function ProfileUserProvider({ children }: { children: ReactNode }) {
 const NAV_ITEMS = [
   { href: '/profile', icon: User, label: 'الملف الشخصي', exact: true },
   { href: '/profile/orders', icon: ShoppingBag, label: 'طلباتي' },
+  { href: '/profile/loyalty', icon: Wallet, label: 'نقاطي وبطاقات الولاء' },
+  { href: '/profile/subscriptions', icon: BadgePercent, label: 'اشتراكاتي' },
   { href: '/profile/bookings', icon: CalendarDays, label: 'حجوزاتي' },
   { href: '/profile/wishlist', icon: Heart, label: 'المفضلة' },
   { href: '/profile/addresses', icon: MapPin, label: 'العناوين' },

@@ -645,9 +645,11 @@ func LinkOrderCustomer(ctx context.Context, pool *db.Pool, shopID, phone, name, 
 	// اربط الطلب بالعميل + حدّث العدادات
 	_, _ = pool.Exec(ctx, `UPDATE orders SET customer_id = $1 WHERE id = $2`, customer.ID, orderID)
 	repo.RecordShopCustomerPurchase(ctx, shopID, customer.ID, total)
-	// نقاط الولاء على الشراء
+	// نقاط الولاء على الشراء — pointsPerCurrency = نقاط لكل 1 ج.م (نفس دلالة
+	// إعدادات اللوحة: «1 يعني كل 100 ج.م تمنح 100 نقطة») → الضرب وليس القسمة.
+	// القسمة القديمة كانت تعطي العميل 2 نقطة بدل 25,000 بالقيمة الافتراضية 100.
 	if settings, err := repo.GetLoyaltySettings(ctx, shopID); err == nil && settings.Enabled && settings.PointsPerCurrency > 0 {
-		points := int(total / settings.PointsPerCurrency)
+		points := int(total * settings.PointsPerCurrency)
 		if points > 0 {
 			_, _ = repo.AddLoyaltyEntry(ctx, shopID, customer.ID, points, "earn:order", orderID, "system")
 		}
