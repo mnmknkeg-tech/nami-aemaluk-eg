@@ -8,6 +8,7 @@ export function FollowButton({ shopId, shopSlug }: { shopId: string; shopSlug: s
   const [following, setFollowing] = useState(false);
   const [loading, setLoading] = useState(false);
   const [checking, setChecking] = useState(true);
+  const [error, setError] = useState('');
 
   useEffect(() => {
     (async () => {
@@ -37,6 +38,7 @@ export function FollowButton({ shopId, shopSlug }: { shopId: string; shopSlug: s
       window.location.href = '/login?returnTo=/shop/' + shopSlug;
       return;
     }
+    setError('');
     const token = getStoredAuthToken();
     setLoading(true);
     try {
@@ -48,8 +50,18 @@ export function FollowButton({ shopId, shopSlug }: { shopId: string; shopSlug: s
           ...(token ? { Authorization: `Bearer ${token}` } : {}),
         },
       });
-      if (res.ok) setFollowing(!following);
-    } catch {}
+      if (res.ok) {
+        setFollowing(!following);
+      } else if (res.status === 401) {
+        // انتهت الجلسة — رجوع للوجين بدل فشل صامت الزر يبان فيه ميّت
+        window.location.href = '/login?returnTo=/shop/' + shopSlug;
+        return;
+      } else {
+        setError('تعذر تسجيل المتابعة — جرّب تاني بعد لحظات');
+      }
+    } catch {
+      setError('الشبكة ضعيفة — جرّب تاني');
+    }
     setLoading(false);
   };
 
@@ -65,21 +77,26 @@ export function FollowButton({ shopId, shopSlug }: { shopId: string; shopSlug: s
   }
 
   return (
-    <button
-      onClick={toggleFollow}
-      disabled={loading}
-      className={`px-4 py-2 rounded-lg text-xs font-bold flex items-center gap-2 transition-all disabled:opacity-60 ${
-        following
-          ? 'bg-red-500/10 text-red-500 border border-red-500/20 hover:bg-red-500/20'
-          : 'bg-brand-gradient text-white hover:shadow-glow-cyan'
-      }`}
-    >
-      {loading ? (
-        <Loader2 className="w-3.5 h-3.5 animate-spin" />
-      ) : (
-        <Heart className={`w-3.5 h-3.5 ${following ? 'fill-current' : ''}`} />
+    <>
+      <button
+        onClick={toggleFollow}
+        disabled={loading}
+        className={`px-4 py-2 rounded-lg text-xs font-bold flex items-center gap-2 transition-all disabled:opacity-60 ${
+          following
+            ? 'bg-red-500/10 text-red-500 border border-red-500/20 hover:bg-red-500/20'
+            : 'bg-brand-gradient text-white hover:shadow-glow-cyan'
+        }`}
+      >
+        {loading ? (
+          <Loader2 className="w-3.5 h-3.5 animate-spin" />
+        ) : (
+          <Heart className={`w-3.5 h-3.5 ${following ? 'fill-current' : ''}`} />
+        )}
+        {following ? 'إلغاء المتابعة' : 'متابعة'}
+      </button>
+      {error && (
+        <p className="text-[11px] font-bold text-red-500 mt-1 w-max max-w-[240px]">{error}</p>
       )}
-      {following ? 'إلغاء المتابعة' : 'متابعة'}
-    </button>
+    </>
   );
 }

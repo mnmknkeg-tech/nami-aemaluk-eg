@@ -10,6 +10,7 @@ import (
 
         "github.com/Sayedtaha55/ray-eg/gobackend/internal/platform/db"
         "github.com/Sayedtaha55/ray-eg/gobackend/internal/platform/errors"
+        "github.com/google/uuid"
         "github.com/jackc/pgx/v5"
 )
 
@@ -456,13 +457,16 @@ func (r *Repository) IsFollowing(ctx context.Context, userID, shopID string) (bo
         return exists, err
 }
 
-// FollowShop creates a follow relationship
+// FollowShop creates a follow relationship.
+// shop_followers.id is TEXT NOT NULL with no DB default (Prisma-era schema) —
+// omitting it made EVERY follow insert fail with a not-null violation (500)
+// and the app's follow button silently did nothing since day one.
 func (r *Repository) FollowShop(ctx context.Context, userID, shopID string) error {
-        _, err := r.pool.Exec(ctx,
-                "INSERT INTO shop_followers (user_id, shop_id, created_at) VALUES ($1, $2, NOW()) ON CONFLICT DO NOTHING",
-                userID, shopID,
-        )
-        return err
+	_, err := r.pool.Exec(ctx,
+		"INSERT INTO shop_followers (id, user_id, shop_id, created_at) VALUES ($1, $2, $3, NOW()) ON CONFLICT DO NOTHING",
+		uuid.New().String(), userID, shopID,
+	)
+	return err
 }
 
 // UnfollowShop removes a follow relationship

@@ -1,0 +1,1 @@
+ALTER TABLE shop_followers ALTER COLUMN id DROP DEFAULT;
