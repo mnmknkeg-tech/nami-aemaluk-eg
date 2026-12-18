@@ -6,11 +6,7 @@
 
 import React, { useState } from 'react';
 import type { ComponentNode, SiteProduct } from './types';
-import { applyThemeVariables } from './codeFiles';
-import {
-  applyWebsiteBackgroundToPageRoot,
-  computeThemeResponsiveNodeStyles,
-} from './responsiveStyles';
+import { computeNodeViewStyles } from './responsiveStyles';
 import { handlePublishedNodeInteraction } from './publishedInteractions';
 
 import { renderHeader } from './node-view/header';
@@ -54,13 +50,13 @@ export type {
   SiteAuthenticationPayload,
   SiteAuthenticationResult,
 } from './node-view/context';
+import { isNodeHidden } from './nodeVisibility';
 
 export const NodeView: React.FC<{ nodeId: string; ctx: NodeViewContext }> = ({ nodeId, ctx }) => {
   const node = ctx.website.components[nodeId];
   if (
     !node ||
-    node.isHidden ||
-    node.props?.hidden ||
+    isNodeHidden(node) ||
     (ctx.viewport === 'mobile' && node.props?.mobileHidden === true)
   )
     return null;
@@ -89,15 +85,14 @@ const NodeViewInner: React.FC<{ node: ComponentNode; ctx: NodeViewContext }> = (
   // the editor canvas — so an opaque root background cannot hide it after
   // publishing.
   const getComputedStyles = (): React.CSSProperties =>
-    applyWebsiteBackgroundToPageRoot(
-      // Theme tokens baked into old documents become live CSS variables here,
-      // so later theme changes propagate without rewriting every node.
-      applyThemeVariables(
-        computeThemeResponsiveNodeStyles(node, viewport, theme.typography),
-        theme
-      ),
-      node.id === activePage.rootNodeId,
-      website.settings?.background
+    // Theme tokens baked into old documents become live CSS variables here,
+    // so later theme changes propagate without rewriting every node.
+    computeNodeViewStyles(
+      node,
+      viewport,
+      theme,
+      website.settings,
+      node.id === activePage.rootNodeId
     );
 
   const interactiveClick = (e: React.MouseEvent) => {

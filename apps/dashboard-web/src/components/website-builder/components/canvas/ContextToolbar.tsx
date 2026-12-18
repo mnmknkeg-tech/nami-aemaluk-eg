@@ -15,6 +15,7 @@ import {
   EyeOff,
 } from 'lucide-react';
 import { useBuilder } from '../../context/BuilderContext';
+import { isNodeHidden } from '@ray-eg/shared/builder';
 
 export const ContextToolbar: React.FC = () => {
   const {
@@ -27,6 +28,7 @@ export const ContextToolbar: React.FC = () => {
     toggleNodeVisibility,
     setIsCodeWorkspaceOpen,
     setActiveInspectorTab,
+    selectCodeElement,
   } = useBuilder();
 
   // ONLY render when an element is explicitly selected for editing
@@ -120,13 +122,13 @@ export const ContextToolbar: React.FC = () => {
         onClick={() => toggleNodeVisibility(selectedNode.id)}
         disabled={isLocked}
         className={`p-1 sm:p-1.5 rounded-lg transition-colors cursor-pointer shrink-0 ${disabledWhileLocked} ${
-          selectedNode.isHidden
+          isNodeHidden(selectedNode)
             ? 'bg-amber-500/20 text-amber-400 hover:bg-amber-500/30'
             : 'hover:bg-slate-800 text-slate-300 hover:text-white'
         }`}
-        title={selectedNode.isHidden ? 'إظهار المكوّن في الصفحة' : 'إخفاء المكوّن مؤقتاً'}
+        title={isNodeHidden(selectedNode) ? 'إظهار المكوّن في الصفحة' : 'إخفاء المكوّن مؤقتاً'}
       >
-        {selectedNode.isHidden ? (
+        {isNodeHidden(selectedNode) ? (
           <EyeOff className="w-3.5 h-3.5" />
         ) : (
           <Eye className="w-3.5 h-3.5" />
@@ -163,7 +165,10 @@ export const ContextToolbar: React.FC = () => {
 
       {/* Deselect / Close button */}
       <button
-        onClick={() => selectNode(null)}
+        onClick={() => {
+          selectNode(null);
+          selectCodeElement(null);
+        }}
         className="p-1 sm:p-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-400 hover:text-white transition-colors cursor-pointer shrink-0"
         title="إنهاء التعديل (إلغاء التحديد)"
       >

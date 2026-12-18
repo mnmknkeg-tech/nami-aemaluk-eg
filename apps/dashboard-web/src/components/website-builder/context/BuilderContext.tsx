@@ -49,9 +49,10 @@ import {
   nodeFilePath,
   normalizeWebsiteCodePages,
   readWebsiteFile,
-  writeWebsiteFile,
+  resolveNodeCode,
   type CodeEditOp,
   type CodeSelectionInfo,
+  writeWebsiteFile,
 } from '@ray-eg/shared/builder';
 
 // Types
@@ -183,9 +184,7 @@ export const BuilderProvider: React.FC<{
   const hasFullSiteCodeNodes = useMemo(
     () =>
       Object.values(website.components || {}).some(
-        (node) =>
-          !!node?.customCode?.fullSite &&
-          Boolean(String(node.customCode?.tsxSnippet ?? node.props?.html ?? '').trim())
+        (node) => !!node?.customCode?.fullSite && Boolean(resolveNodeCode(node, 'html').trim())
       ),
     [website.components]
   );
@@ -376,6 +375,10 @@ export const BuilderProvider: React.FC<{
     [website.pages, activePageId]
   );
 
+  // Escape with a code element selected hands the selection back to the tree
+  // (first Escape) before the tree-node climb (second Escape). A ref keeps
+  // the hook's keydown listener stable across renders.
+  const codeSelectionEscapeRef = useRef<() => boolean>(() => false);
   const componentOps = useBuilderComponentOperations({
     website,
     websiteRef,
@@ -385,6 +388,7 @@ export const BuilderProvider: React.FC<{
     setIsMobileInspectorOpen,
     setTemplateError,
     initialSelectedNodeId: activePage?.rootNodeId ?? null,
+    onEscapeConsume: () => codeSelectionEscapeRef.current(),
   });
 
   // ── Page operations sub-hook ─────────────────────────────────────────────
@@ -543,6 +547,13 @@ export const BuilderProvider: React.FC<{
       setNodeSelection(nodeId);
     }
   }, [setNodeSelection]);
+  codeSelectionEscapeRef.current = () => {
+    if (codeSelectionNodeIdRef.current) {
+      clearCodeSelectionIntoNode();
+      return true;
+    }
+    return false;
+  };
   const selectCodeElement = useCallback(
     (info: CodeSelectionInfo | null, opts?: { nodeId?: string | null }) => {
       codeSelectionNodeIdRef.current = opts?.nodeId ?? null;

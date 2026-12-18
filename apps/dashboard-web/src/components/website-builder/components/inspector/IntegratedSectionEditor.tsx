@@ -64,14 +64,10 @@ export const IntegratedSectionEditor: React.FC = () => {
     ) {
       return currNode;
     }
-    if (
-      currNode.id.startsWith('comp_') ||
-      currNode.id.includes('hero') ||
-      currNode.id.includes('header') ||
-      currNode.id.includes('footer')
-    ) {
-      return currNode;
-    }
+    // NOTE: no id heuristics here. The old `id.startsWith('comp_')` /
+    // substring checks returned the SELECTED LEAF as its own section (every
+    // template clone gets a comp_ id), so spacing/colors wrote to the wrong
+    // node or the inputs hid themselves. Only the node TYPE decides.
     if (!currNode.parentId) return null;
     const parent = website.components[currNode.parentId];
     if (!parent) return null;

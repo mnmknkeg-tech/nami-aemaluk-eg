@@ -1,6 +1,7 @@
 import React from 'react';
 import { Layers, Image as ImageIcon, ChevronDown, ChevronUp, Eye, EyeOff } from 'lucide-react';
 import type { InspectorPanelProps } from './types';
+import { isNodeHidden } from '@ray-eg/shared/builder';
 
 type SubItemsSectionProps = Pick<
   InspectorPanelProps,
@@ -66,7 +67,7 @@ export const SubItemsSection: React.FC<SubItemsSectionProps> = ({
                 قائمة السيارات المتاحة بالمعرض:
               </span>
               {vehicleCards.map((vCard, vIdx) => {
-                const isCardHidden = Boolean(vCard.isHidden || vCard.props?.hidden);
+                const isCardHidden = isNodeHidden(vCard);
 
                 return (
                   <div
@@ -163,7 +164,7 @@ export const SubItemsSection: React.FC<SubItemsSectionProps> = ({
               {heroStatsNode.childrenIds?.map((statId) => {
                 const statNode = website.components[statId];
                 if (!statNode) return null;
-                const isStatHidden = Boolean(statNode.isHidden || statNode.props?.hidden);
+                const isStatHidden = isNodeHidden(statNode);
 
                 return (
                   <div

@@ -1,7 +1,14 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { ComponentNode } from '../../types/builder';
 import { useBuilder } from '../../context/BuilderContext';
-import { buildFullSiteDocument, RAY_CONTENT_HEIGHT_JS } from '@ray-eg/shared/builder';
+import {
+  buildFullSiteDocument,
+  buildHeightReporterJs,
+  RAY_CONTENT_HEIGHT_JS,
+  RAY_BRIDGE_SOURCE,
+  RAY_EDITOR_SOURCE,
+  resolveNodeCode,
+} from '@ray-eg/shared/builder';
 
 interface CustomCodeRendererProps {
   node: ComponentNode;
@@ -21,18 +28,17 @@ export const CustomCodeRenderer: React.FC<CustomCodeRendererProps> = ({
   const iframeRef = useRef<HTMLIFrameElement>(null);
   const { previewWebsite: websiteCtx, codeSelection, codeSelectionNodeId } = useBuilder();
 
+  // ONE precedence (resolveNodeCode) — identical to the published frame and
+  // the virtual file system, so what you edit is what everyone renders.
   const customHtml =
-    node.props.html ||
-    node.props.customHtml ||
-    node.customCode?.tsxSnippet ||
-    node.customCode?.tsx ||
+    resolveNodeCode(node, 'html') ||
     `<div class="p-6 bg-slate-900 text-white rounded-2xl border border-indigo-500/30 text-center">
       <h3 class="font-bold text-lg text-indigo-300">مكون كود مخصص (Custom Code)</h3>
       <p class="text-xs text-slate-400 mt-1">اضغط على زر الكود في شريط الأدوات لتعديل هذا المكون مباشرة.</p>
     </div>`;
 
-  const customCss = node.customCode?.css || node.customCode?.cssSnippet || '';
-  const customJs = node.customCode?.js || node.customCode?.jsSnippet || '';
+  const customCss = resolveNodeCode(node, 'css');
+  const customJs = resolveNodeCode(node, 'js');
   const safeHtml = customHtml
     .replace(/<\/?script\b[^>]*>/gi, '')
     .replace(/<\/?(?:iframe|object|embed|form)\b[^>]*>/gi, '')
@@ -100,7 +106,7 @@ export const CustomCodeRenderer: React.FC<CustomCodeRendererProps> = ({
         // so a structurally-drifted restore silently fails instead of marking
         // the wrong element.
         {
-          source: 'ray-code-editor',
+          source: RAY_EDITOR_SOURCE,
           type: 'select',
           path: codeSelection.path,
           tagChain: codeSelection.tagChain,
@@ -121,7 +127,7 @@ export const CustomCodeRenderer: React.FC<CustomCodeRendererProps> = ({
       if (e.source !== iframe.contentWindow) return;
       const d = e.data as { source?: string; type?: string; nodeId?: string | null } | null;
       if (!d || typeof d !== 'object') return;
-      if (d.source !== 'ray-code-bridge' || d.type !== 'ready') return;
+      if (d.source !== RAY_BRIDGE_SOURCE || d.type !== 'ready') return;
       if ((d.nodeId ?? null) !== node.id) return;
       restoreSelection();
     };
@@ -190,6 +196,11 @@ export const CustomCodeRenderer: React.FC<CustomCodeRendererProps> = ({
         <iframe
           ref={iframeRef}
           title={`code-${node.id}`}
+          // Widget docs: opaque-origin sandbox — merchant JS runs but cannot
+          // touch the dashboard origin (storage/cookies/navigation). Full-site
+          // docs keep same-origin: their runtime fetches the relative /api
+          // proxy exactly like the published route.
+          sandbox={isFullSiteNode ? undefined : 'allow-scripts'}
           className={`w-full border-0 ${isFullSiteNode ? 'bg-white' : 'bg-transparent'}`}
           style={{ height: isFullSiteNode ? Math.max(iframeHeight, 600) : iframeHeight }}
           srcDoc={liveDoc}
@@ -236,18 +247,9 @@ export const CustomCodeRenderer: React.FC<CustomCodeRendererProps> = ({
 </head>
 <body>
 ${safeHtml}
+<script>${RAY_CONTENT_HEIGHT_JS}${buildHeightReporterJs(node.id)}</script>
 <script>
   (function () {
-    ${RAY_CONTENT_HEIGHT_JS}
-    function reportHeight() {
-      try {
-        parent.postMessage({ type: 'custom-code-height', id: ${nodeIdJson}, height: rayContentHeight() }, '*');
-      } catch (e) {}
-    }
-    window.addEventListener('load', reportHeight);
-    window.addEventListener('resize', reportHeight);
-    setTimeout(reportHeight, 50);
-    setTimeout(reportHeight, 500);
     ${
       isInteractivePreview
         ? `

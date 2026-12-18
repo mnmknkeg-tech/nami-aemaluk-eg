@@ -30,7 +30,7 @@ import {
 } from 'lucide-react';
 import { useBuilder } from '../../context/BuilderContext';
 import { ComponentNode, ComponentType } from '../../types/builder';
-import { componentSupportsChildren } from '@ray-eg/shared/builder';
+import { componentSupportsChildren, isNodeHidden } from '@ray-eg/shared/builder';
 
 type DropPosition = 'before' | 'after' | 'inside';
 
@@ -490,7 +490,7 @@ export const LayersPanel: React.FC = () => {
               // The page root IS the page — hiding it used to blank the whole
               // canvas while the tree kept listing sections. Root stays visible.
               if (node.id === activePage?.rootNodeId) return null;
-              const isHidden = Boolean(node.isHidden || node.props?.hidden);
+              const isHidden = isNodeHidden(node);
               return (
                 <button
                   onClick={(e) => {

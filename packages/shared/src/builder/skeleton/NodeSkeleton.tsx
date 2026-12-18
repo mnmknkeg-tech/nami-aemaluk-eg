@@ -5,6 +5,7 @@ import type { ComponentNode, StyleProperties, ViewportBreakpoint, Website } from
 import { computeResponsiveNodeStyles, mergeResponsiveStyles } from '../responsiveStyles';
 import { Bar, SK, fontSizePx, px, rightText, type Align } from './parts';
 import { KnownBlock } from './KnownBlock';
+import { isNodeHidden } from '../nodeVisibility';
 
 /** العنصر بدون أبناء: ارسم له placeholder حسب نوعه. */
 function leafPlaceholder(
@@ -85,8 +86,7 @@ export function NodeSkeleton({
   const s: StyleProperties = mergeResponsiveStyles(node.styles, viewport);
   if (
     ancestors.has(node.id) ||
-    node.isHidden ||
-    node.props?.hidden ||
+    isNodeHidden(node) ||
     (viewport === 'mobile' && node.props?.mobileHidden === true) ||
     s.display === 'none'
   ) {

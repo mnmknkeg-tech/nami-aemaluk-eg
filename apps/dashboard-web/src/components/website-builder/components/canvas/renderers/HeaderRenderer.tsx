@@ -6,6 +6,7 @@ import { runPreviewOnlyInteraction } from '../previewInteraction';
 import {
   CartIcon,
   isCartVisible,
+  isNodeHidden,
   resolveCartIconType,
   type WebsiteLinkDestination,
 } from '@ray-eg/shared/builder';
@@ -86,8 +87,7 @@ export const HeaderRenderer: React.FC<HeaderRendererProps> = ({
     .filter(isNavCandidate)
     .sort(
       (a, b) =>
-        (isOnActivePage(a.id) ? 0 : 1) - (isOnActivePage(b.id) ? 0 : 1) ||
-        a.id.localeCompare(b.id)
+        (isOnActivePage(a.id) ? 0 : 1) - (isOnActivePage(b.id) ? 0 : 1) || a.id.localeCompare(b.id)
     )[0];
   const hasExplicitNavigation = Array.isArray(navNode?.props.navigationItems);
   const navSectionLinks: Array<{ label: string; destination?: WebsiteLinkDestination }> =
@@ -129,7 +129,7 @@ export const HeaderRenderer: React.FC<HeaderRendererProps> = ({
       Boolean(component.parentId?.toLowerCase().includes('header')));
   const isVisibleHeaderAction = (component: (typeof headerDescendants)[number]) =>
     isHeaderAction(component) &&
-    !component.isHidden &&
+    !isNodeHidden(component) &&
     !component.props?.hidden &&
     !component.props?.disabled &&
     !(isMobile && component.props?.mobileHidden) &&

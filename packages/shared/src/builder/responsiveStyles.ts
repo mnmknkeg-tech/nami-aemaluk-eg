@@ -1,5 +1,6 @@
 import type { CSSProperties } from 'react';
-import type { StyleProperties } from './types';
+import type { DesignTokens, StyleProperties } from './types';
+import { applyThemeVariables } from './codeFiles';
 
 export type ResponsiveViewport = 'desktop' | 'tablet' | 'mobile';
 
@@ -52,6 +53,26 @@ export function applyWebsiteBackgroundToPageRoot(
     position: 'relative',
     ...computeWebsiteBackgroundStyles(background),
   };
+}
+
+/**
+ * THE style composition shared by the editor canvas (ComponentRenderer) and
+ * the published renderer (NodeView): responsive merge → theme tokens baked to
+ * CSS variables → page-root background painting. One implementation so the
+ * two renderers can never drift apart again.
+ */
+export function computeNodeViewStyles(
+  node: ResponsiveNodeStyleInput,
+  viewport: ResponsiveViewport,
+  theme: DesignTokens | undefined,
+  settings: { background?: WebsiteBackgroundStyleInput } | undefined,
+  isPageRoot: boolean
+): CSSProperties {
+  return applyWebsiteBackgroundToPageRoot(
+    applyThemeVariables(computeThemeResponsiveNodeStyles(node, viewport, theme?.typography), theme),
+    isPageRoot,
+    settings?.background
+  );
 }
 
 /** Merge a component's desktop styles with its active responsive overrides. */

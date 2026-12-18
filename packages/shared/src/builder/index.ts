@@ -8,6 +8,7 @@ export * from './responsiveStyles';
 export * from './publishedParity';
 export * from './cartPolicy';
 export * from './codeFiles';
+export * from './nodeVisibility';
 export * from './fullSite';
 export * from './fullSiteRuntime';
 export * from './fullSiteVisual';

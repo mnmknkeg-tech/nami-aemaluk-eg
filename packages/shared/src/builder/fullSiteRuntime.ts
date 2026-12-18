@@ -624,6 +624,32 @@ export const FULL_SITE_RUNTIME_JS = String.raw`
  * reports the lowest normal-flow bottom edge instead — with a safe fallback
  * to scrollHeight when nothing measurable exists.
  */
+/** The single height-report message type shared by every script/listener. */
+export const CODE_HEIGHT_MESSAGE_TYPE = 'custom-code-height';
+
+/**
+ * THE height-report script — one factory instead of three hand-copied IIFEs.
+ * `intervalMs` adds a repeating re-report (full-site pages grow as images and
+ * product menus hydrate; static widgets only need load/resize timings).
+ * NOTE: call it inside a <script> that also embeds RAY_CONTENT_HEIGHT_JS
+ * (the factory's IIFE calls the global rayContentHeight() it defines).
+ */
+export function buildHeightReporterJs(id: string, opts?: { intervalMs?: number }): string {
+  const safeId = JSON.stringify(id).replace(/</g, '\\u003c');
+  const interval = opts?.intervalMs ? `\n  setInterval(reportHeight, ${opts.intervalMs});` : '';
+  return `(function () {
+  function reportHeight() {
+    try {
+      parent.postMessage({ type: '${CODE_HEIGHT_MESSAGE_TYPE}', id: ${safeId}, height: rayContentHeight() }, '*');
+    } catch (e) {}
+  }
+  window.addEventListener('load', reportHeight);
+  window.addEventListener('resize', reportHeight);
+  setTimeout(reportHeight, 60);
+  setTimeout(reportHeight, 400);${interval}
+})();`;
+}
+
 export const RAY_CONTENT_HEIGHT_JS = String.raw`
   function rayContentHeight() {
     try {

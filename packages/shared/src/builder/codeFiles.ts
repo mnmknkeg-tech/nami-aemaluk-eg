@@ -370,17 +370,53 @@ export function scopeGlobalCss(css: string): string {
 
 // ── The published stylesheet (variables + global + all node CSS) ────────────
 
-const readNodeSnippet = (node: ComponentNode, kind: 'css' | 'js' | 'html'): string => {
+/**
+ * THE single precedence for resolving a code node's source, used by the
+ * editor renderer, the published frame and the virtual file system alike.
+ *
+ * html: snippet-first with an empty-string shadow guard (nodes created before
+ * the props.html sync convention carry their html in props only — an empty
+ * tsxSnippet used to blank the editor file), falling back to props.html then
+ * the legacy props.customHtml. css/js: snippet-first over the legacy alias.
+ */
+export function resolveNodeCode(
+  node: Pick<ComponentNode, 'props' | 'customCode'>,
+  ext: 'html' | 'css' | 'js'
+): string {
   const cc = node.customCode || {};
-  if (kind === 'css') return String(cc.cssSnippet ?? cc.css ?? '');
-  if (kind === 'js') return String(cc.jsSnippet ?? cc.js ?? '');
-  // An empty tsxSnippet must NOT shadow real content: nodes created before the
-  // props.html sync convention carry their html in props only, so an empty
-  // string used to blank the editor file (first save then wiped the content).
+  if (ext === 'css') return String(cc.cssSnippet ?? cc.css ?? '');
+  if (ext === 'js') return String(cc.jsSnippet ?? cc.js ?? '');
   const htmlSnippet = cc.tsxSnippet ?? cc.tsx;
   if (htmlSnippet !== undefined && String(htmlSnippet).trim() !== '') return String(htmlSnippet);
-  return String(node.props?.html ?? '');
-};
+  return String(node.props?.html ?? node.props?.customHtml ?? '');
+}
+
+const readNodeSnippet = (node: ComponentNode, kind: 'css' | 'js' | 'html'): string =>
+  resolveNodeCode(node, kind);
+
+/** The starter a new custom-code widget opens with (single source). */
+export const CUSTOM_CODE_STARTER_HTML =
+  '<section class="custom-section">\n  <h2>عنوان القسم</h2>\n  <p>اكتب محتوى هذا المكوّن هنا.</p>\n</section>';
+
+/** The starter a new full-site code section opens with (single source). */
+export const FULL_SITE_SECTION_STARTER_HTML =
+  '<!-- full-site-code — قسم كود كامل: بيشتغل زي الموقع المنشور بالظبط -->\n' +
+  '<section class="ray-full-site-section" dir="rtl">\n' +
+  '  <h2>قسم الكود الكامل</h2>\n' +
+  '  <p>افتح بيئة الكود وعدّل ملفات هذا القسم — HTML وCSS وJS بيتنفذوا زي الموقع الحقيقي، والمنيو بيجيب منتجات اللوحة تلقائيًا.</p>\n' +
+  '</section>\n' +
+  '<style>\n' +
+  '  .ray-full-site-section { padding: 3rem 1.5rem; text-align: center; }\n' +
+  '</style>';
+
+/** Legacy inspector enum → virtual file extension (single mapping). */
+export function codeActiveFileToExt(
+  file: 'component.tsx' | 'styles.css' | 'interactions.ts' | 'schema.json'
+): '.html' | '.css' | '.js' {
+  if (file === 'styles.css') return '.css';
+  if (file === 'interactions.ts') return '.js';
+  return '.html';
+}
 
 const nodeCodeEnabled = (node: ComponentNode): boolean => node.customCode?.enabled !== false;
 

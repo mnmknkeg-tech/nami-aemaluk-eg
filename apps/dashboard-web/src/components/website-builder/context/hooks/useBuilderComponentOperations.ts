@@ -52,6 +52,8 @@ export {
 } from './componentOperationsEngine';
 
 export interface UseBuilderComponentOperationsProps {
+  /** Consume an Escape press before the tree-node climb; true = handled. */
+  onEscapeConsume?: () => boolean;
   website: Website;
   websiteRef: { current: Website };
   activePage: Page;
@@ -71,6 +73,8 @@ export const useBuilderComponentOperations = ({
   setIsMobileInspectorOpen,
   setTemplateError,
   initialSelectedNodeId = 'comp_hero',
+  /** Return true to consume the Escape press (e.g. code-element selection). */
+  onEscapeConsume,
 }: UseBuilderComponentOperationsProps) => {
   const [selectedNodeId, setSelectedNodeId] = useState<string | null>(initialSelectedNodeId);
   const [hoveredNodeId, setHoveredNodeId] = useState<string | null>(null);
@@ -122,7 +126,9 @@ export const useBuilderComponentOperations = ({
 
   useEffect(() => {
     const handleEscape = (event: KeyboardEvent) => {
-      if (event.key !== 'Escape' || !selectedNodeId) return;
+      if (event.key !== 'Escape') return;
+      if (onEscapeConsume?.()) return;
+      if (!selectedNodeId) return;
       const current = websiteRef.current;
       const parentId = findUniqueTreeParentId(current, selectedNodeId);
       setSelectedNodeId(
@@ -133,7 +139,7 @@ export const useBuilderComponentOperations = ({
     };
     window.addEventListener('keydown', handleEscape);
     return () => window.removeEventListener('keydown', handleEscape);
-  }, [activePage.rootNodeId, selectedNodeId, websiteRef]);
+  }, [activePage.rootNodeId, selectedNodeId, websiteRef, onEscapeConsume]);
 
   const updateNodeProps = useCallback(
     (id: string, newProps: Record<string, any>) => {

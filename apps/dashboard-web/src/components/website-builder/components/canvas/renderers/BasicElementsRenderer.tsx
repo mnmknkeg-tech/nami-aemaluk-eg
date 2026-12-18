@@ -4,7 +4,7 @@ import { CustomCodeRenderer } from '../../code/CustomCodeRenderer';
 import { Sparkles, MessageCircle, ChevronDown, Phone, Mail, MapPin, User } from 'lucide-react';
 
 import { CardGridRenderer } from './CardGridRenderer';
-import { CartIcon, isCartVisible, resolveCartIconType } from '@ray-eg/shared/builder';
+import { CartIcon, isCartVisible, isNodeHidden, resolveCartIconType } from '@ray-eg/shared/builder';
 import { runPreviewOnlyInteraction } from '../previewInteraction';
 
 export interface BasicElementsRendererProps extends BaseRendererProps {
@@ -35,7 +35,9 @@ export const BasicElementsRenderer: React.FC<BasicElementsRendererProps> = ({
   const [openDropdown, setOpenDropdown] = useState<boolean>(false);
   const activePage = website.pages.find((p) => p.id === activePageId) || website.pages[0];
 
-  if (node.props.hidden && node.type !== 'button') {
+  // was props.hidden ONLY — an isHidden toggle from the tree left the
+  // element visible in preview renderers.
+  if (isNodeHidden(node) && node.type !== 'button') {
     return null;
   }
 
@@ -439,7 +441,7 @@ export const BasicElementsRenderer: React.FC<BasicElementsRendererProps> = ({
         };
         return visit(activePage.rootNodeId);
       })();
-      const isHidden = Boolean(node.props?.hidden || node.isHidden);
+      const isHidden = isNodeHidden(node);
       const showInlineCartAndAuth =
         isHeaderCta &&
         headerIsOnActivePage &&
@@ -447,7 +449,7 @@ export const BasicElementsRenderer: React.FC<BasicElementsRendererProps> = ({
         !node.props?.disabled &&
         !(currentViewport === 'mobile' && node.props?.mobileHidden) &&
         node.styles?.[currentViewport]?.display !== 'none' &&
-        !headerComp?.isHidden &&
+        !isNodeHidden(headerComp) &&
         !headerComp?.props?.hidden &&
         currentViewport !== 'mobile';
       const headerVisibilityOverride =

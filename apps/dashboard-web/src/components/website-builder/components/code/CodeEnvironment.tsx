@@ -46,13 +46,16 @@ import { oneDark } from '@codemirror/theme-one-dark';
 import { useBuilder } from '../../context/BuilderContext';
 import { CodeDiagnostics } from './CodeDiagnostics';
 import {
+  CUSTOM_CODE_STARTER_HTML,
+  FULL_SITE_SECTION_STARTER_HTML,
+  codeActiveFileToExt,
   findPageFullSiteNode,
   listWebsiteFiles,
   readWebsiteFile,
-  writeWebsiteFile,
-  type WebsiteFileEntry,
-  type Website,
   type BuilderPage,
+  type Website,
+  type WebsiteFileEntry,
+  writeWebsiteFile,
 } from '@ray-eg/shared/builder';
 
 const GROUPS: Array<{
@@ -322,12 +325,12 @@ export const CodeEnvironment: React.FC = () => {
 
   const files = useMemo(
     () =>
-      listWebsiteFiles(website, {
+      listWebsiteFiles(previewWebsite, {
         includeNodeIds: [selectedNodeId, createdNodeId, activePageCodeNodeId].filter(
           (id): id is string => Boolean(id)
         ),
       }),
-    [website, selectedNodeId, createdNodeId, activePageCodeNodeId]
+    [previewWebsite, selectedNodeId, createdNodeId, activePageCodeNodeId]
   );
 
   // First open: land on the file implied by the entry point (inspector CSS
@@ -341,12 +344,7 @@ export const CodeEnvironment: React.FC = () => {
     initializedForOpenRef.current = true;
     let target = 'theme/global.css';
     if (selectedNodeId) {
-      const ext =
-        codeActiveFile === 'styles.css'
-          ? '.css'
-          : codeActiveFile === 'interactions.ts'
-            ? '.js'
-            : '.html';
+      const ext = codeActiveFileToExt(codeActiveFile);
       const match = files.find((f) => f.nodeId === selectedNodeId && f.path.endsWith(ext));
       if (match) target = match.path;
     } else if (activePageCodeNodeId) {
@@ -455,7 +453,9 @@ export const CodeEnvironment: React.FC = () => {
         flash('error', 'القوالب الجاهزة بتشتغل مع ملفات CSS فقط.');
         return;
       }
-      const existing = drafts[activePath] ?? readWebsiteFile(website, activePath) ?? '';
+      // previewWebsite: visual edits are drafts too — building the preset on
+      // the saved copy silently reverted them.
+      const existing = drafts[activePath] ?? readWebsiteFile(previewWebsite, activePath) ?? '';
       if (existing.trim() && existing.trim() !== preset.css.trim()) {
         const ok = window.confirm(
           `استبدال محتوى «${activeFile.label}» بالقالب «${preset.name}»؟ المحتوى الحالي هيتمسح من المسودة (مش من المنشور).`
@@ -522,13 +522,15 @@ export const CodeEnvironment: React.FC = () => {
       'ok',
       'بدأنا من الصفر — الكانفاس فاضي دلوقتي. اكتب CSS أو أضف أقسام من القائمة الجانبية.'
     );
-  }, [website, drafts, recordHistory, setCodeDraftFile, flash]);
+  }, [previewWebsite, drafts, recordHistory, setCodeDraftFile, flash]);
 
   const handleDeleteFile = useCallback(
     (file: WebsiteFileEntry) => {
       if (!file.deletable) return;
       if (!window.confirm(`مسح كود "${file.label}" نهائيًا؟`)) return;
-      const result = writeWebsiteFile(website, file.path, '');
+      // Delete against the draft-composited state: deleting from the saved
+      // copy resurrected the deleted code from a pending visual-edit draft.
+      const result = writeWebsiteFile(previewWebsite, file.path, '');
       if (result?.changed) {
         recordHistory(`حذف كود (${file.label})`, result.website);
       }
@@ -542,14 +544,13 @@ export const CodeEnvironment: React.FC = () => {
       if (file.path === activePath) setActivePath('theme/global.css');
       flash('ok', 'تم مسح الكود.');
     },
-    [website, recordHistory, activePath, flash, setCodeDraftFile]
+    [previewWebsite, recordHistory, activePath, flash, setCodeDraftFile]
   );
 
   const handleCreateComponent = useCallback(() => {
     const id = `custom_code_${crypto.randomUUID()}`;
     const parentId = selectedNode?.parentId || activePage.rootNodeId;
-    const starterHtml =
-      '<section class="custom-section">\n  <h2>عنوان القسم</h2>\n  <p>اكتب محتوى هذا المكوّن هنا.</p>\n</section>';
+    const starterHtml = CUSTOM_CODE_STARTER_HTML;
     insertNode(
       {
         id,
@@ -579,15 +580,7 @@ export const CodeEnvironment: React.FC = () => {
   const handleCreateFullSiteSection = useCallback(() => {
     const id = `site_code_${crypto.randomUUID()}`;
     const parentId = selectedNode?.parentId || activePage.rootNodeId;
-    const starter =
-      '<!-- full-site-code — قسم كود كامل: بيشتغل زي الموقع المنشور بالظبط -->\n' +
-      '<section class="ray-full-site-section" dir="rtl">\n' +
-      '  <h2>قسم الكود الكامل</h2>\n' +
-      '  <p>افتح بيئة الكود وعدّل ملفات هذا القسم — HTML وCSS وJS بيتنفذوا زي الموقع الحقيقي، والمنيو بيجيب منتجات اللوحة تلقائيًا.</p>\n' +
-      '</section>\n' +
-      '<style>\n' +
-      '  .ray-full-site-section { padding: 3rem 1.5rem; text-align: center; }\n' +
-      '</style>';
+    const starter = FULL_SITE_SECTION_STARTER_HTML;
     insertNode(
       {
         id,

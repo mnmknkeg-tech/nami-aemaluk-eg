@@ -14,6 +14,7 @@ import { useBuilder } from '../../../context/BuilderContext';
 import type { HeaderCartVisibilityOverride } from '@ray-eg/shared/builder';
 import type { InspectorPanelProps } from './types';
 import type { ComponentNode, Website } from '../../../types/builder';
+import { isNodeHidden } from '@ray-eg/shared/builder';
 
 export const findHeaderCtaForActivePage = (
   website: Website,
@@ -62,8 +63,7 @@ export const findHeaderCtaForActivePage = (
         (candidate): candidate is ComponentNode =>
           Boolean(candidate) &&
           candidate.type === 'button' &&
-          !candidate.isHidden &&
-          candidate.props?.hidden !== true &&
+          !isNodeHidden(candidate) &&
           candidate.props?.disabled !== true &&
           (candidate.props?.headerCta === true ||
             candidate.id === 'header_cta_btn' ||
@@ -449,7 +449,7 @@ export const HeaderSettingsSection: React.FC<HeaderSettingsSectionProps> = ({
                       <span>زر الإجراء / الحجز في الترويسة (Header CTA)</span>
                     </span>
                     <span className="text-[10px] text-slate-500">
-                      {ctaNode.props?.hidden || ctaNode.isHidden
+                      {isNodeHidden(ctaNode)
                         ? 'الزر مخفي حالياً من الترويسة'
                         : `ظاهر بنص: "${ctaNode.props?.label || ctaNode.props?.text || 'احجز الآن'}"`}
                     </span>
@@ -457,16 +457,16 @@ export const HeaderSettingsSection: React.FC<HeaderSettingsSectionProps> = ({
                   <button
                     type="button"
                     onClick={() => {
-                      const isCurrentlyHidden = Boolean(ctaNode.props?.hidden || ctaNode.isHidden);
+                      const isCurrentlyHidden = isNodeHidden(ctaNode);
                       handlePropChange(ctaNode.id, 'hidden', !isCurrentlyHidden);
                     }}
                     className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-hidden ${
-                      !(ctaNode.props?.hidden || ctaNode.isHidden) ? 'bg-amber-600' : 'bg-slate-300'
+                      !isNodeHidden(ctaNode) ? 'bg-amber-600' : 'bg-slate-300'
                     }`}
                   >
                     <span
                       className={`pointer-events-none inline-block h-5 w-5 transform rounded-full bg-white shadow-md ring-0 transition duration-200 ease-in-out ${
-                        !(ctaNode.props?.hidden || ctaNode.isHidden)
+                        !isNodeHidden(ctaNode)
                           ? 'translate-x-0 rtl:-translate-x-5'
                           : '-translate-x-5 rtl:translate-x-0'
                       }`}
@@ -474,7 +474,7 @@ export const HeaderSettingsSection: React.FC<HeaderSettingsSectionProps> = ({
                   </button>
                 </div>
 
-                {!(ctaNode.props?.hidden || ctaNode.isHidden) && (
+                {!isNodeHidden(ctaNode) && (
                   <div className="pt-2 border-t border-slate-200/80 space-y-2">
                     <div>
                       <label className="text-[10px] font-bold text-slate-600 block mb-1">

@@ -45,6 +45,10 @@ export interface CodeElementRef {
 }
 
 /** Element snapshot the bridge reports when the merchant selects something. */
+/** Message-source constants — one protocol, no scattered string literals. */
+export const RAY_BRIDGE_SOURCE = 'ray-code-bridge';
+export const RAY_EDITOR_SOURCE = 'ray-code-editor';
+
 export interface CodeSelectionInfo extends CodeElementRef {
   text: string;
   html: string;
@@ -353,6 +357,8 @@ const BRIDGE_CSS = [
 ].join('');
 
 export const RAY_CODE_EDITOR_BRIDGE_JS = String.raw`
+  var SEND_SOURCE = ${JSON.stringify(RAY_BRIDGE_SOURCE)};
+  var EDIT_SOURCE = ${JSON.stringify(RAY_EDITOR_SOURCE)};
 (function () {
   'use strict';
   if (window.__RAY_EDITOR_BRIDGE__) return;
@@ -508,6 +514,12 @@ export const RAY_CODE_EDITOR_BRIDGE_JS = String.raw`
   document.addEventListener('mousedown', function (e) {
     if (EDITING && (e.target === EDITING || EDITING.contains(e.target))) return;
     e.preventDefault();
+  }, true);
+  /* Middle-click / auxclick would open merchant links in a new tab during
+     edit mode — selection-only means dormant. */
+  document.addEventListener('auxclick', function (e) {
+    e.preventDefault();
+    e.stopPropagation();
   }, true);
   document.addEventListener('submit', function (e) { e.preventDefault(); }, true);
   /* Double-click = edit the text right on the page. */

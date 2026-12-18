@@ -1,6 +1,7 @@
 import React from 'react';
 import { Code2, Info, MousePointerClick } from 'lucide-react';
 import { useBuilder } from '../../context/BuilderContext';
+import { resolveNodeCode } from '@ray-eg/shared/builder';
 import type { ComponentNode } from '../../types/builder';
 
 // ---------------------------------------------------------------------------
@@ -14,7 +15,7 @@ import type { ComponentNode } from '../../types/builder';
 // ---------------------------------------------------------------------------
 export const CodeNodePanel: React.FC<{ node: ComponentNode }> = ({ node }) => {
   const { setIsCodeWorkspaceOpen, updateNodeProps } = useBuilder();
-  const htmlSize = (node.props?.html || node.customCode?.tsxSnippet || '').length;
+  const htmlSize = resolveNodeCode(node, 'html').length;
   const isFullSite = Boolean(node.customCode?.fullSite);
 
   return (

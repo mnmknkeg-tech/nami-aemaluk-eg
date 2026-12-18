@@ -3,7 +3,8 @@
 import React, { useEffect, useRef, useState } from 'react';
 import type { ComponentNode, SiteShopContext } from './types';
 import { buildFullSiteDocument } from './fullSite';
-import { RAY_CONTENT_HEIGHT_JS } from './fullSiteRuntime';
+import { resolveNodeCode } from './codeFiles';
+import { buildHeightReporterJs, RAY_CONTENT_HEIGHT_JS } from './fullSiteRuntime';
 
 // ---------------------------------------------------------------------------
 // CustomCodeFrame — hardened sandbox for user-authored HTML/CSS/JS
@@ -48,15 +49,11 @@ const JS_DENY_PATTERNS = [
 ];
 
 export function buildSandboxHtml(node: ComponentNode): string {
-  const customHtml =
-    node.props.html ||
-    node.props.customHtml ||
-    node.customCode?.tsxSnippet ||
-    node.customCode?.tsx ||
-    '';
-
-  const customCss = node.customCode?.css || node.customCode?.cssSnippet || '';
-  const customJs = node.customCode?.js || node.customCode?.jsSnippet || '';
+  // ONE precedence (resolveNodeCode) — was a props-first copy that disagreed
+  // with the editor renderer and the virtual file system.
+  const customHtml = resolveNodeCode(node, 'html');
+  const customCss = resolveNodeCode(node, 'css');
+  const customJs = resolveNodeCode(node, 'js');
 
   // Embed the id as a JSON string literal and prevent HTML script termination.
   const safeId = JSON.stringify(node.id).replace(/</g, '\\u003c');
@@ -78,9 +75,9 @@ export function buildSandboxHtml(node: ComponentNode): string {
 </head>
 <body>
 ${customHtml.replace(/<\/script>/gi, '\\u003c/script\\u003e')}
+<script>${RAY_CONTENT_HEIGHT_JS}${buildHeightReporterJs(node.id)}</script>
 <script>
   (function () {
-    ${RAY_CONTENT_HEIGHT_JS}
     var denyPatterns = ${JSON.stringify(JS_DENY_PATTERNS)}.map(function (pattern) {
       return new RegExp(pattern, 'i');
     });
@@ -91,16 +88,6 @@ ${customHtml.replace(/<\/script>/gi, '\\u003c/script\\u003e')}
         return;
       }
     }
-    function reportHeight() {
-      try {
-        var height = rayContentHeight();
-        parent.postMessage({ type: 'custom-code-height', id: ${safeId}, height: height }, '*');
-      } catch (e) {}
-    }
-    window.addEventListener('load', reportHeight);
-    window.addEventListener('resize', reportHeight);
-    setTimeout(reportHeight, 50);
-    setTimeout(reportHeight, 500);
     try {
       (function () { ${safeCustomJs} })();
     } catch (err) {
@@ -143,12 +130,12 @@ export const CustomCodeFrame: React.FC<{
     return () => win.removeEventListener('message', handler);
   }, [node.id]);
 
-  const fullSiteHtml =
-    node.customCode?.tsxSnippet ||
-    node.customCode?.tsx ||
-    node.props.html ||
-    node.props.customHtml ||
-    '';
+  // ONE precedence for both branches — the editor renderer and the virtual
+  // file system resolve the exact same way now.
+  const fullSiteHtml = resolveNodeCode(node, 'html');
+  const widgetHtml = fullSiteHtml;
+  const widgetCss = resolveNodeCode(node, 'css');
+  const widgetJs = resolveNodeCode(node, 'js');
 
   // Full-site node (merge flow): the merchant's whole site code renders as a
   // real standalone document — same-origin, scripts run, runtime wires shop
@@ -186,13 +173,7 @@ export const CustomCodeFrame: React.FC<{
     );
   }
 
-  if (
-    !node.props.html &&
-    !node.props.customHtml &&
-    !node.customCode?.tsxSnippet &&
-    !node.customCode?.tsx
-  )
-    return null;
+  if (!widgetHtml.trim()) return null;
 
   return (
     <div className="custom-code-node-wrapper relative w-full overflow-hidden">

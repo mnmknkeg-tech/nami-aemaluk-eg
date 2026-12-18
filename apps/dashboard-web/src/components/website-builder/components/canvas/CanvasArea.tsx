@@ -6,9 +6,11 @@ import { SelectionOverlay } from './SelectionOverlay';
 import { ContextToolbar } from './ContextToolbar';
 import {
   PREVIEW_VIEWPORT_WIDTHS,
+  RAY_BRIDGE_SOURCE,
   SiteSkeleton,
   buildWebsiteStylesheet,
   computeWebsiteBackgroundStyles,
+  isNodeHidden,
 } from '@ray-eg/shared/builder';
 import { FloatingCartButton } from '../cart/FloatingCartButton';
 import { CartDrawer } from '../cart/CartDrawer';
@@ -50,7 +52,7 @@ export const CanvasArea: React.FC = () => {
         nodeId?: string | null;
       } | null;
       if (!data || typeof data !== 'object') return;
-      if (data.source !== 'ray-code-bridge') return;
+      if (data.source !== RAY_BRIDGE_SOURCE) return;
       const nodeTarget = { nodeId: data.nodeId ?? null };
       if (data.type === 'select' && data.payload) {
         selectCodeElement(data.payload as never, nodeTarget);
@@ -125,12 +127,15 @@ export const CanvasArea: React.FC = () => {
   }, [isRtl]);
 
   const handleCanvasClick = (e: React.MouseEvent) => {
-    // If clicked directly on canvas background, deselect
+    // If clicked directly on canvas background, deselect EVERYTHING: the tree
+    // node AND an active code-element selection (it used to survive — the
+    // merchant had to click back inside the code frame to get rid of it).
     if (
       e.target === e.currentTarget ||
       (e.target as HTMLElement).id === 'canvas_viewport_wrapper'
     ) {
       selectNode(null);
+      selectCodeElement(null);
     }
   };
 
@@ -187,8 +192,7 @@ export const CanvasArea: React.FC = () => {
             className="block w-full border-0 bg-white"
             style={{
               width: '100%',
-              height:
-                viewport === 'mobile' ? '844px' : viewport === 'tablet' ? '1024px' : '900px',
+              height: viewport === 'mobile' ? '844px' : viewport === 'tablet' ? '1024px' : '900px',
             }}
           />
           {previewFrameRoot &&
@@ -230,7 +234,7 @@ export const CanvasArea: React.FC = () => {
                       const visible = kids.filter(
                         (c) =>
                           !(
-                            c.isHidden ||
+                            isNodeHidden(c) ||
                             c.props?.hidden ||
                             (viewport === 'mobile' && c.props?.mobileHidden === true)
                           )

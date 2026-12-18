@@ -1,8 +1,7 @@
 import React from 'react';
 import {
-  applyWebsiteBackgroundToPageRoot,
-  applyThemeVariables,
-  computeThemeResponsiveNodeStyles,
+  computeNodeViewStyles,
+  isNodeHidden,
   isSafeExternalDestination,
   isSafeExternalUrl,
   resolveWebsiteLinkDestination,
@@ -62,7 +61,7 @@ export const ComponentRenderer: React.FC<ComponentRendererProps> = ({
   const hiddenOnViewport =
     !isPageRoot && currentViewport === 'mobile' && node?.props?.mobileHidden === true;
   const isEffectivelyHidden = Boolean(
-    node && !isPageRoot && (node.isHidden || node.props?.hidden || hiddenOnViewport)
+    node && !isPageRoot && (isNodeHidden(node) || hiddenOnViewport)
   );
   if (!node || isEffectivelyHidden) {
     // Blank-canvas fallback: render a starting hero so the canvas is never
@@ -140,13 +139,12 @@ export const ComponentRenderer: React.FC<ComponentRendererProps> = ({
   // into node styles resolve to live CSS variables (parity with the published
   // site renderer).
   const getComputedStyles = (): React.CSSProperties =>
-    applyWebsiteBackgroundToPageRoot(
-      applyThemeVariables(
-        computeThemeResponsiveNodeStyles(node, currentViewport, website.theme?.typography),
-        website.theme
-      ),
-      node.id === activePage?.rootNodeId,
-      website.settings?.background
+    computeNodeViewStyles(
+      node,
+      currentViewport,
+      website.theme,
+      website.settings,
+      node.id === activePage?.rootNodeId
     );
 
   // Smart Navigation and Action handler for preview mode

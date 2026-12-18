@@ -19,7 +19,11 @@
 // ---------------------------------------------------------------------------
 
 import type { Website } from './types';
-import { FULL_SITE_RUNTIME_JS, RAY_CONTENT_HEIGHT_JS } from './fullSiteRuntime';
+import {
+  FULL_SITE_RUNTIME_JS,
+  RAY_CONTENT_HEIGHT_JS,
+  buildHeightReporterJs,
+} from './fullSiteRuntime';
 import { RAY_CODE_EDITOR_BRIDGE_JS } from './fullSiteVisual';
 
 const SCRIPT_TAG_RE = /<script[\s>]/i;
@@ -160,19 +164,7 @@ export function buildFullSiteDocument(
     ? `<script>window.__RAY_EDITOR_MODE__ = true;</script>\n${nodeIdScript(options.editorNodeId)}<script id="ray-editor-bridge">${RAY_CODE_EDITOR_BRIDGE_JS}</script>\n`
     : '';
   const heightScript = options?.reportHeightId
-    ? `<script>${RAY_CONTENT_HEIGHT_JS}
-(function () {
-  function reportHeight() {
-    try {
-      parent.postMessage({ type: 'custom-code-height', id: ${JSON.stringify(options.reportHeightId).replace(/</g, '\\u003c')}, height: rayContentHeight() }, '*');
-    } catch (e) {}
-  }
-  window.addEventListener('load', reportHeight);
-  window.addEventListener('resize', reportHeight);
-  setTimeout(reportHeight, 60);
-  setTimeout(reportHeight, 400);
-  setInterval(reportHeight, 1500);
-})();</script>\n`
+    ? `<script>${RAY_CONTENT_HEIGHT_JS}${buildHeightReporterJs(options.reportHeightId, { intervalMs: 1500 })}</script>\n`
     : '';
   const injections = `\n${runtime}<script id="ray-site-runtime">${FULL_SITE_RUNTIME_JS}</script>\n${editorScript}${heightScript}`;
   return `<!DOCTYPE html>
