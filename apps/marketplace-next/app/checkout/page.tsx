@@ -382,6 +382,17 @@ export default function CheckoutPage() {
     phone?: string;
     extraPhones?: string[];
   } | null>(null);
+  /** دفتر العناوين المحفوظ على الحساب — chips اختيار سريع + تعبئة تلقائية. */
+  const [savedAddresses, setSavedAddresses] = useState<
+    {
+      id: string;
+      label?: string;
+      governorate?: string;
+      city?: string;
+      street?: string;
+      building?: string;
+    }[]
+  >([]);
 
   const [customerName, setCustomerName] = useState('');
   const [phone, setPhone] = useState('');
@@ -394,6 +405,8 @@ export default function CheckoutPage() {
 
   // Prefill name/phone from the logged-in account so returning customers
   // don't retype them — the chips below the phone field restore them too.
+  // العناوين كمان: أول عنوان محفوظ يتعبّى تلقائيًا (المدينة/المنطقة/التفصيل)
+  // عشان المستخدم المسجل مايكتبش بياناته من الأول كل مرة.
   useEffect(() => {
     if (!isSessionActive()) return;
     jsonRequest<any>('/users/me')
@@ -404,10 +417,24 @@ export default function CheckoutPage() {
           phone: user?.phone || undefined,
           extraPhones: Array.isArray(user?.extraPhones) ? user.extraPhones : [],
         };
-        if (!profile.name && !profile.phone) return;
         setAccountProfile(profile);
         setCustomerName((prev) => prev || profile.name || '');
         setPhone((prev) => prev || profile.phone || '');
+
+        // دفتر العناوين (deliveryAddresses من /users/me) — نفس شكل
+        // صفحة العناوين في الملف الشخصي: محافظة + مدينة + شارع + مبنى.
+        const addresses = Array.isArray(user?.deliveryAddresses)
+          ? user.deliveryAddresses.filter((a: any) => a && (a.governorate || a.city || a.street))
+          : [];
+        setSavedAddresses(addresses);
+        const first = addresses[0];
+        if (first) {
+          setCity((prev) => prev || first.governorate || first.city || '');
+          setDistrict((prev) => prev || (first.governorate && first.city ? first.city : ''));
+          setAddress(
+            (prev) => prev || [first.street, first.building].filter(Boolean).join(' ').trim()
+          );
+        }
       })
       .catch(() => {});
   }, []);
@@ -850,6 +877,38 @@ export default function CheckoutPage() {
                     className="w-full bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl py-3 px-4 font-semibold text-sm outline-none focus:border-brand-cyan transition-colors resize-none"
                     placeholder="الشارع، رقم المبنى، الشقة..."
                   />
+                  {/* عناويني المحفوظة — ضغطة واحدة تعبّي المدينة والمنطقة والتفصيل */}
+                  {savedAddresses.length > 0 && (
+                    <div className="mt-3">
+                      <div className="text-[11px] font-bold text-slate-400 mb-1.5">
+                        عناويني المحفوظة — اضغط للاستخدام:
+                      </div>
+                      <div className="flex flex-wrap gap-2">
+                        {savedAddresses.map((saved) => (
+                          <button
+                            key={saved.id}
+                            type="button"
+                            onClick={() => {
+                              setCity(saved.governorate || saved.city || '');
+                              setDistrict(saved.governorate && saved.city ? saved.city : district);
+                              setAddress(
+                                [saved.street, saved.building].filter(Boolean).join(' ').trim()
+                              );
+                            }}
+                            className="inline-flex items-center gap-1.5 max-w-full px-3 py-1.5 rounded-full bg-brand-cyan/10 text-brand-cyan text-[11px] font-bold hover:bg-brand-cyan/20 transition-colors truncate"
+                          >
+                            <MapPin className="w-3 h-3 shrink-0" />
+                            <span className="truncate">
+                              {saved.label ? `${saved.label}: ` : ''}
+                              {[saved.governorate, saved.city, saved.street]
+                                .filter(Boolean)
+                                .join(' ')}
+                            </span>
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  )}
                 </div>
                 <div className="md:col-span-2">
                   <LocationPicker

@@ -2,6 +2,7 @@ package customers
 
 import (
 	"context"
+	"encoding/json"
 	"strconv"
 	"strings"
 
@@ -17,16 +18,24 @@ import (
 
 // MyLoyaltyCard — بطاقة ولاء واحدة كما تظهر في محفظة التطبيق.
 type MyLoyaltyCard struct {
-	CustomerID        string  `json:"customerId"`
-	ShopID            string  `json:"shopId"`
-	ShopName          string  `json:"shopName"`
-	ShopSlug          string  `json:"shopSlug"`
-	ShopLogo          string  `json:"shopLogo"`
-	Points            int     `json:"points"`
-	LoyaltyEnabled    bool    `json:"loyaltyEnabled"`
-	PointsPerCurrency float64 `json:"pointsPerCurrency"`
-	MinRedeemPoints   int     `json:"minRedeemPoints"`
-	UpdatedAt         string  `json:"updatedAt"`
+	CustomerID        string         `json:"customerId"`
+	ShopID            string         `json:"shopId"`
+	ShopName          string         `json:"shopName"`
+	ShopSlug          string         `json:"shopSlug"`
+	ShopLogo          string         `json:"shopLogo"`
+	Points            int            `json:"points"`
+	LoyaltyEnabled    bool           `json:"loyaltyEnabled"`
+	PointsPerCurrency float64        `json:"pointsPerCurrency"`
+	MinRedeemPoints   int            `json:"minRedeemPoints"`
+	Stamps            map[string]int `json:"stamps,omitempty"`
+	UpdatedAt         string         `json:"updatedAt"`
+}
+
+// stampRules — شكل customerCardStamps داخل loyalty_settings.rules:
+// customerId → { cardId → عدد الأختام }. التاجر بيختم من اللوحة والقيم
+// بتتخزن مع إعدادات الولاء، والتطبيق بيقرأها زي ما هي — تكامل كامل.
+type stampRules struct {
+	CustomerCardStamps map[string]map[string]int `json:"customerCardStamps"`
 }
 
 // CustomerRef — إشارة لسجل عميل تابع لحساب المستخدم.
@@ -84,7 +93,8 @@ func (r *Repository) MyLoyaltyCardsFor(ctx context.Context, refs []CustomerRef) 
 	rows, err := r.pool.Query(ctx, `
 		SELECT c.id, c.shop_id, COALESCE(c.loyalty_balance, 0), COALESCE(c.updated_at::TEXT, ''),
 		       s.name, s.slug, COALESCE(s.logo_url, ''),
-		       COALESCE(l.enabled, false), COALESCE(l.points_per_currency, 100), COALESCE(l.min_redeem_points, 0)
+		       COALESCE(l.enabled, false), COALESCE(l.points_per_currency, 100), COALESCE(l.min_redeem_points, 0),
+		       COALESCE(l.rules, '{}'::jsonb)
 		FROM customers c
 		JOIN shops s ON s.id::text = c.shop_id
 		LEFT JOIN loyalty_settings l ON l.shop_id = c.shop_id
@@ -99,11 +109,34 @@ func (r *Repository) MyLoyaltyCardsFor(ctx context.Context, refs []CustomerRef) 
 	cards := []MyLoyaltyCard{}
 	for rows.Next() {
 		var card MyLoyaltyCard
+		var rulesRaw []byte
 		if err := rows.Scan(
 			&card.CustomerID, &card.ShopID, &card.Points, &card.UpdatedAt,
 			&card.ShopName, &card.ShopSlug, &card.ShopLogo,
 			&card.LoyaltyEnabled, &card.PointsPerCurrency, &card.MinRedeemPoints,
+			&rulesRaw,
 		); err != nil {
+			continue
+		}
+		// أختام العميل من اللوحة: rules.customerCardStamps[customerId][cardId]
+		var rules stampRules
+		if len(rulesRaw) > 0 {
+			if err := json.Unmarshal(rulesRaw, &rules); err == nil {
+				stamps := rules.CustomerCardStamps[card.CustomerID]
+				for cardID, count := range stamps {
+					if count > 0 {
+						if card.Stamps == nil {
+							card.Stamps = map[string]int{}
+						}
+						card.Stamps[cardID] = count
+					}
+				}
+			}
+		}
+		// قاعدة العرض: نعرض البطاقة فقط لو برنامج النقاط مفعّل عندها،
+		// أو لو التاجر مختّم العميل على كارت ختم — مش نشوف نقاط صفرية
+		// لمتجر كالبرنامج عنده كليًا.
+		if !card.LoyaltyEnabled && len(card.Stamps) == 0 {
 			continue
 		}
 		cards = append(cards, card)

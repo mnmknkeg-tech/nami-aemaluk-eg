@@ -3,7 +3,17 @@
 import { Suspense, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
-import { Wallet, Loader2, ChevronDown, Gift, History, Store, Sparkles } from 'lucide-react';
+import {
+  Wallet,
+  Loader2,
+  ChevronDown,
+  Gift,
+  History,
+  Store,
+  Sparkles,
+  Stamp,
+  Download,
+} from 'lucide-react';
 import { api, extractList } from '@/lib/api';
 
 interface MyLoyaltyCard {
@@ -16,6 +26,8 @@ interface MyLoyaltyCard {
   loyaltyEnabled: boolean;
   pointsPerCurrency: number;
   minRedeemPoints: number;
+  /** أختام كروت الختم من اللوحة: cardId → عدد الأختام */
+  stamps?: Record<string, number>;
   updatedAt: string;
 }
 
@@ -26,6 +38,42 @@ interface LedgerEntry {
   reason: string;
   createdAt: string;
 }
+
+/** تعريفات كروت الختم — نفس معرفات ونسخة اللوحة (DEFAULT_CARDS) عشان
+ * الأختام اللي بيحطها التاجر تظهر على البطاقة في التطبيق زي ما هي. */
+const STAMP_CARDS: {
+  id: string;
+  title: string;
+  totalStamps: number;
+  rewardText: string;
+  minSpendPerStamp: number;
+  color: string;
+}[] = [
+  {
+    id: 'card_coffee',
+    title: 'كارت المشروبات والأختام',
+    totalStamps: 6,
+    rewardText: 'مشروب مجاني من اختيارك',
+    minSpendPerStamp: 50,
+    color: 'bg-amber-500',
+  },
+  {
+    id: 'card_shopping',
+    title: 'كارت التسوق الذهبي',
+    totalStamps: 10,
+    rewardText: 'خصم 100 ج.م فوري على الطلب',
+    minSpendPerStamp: 200,
+    color: 'bg-indigo-500',
+  },
+  {
+    id: 'card_vip',
+    title: 'كارت الولاء الماسي VIP',
+    totalStamps: 8,
+    rewardText: 'خصم 20% على إجمالي الفاتورة',
+    minSpendPerStamp: 150,
+    color: 'bg-emerald-500',
+  },
+];
 
 const REASON_LABELS: Record<string, string> = {
   'earn:order': 'نقاط طلب',
@@ -77,7 +125,7 @@ function LoyaltyWallet() {
         150
       );
     }
-  }, [loading, focusShop, cards]);  
+  }, [loading, focusShop, cards]);
 
   const toggleCard = async (shopId: string) => {
     if (expanded === shopId) {
@@ -153,10 +201,20 @@ function LoyaltyWallet() {
         <Wallet className="w-8 h-8 text-white/20" />
       </div>
 
+      {/* نزّل التطبيق — من مكانك على موبايلك */}
+      <Link
+        href="/download"
+        className="flex items-center gap-3 px-4 py-3 rounded-xl border border-dashed border-brand-cyan/40 bg-brand-cyan/5 text-brand-cyan text-sm font-bold hover:bg-brand-cyan/10 transition-colors"
+      >
+        <Download className="w-4 h-4" />
+        نزّل تطبيق «من مكانك» على موبايلك — نقاطك وبطاقاتك معاك دايمًا
+      </Link>
+
       {/* البطاقات */}
       {cards.map((card) => {
         const isOpen = expanded === card.shopId;
         const isFocused = focusShop === card.shopId;
+        const hasStampCards = STAMP_CARDS.some((def) => (card.stamps?.[def.id] || 0) > 0);
         return (
           <div
             key={card.customerId}
@@ -167,8 +225,16 @@ function LoyaltyWallet() {
                 : 'border-slate-200 dark:border-slate-700'
             }`}
           >
-            {/* وجه البطاقة — ستايل بطاقة الولاء */}
-            <div className="relative bg-gradient-to-bl from-slate-900 via-slate-800 to-brand-black p-5 text-white">
+            {/* وجه البطاقة — ستايل بطاقة الولاء؛ الضغط يفتح/يقفل التفاصيل */}
+            <div
+              role="button"
+              tabIndex={0}
+              onClick={() => toggleCard(card.shopId)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' || e.key === ' ') toggleCard(card.shopId);
+              }}
+              className="relative bg-gradient-to-bl from-slate-900 via-slate-800 to-brand-black p-5 text-white cursor-pointer select-none"
+            >
               <div className="flex items-start justify-between mb-6">
                 <div className="flex items-center gap-3">
                   {card.shopLogo ? (
@@ -209,17 +275,76 @@ function LoyaltyWallet() {
                     الاستبدال من {card.minRedeemPoints.toLocaleString('ar-EG')} نقطة
                   </span>
                 )}
-                <Link
-                  href={`/shop/${card.shopSlug}`}
-                  className="text-[11px] font-bold bg-brand-cyan/20 text-brand-cyan rounded-full px-3 py-1 hover:bg-brand-cyan/30 transition-colors"
-                >
-                  زيارة المتجر
-                </Link>
+                {card.shopSlug && (
+                  <Link
+                    href={`/shop/${card.shopSlug}`}
+                    onClick={(e) => e.stopPropagation()}
+                    className="text-[11px] font-bold bg-brand-cyan/20 text-brand-cyan rounded-full px-3 py-1 hover:bg-brand-cyan/30 transition-colors"
+                  >
+                    زيارة المتجر
+                  </Link>
+                )}
+                <span className="text-[11px] font-bold text-white/40 mr-auto flex items-center gap-1">
+                  اضغط لعرض التفاصيل
+                  <ChevronDown
+                    className={`w-3.5 h-3.5 transition-transform ${isOpen ? 'rotate-180' : ''}`}
+                  />
+                </span>
               </div>
             </div>
 
-            {/* سجل النقاط */}
+            {/* التفاصيل: أختام كروت الختم + سجل النقاط */}
             <div className="bg-white dark:bg-slate-800 border-t border-slate-100 dark:border-slate-700">
+              {isOpen && hasStampCards && (
+                <div className="px-5 pt-4 space-y-3">
+                  {STAMP_CARDS.filter((def) => (card.stamps?.[def.id] || 0) > 0).map((def) => {
+                    const count = card.stamps![def.id];
+                    const done = count >= def.totalStamps;
+                    return (
+                      <div
+                        key={def.id}
+                        className="p-4 bg-slate-50 dark:bg-slate-900 rounded-xl border border-slate-100 dark:border-slate-700"
+                      >
+                        <div className="flex items-center justify-between mb-3">
+                          <div className="flex items-center gap-2">
+                            <Stamp
+                              className={`w-4 h-4 ${done ? 'text-emerald-500' : 'text-amber-500'}`}
+                            />
+                            <span className="text-sm font-black text-slate-900 dark:text-white">
+                              {def.title}
+                            </span>
+                          </div>
+                          <span
+                            className={`text-[11px] font-black rounded-full px-2.5 py-1 ${done ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-900/40 dark:text-emerald-400' : 'bg-amber-100 text-amber-700 dark:bg-amber-900/40 dark:text-amber-400'}`}
+                          >
+                            {done
+                              ? 'مكتمل — استبدل مكافأتك!'
+                              : `${count.toLocaleString('ar-EG')} من ${def.totalStamps}`}
+                          </span>
+                        </div>
+                        {/* ختم به ختم — filled بحسب عدّاد التاجر من اللوحة */}
+                        <div className="flex flex-wrap gap-1.5 mb-2.5">
+                          {Array.from({ length: def.totalStamps }).map((_, i) => (
+                            <span
+                              key={i}
+                              className={`w-6 h-6 rounded-full border-2 flex items-center justify-center text-[10px] font-black ${
+                                i < count
+                                  ? `${def.color} border-transparent text-white`
+                                  : 'border-dashed border-slate-300 dark:border-slate-600 text-slate-300 dark:text-slate-600'
+                              }`}
+                            >
+                              {i < count ? '✓' : i + 1}
+                            </span>
+                          ))}
+                        </div>
+                        <div className="text-[11px] font-bold text-slate-500 dark:text-slate-400">
+                          المكافأة: {def.rewardText} • كل ختم بـ {def.minSpendPerStamp} ج.م شراء
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
               <button
                 onClick={() => toggleCard(card.shopId)}
                 className="w-full flex items-center justify-between px-5 py-3 text-sm font-bold text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-700/50 transition-colors"
