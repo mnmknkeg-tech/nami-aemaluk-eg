@@ -30,6 +30,8 @@ import { useWebsiteSwitcher } from './hooks/useWebsiteSwitcher';
 import { useBuilderCart } from './hooks/useBuilderCart';
 import { EMPTY_TENANT } from './builderContextConstants';
 import { useBuilderPageOperations } from './hooks/useBuilderPageOperations';
+import type { CodeActiveFileId } from './types';
+import { useDebouncedFlush } from './hooks/useDebouncedFlush';
 import {
   useBuilderComponentOperations,
   type WebsiteReducer,
@@ -102,9 +104,7 @@ export const BuilderProvider: React.FC<{
 
   // Modals
   const [isCodeWorkspaceOpen, setIsCodeWorkspaceOpen] = useState(false);
-  const [codeActiveFile, setCodeActiveFile] = useState<
-    'component.tsx' | 'styles.css' | 'interactions.ts' | 'schema.json'
-  >('component.tsx');
+  const [codeActiveFile, setCodeActiveFile] = useState<CodeActiveFileId>('html');
   const [isLivePreviewOpen, setIsLivePreviewOpen] = useState(false);
   const [isPublishModalOpen, setIsPublishModalOpen] = useState(false);
   const [isDevDrawerOpen, setIsDevDrawerOpen] = useState(false);
@@ -465,8 +465,6 @@ export const BuilderProvider: React.FC<{
     seq: number;
   } | null>(null);
   const codeNoticeSeqRef = useRef(0);
-  const codeCommitTimerRef = useRef<number | null>(null);
-  const codeCommitRef = useRef<{ path: string; code: string } | null>(null);
   // The full-site NODE whose bridge/inspector edits are routed to its component
   // code file (merge flow). null = the page body file (page-level preview).
   const codeSelectionNodeIdRef = useRef<string | null>(null);
@@ -476,24 +474,41 @@ export const BuilderProvider: React.FC<{
     setCodeEditNotice({ tone, text, seq: codeNoticeSeqRef.current });
   }, []);
 
-  /** Commit the latest pending visual edit(s) into history + autosave. */
+  /** Commit the latest pending visual edit(s) into history + autosave.
+      ONE shared pending-batch mechanic with the code environment's draft
+      streaming (useDebouncedFlush) — and Map-based: rapid edits on DIFFERENT
+      files inside the 700ms window all commit now, instead of a single slot
+      silently keeping only the last one (the rest lingered as uncommitted
+      drafts until publish). One undoable history entry per burst, exactly
+      like before. */
+  const codeCommitOutcomeRef = useRef(false);
+  const {
+    schedule: scheduleCodeCommit,
+    flushNow: flushCodeCommitNow,
+    pendingRef: codeCommitPendingRef,
+  } = useDebouncedFlush<string>(700, (pending) => {
+    let next = websiteRef.current;
+    const committedPaths: string[] = [];
+    pending.forEach((code, path) => {
+      const result = writeWebsiteFile(next, path, code);
+      if (!result || result.error || !result.changed) {
+        if (result?.error) pushCodeEditNotice('error', result.error);
+        return;
+      }
+      next = result.website;
+      committedPaths.push(path);
+    });
+    if (committedPaths.length > 0) {
+      recordHistory('تعديل بصري على موقع الكود', next);
+      for (const p of committedPaths) setCodeDraftFile(p, null);
+    }
+    codeCommitOutcomeRef.current = committedPaths.length > 0;
+  });
   const flushCodeSiteEdits = useCallback((): boolean => {
-    if (codeCommitTimerRef.current) {
-      window.clearTimeout(codeCommitTimerRef.current);
-      codeCommitTimerRef.current = null;
-    }
-    const pending = codeCommitRef.current;
-    codeCommitRef.current = null;
-    if (!pending) return false;
-    const result = writeWebsiteFile(websiteRef.current, pending.path, pending.code);
-    if (!result || result.error || !result.changed) {
-      if (result?.error) pushCodeEditNotice('error', result.error);
-      return false;
-    }
-    recordHistory('تعديل بصري على موقع الكود', result.website);
-    setCodeDraftFile(pending.path, null);
-    return true;
-  }, [recordHistory, setCodeDraftFile, pushCodeEditNotice]);
+    if (codeCommitPendingRef.current.size === 0) return false;
+    flushCodeCommitNow();
+    return codeCommitOutcomeRef.current;
+  }, [flushCodeCommitNow, codeCommitPendingRef]);
 
   const applyCodeSiteEdit = useCallback(
     (op: CodeEditOp, opts?: { nodeId?: string | null }) => {
@@ -519,12 +534,7 @@ export const BuilderProvider: React.FC<{
       }
       // Draft overlay → canvas preview updates instantly; commit follows.
       setCodeDraftFile(path, result.code);
-      codeCommitRef.current = { path, code: result.code };
-      if (codeCommitTimerRef.current) window.clearTimeout(codeCommitTimerRef.current);
-      codeCommitTimerRef.current = window.setTimeout(() => {
-        codeCommitTimerRef.current = null;
-        flushCodeSiteEdits();
-      }, 700);
+      scheduleCodeCommit(path, result.code);
       pushCodeEditNotice(
         'ok',
         targetNodeId
@@ -532,7 +542,7 @@ export const BuilderProvider: React.FC<{
           : 'تم التعديل ✅ بيتسجل في كود الصفحة وبيتحفظ تلقائيًا'
       );
     },
-    [activePage, previewWebsite, setCodeDraftFile, flushCodeSiteEdits, pushCodeEditNotice]
+    [activePage, previewWebsite, setCodeDraftFile, scheduleCodeCommit, pushCodeEditNotice]
   );
 
   const { setSelectedNodeId: setNodeSelection } = componentOps;

@@ -142,7 +142,13 @@ describe('isNodeHidden — مصدر حقيقة واحد للإخفاء', () => {
 });
 
 describe('codeActiveFileToExt — خريطة واحدة بدل اتنين', () => {
-  it('الأسماء القديمة بتترجم للامتداد الصح', () => {
+  it('المعرّفات الجديدة (بعد إعادة تسمية E3) بتترجم مباشرة', () => {
+    expect(codeActiveFileToExt('html')).toBe('.html');
+    expect(codeActiveFileToExt('css')).toBe('.css');
+    expect(codeActiveFileToExt('js')).toBe('.js');
+  });
+
+  it('الأسماء القديمة لسه مقبولة (توافق مع الاستدعاءات القديمة)', () => {
     expect(codeActiveFileToExt('component.tsx')).toBe('.html');
     expect(codeActiveFileToExt('styles.css')).toBe('.css');
     expect(codeActiveFileToExt('interactions.ts')).toBe('.js');

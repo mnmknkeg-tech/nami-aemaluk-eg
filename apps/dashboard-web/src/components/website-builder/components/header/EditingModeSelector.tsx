@@ -72,9 +72,9 @@ export const EditingModeSelector: React.FC = () => {
     // Open code workspace for code-centric modes.
     if (next === 'html_only' || next === 'css_only' || next === 'full_code') {
       setIsCodeWorkspaceOpen(true);
-      if (next === 'html_only') setCodeActiveFile('component.tsx');
-      if (next === 'css_only') setCodeActiveFile('styles.css');
-      if (next === 'full_code') setCodeActiveFile('component.tsx');
+      if (next === 'html_only') setCodeActiveFile('html');
+      if (next === 'css_only') setCodeActiveFile('css');
+      if (next === 'full_code') setCodeActiveFile('html');
     } else {
       setIsCodeWorkspaceOpen(false);
     }

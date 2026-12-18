@@ -409,12 +409,19 @@ export const FULL_SITE_SECTION_STARTER_HTML =
   '  .ray-full-site-section { padding: 3rem 1.5rem; text-align: center; }\n' +
   '</style>';
 
-/** Legacy inspector enum → virtual file extension (single mapping). */
+/** Inspector file selection ids — the plain virtual-file extensions. */
+export type CodeActiveFileId = 'html' | 'css' | 'js';
+
+/**
+ * Inspector file selection → virtual file extension (single mapping). The
+ * legacy workspace-file names ('component.tsx' …) are still accepted so
+ * stale callers and old sessions keep resolving.
+ */
 export function codeActiveFileToExt(
-  file: 'component.tsx' | 'styles.css' | 'interactions.ts' | 'schema.json'
+  file: CodeActiveFileId | 'component.tsx' | 'styles.css' | 'interactions.ts' | 'schema.json'
 ): '.html' | '.css' | '.js' {
-  if (file === 'styles.css') return '.css';
-  if (file === 'interactions.ts') return '.js';
+  if (file === 'css' || file === 'styles.css') return '.css';
+  if (file === 'js' || file === 'interactions.ts') return '.js';
   return '.html';
 }
 

@@ -22,6 +22,8 @@ import type { CodeEditOp, CodeSelectionInfo } from '@ray-eg/shared/builder';
 
 export type EditingModeId = 'visual' | 'html_only' | 'css_only' | 'full_code';
 
+export type CodeActiveFileId = 'html' | 'css' | 'js';
+
 export interface BuilderContextType {
   // Multi-tenant & Website State
   currentTenant: Tenant;
@@ -115,10 +117,8 @@ export interface BuilderContextType {
   // Modals & Drawers
   isCodeWorkspaceOpen: boolean;
   setIsCodeWorkspaceOpen: (open: boolean) => void;
-  codeActiveFile: 'component.tsx' | 'styles.css' | 'interactions.ts' | 'schema.json';
-  setCodeActiveFile: (
-    file: 'component.tsx' | 'styles.css' | 'interactions.ts' | 'schema.json'
-  ) => void;
+  codeActiveFile: CodeActiveFileId;
+  setCodeActiveFile: (file: CodeActiveFileId) => void;
 
   // ── Code environment live drafts ────────────────────────────────────────
   // Shopify model: typing code shows it in the preview immediately, WITHOUT

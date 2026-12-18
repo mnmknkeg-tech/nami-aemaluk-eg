@@ -1,6 +1,7 @@
 import React from 'react';
 import { Maximize2, ChevronDown, ChevronUp, Code2 } from 'lucide-react';
 import { useBuilder } from '../../../context/BuilderContext';
+import { PaddingGrid } from '../controls';
 import type { InspectorPanelProps } from './types';
 
 type AdvancedSectionProps = Pick<
@@ -48,30 +49,17 @@ export const AdvancedSection: React.FC<AdvancedSectionProps> = ({
               <label className="text-[10px] font-bold text-slate-500 block mb-1">
                 الحشو الداخلي للقسم (Padding Top/Bottom)
               </label>
-              <div className="grid grid-cols-2 gap-2">
-                <div>
-                  <span className="text-[9px] text-slate-400 block mb-0.5">من الأعلى (Top)</span>
-                  <input
-                    type="text"
-                    value={sectionStyles.paddingTop || '72px'}
-                    onChange={(e) =>
-                      handleStyleChange(parentSection.id, 'paddingTop', e.target.value)
-                    }
-                    className="w-full bg-slate-50 border border-slate-200 rounded p-1.5 text-center font-mono text-xs"
-                  />
-                </div>
-                <div>
-                  <span className="text-[9px] text-slate-400 block mb-0.5">من الأسفل (Bottom)</span>
-                  <input
-                    type="text"
-                    value={sectionStyles.paddingBottom || '80px'}
-                    onChange={(e) =>
-                      handleStyleChange(parentSection.id, 'paddingBottom', e.target.value)
-                    }
-                    className="w-full bg-slate-50 border border-slate-200 rounded p-1.5 text-center font-mono text-xs"
-                  />
-                </div>
-              </div>
+              <PaddingGrid
+                sides={['paddingTop', 'paddingBottom']}
+                getStyle={(side) => sectionStyles[side]}
+                getFallback={(side) => (side === 'paddingTop' ? '72px' : '80px')}
+                onStyleChange={(side, value) => handleStyleChange(parentSection.id, side, value)}
+                sideLabels={{
+                  paddingTop: 'من الأعلى (Top)',
+                  paddingBottom: 'من الأسفل (Bottom)',
+                }}
+                inputClassName="w-full bg-slate-50 border border-slate-200 rounded p-1.5 text-center font-mono text-xs"
+              />
             </div>
           )}
           <button
@@ -84,7 +72,7 @@ export const AdvancedSection: React.FC<AdvancedSectionProps> = ({
                 : 'وضع HTML فقط لا يسمح بتحرير CSS'
             }
             onClick={() => {
-              setCodeActiveFile('styles.css');
+              setCodeActiveFile('css');
               setIsCodeWorkspaceOpen(true);
             }}
             className="w-full flex items-center justify-center gap-2 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-bold text-slate-700 hover:bg-slate-100 disabled:cursor-not-allowed disabled:opacity-50"

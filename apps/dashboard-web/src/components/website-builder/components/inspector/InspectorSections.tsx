@@ -4,6 +4,7 @@ import { useBuilder } from '../../context/BuilderContext';
 import { StyleProperties } from '../../types/builder';
 import { normalizeThemeTokens } from '../../data/defaultTheme';
 import { ResponsiveVisibilitySection } from './panels/ResponsiveVisibilitySection';
+import { ALL_PADDING_SIDES, PaddingGrid } from './controls';
 
 export const LayoutSection: React.FC = () => {
   const { selectedNode, updateNodeStyle, viewport } = useBuilder();
@@ -106,48 +107,11 @@ export const LayoutSection: React.FC = () => {
         <span className="text-[10px] font-bold text-slate-500 uppercase tracking-wider block">
           الحشو الداخلي (Padding)
         </span>
-        <div className="grid grid-cols-4 gap-1.5 text-xs">
-          <div>
-            <label className="text-[9px] text-slate-400 text-center block">أعلى</label>
-            <input
-              type="text"
-              value={currentStyles.paddingTop || ''}
-              onChange={(e) => handleStyleChange('paddingTop', e.target.value)}
-              placeholder="16px"
-              className="w-full bg-slate-50 border border-slate-200 rounded p-1 text-center font-mono text-[11px]"
-            />
-          </div>
-          <div>
-            <label className="text-[9px] text-slate-400 text-center block">يمين</label>
-            <input
-              type="text"
-              value={currentStyles.paddingRight || ''}
-              onChange={(e) => handleStyleChange('paddingRight', e.target.value)}
-              placeholder="24px"
-              className="w-full bg-slate-50 border border-slate-200 rounded p-1 text-center font-mono text-[11px]"
-            />
-          </div>
-          <div>
-            <label className="text-[9px] text-slate-400 text-center block">أسفل</label>
-            <input
-              type="text"
-              value={currentStyles.paddingBottom || ''}
-              onChange={(e) => handleStyleChange('paddingBottom', e.target.value)}
-              placeholder="16px"
-              className="w-full bg-slate-50 border border-slate-200 rounded p-1 text-center font-mono text-[11px]"
-            />
-          </div>
-          <div>
-            <label className="text-[9px] text-slate-400 text-center block">يسار</label>
-            <input
-              type="text"
-              value={currentStyles.paddingLeft || ''}
-              onChange={(e) => handleStyleChange('paddingLeft', e.target.value)}
-              placeholder="24px"
-              className="w-full bg-slate-50 border border-slate-200 rounded p-1 text-center font-mono text-[11px]"
-            />
-          </div>
-        </div>
+        <PaddingGrid
+          sides={ALL_PADDING_SIDES}
+          getStyle={(side) => currentStyles[side]}
+          onStyleChange={(side, value) => handleStyleChange(side, value)}
+        />
       </div>
 
       {/* Dimensions: Width, Height, Gap */}

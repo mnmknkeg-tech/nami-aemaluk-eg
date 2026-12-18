@@ -44,6 +44,7 @@ import { javascript as javascriptLang } from '@codemirror/lang-javascript';
 import { json as jsonLang } from '@codemirror/lang-json';
 import { oneDark } from '@codemirror/theme-one-dark';
 import { useBuilder } from '../../context/BuilderContext';
+import { useDebouncedFlush } from '../../context/hooks/useDebouncedFlush';
 import { CodeDiagnostics } from './CodeDiagnostics';
 import {
   CUSTOM_CODE_STARTER_HTML,
@@ -243,29 +244,26 @@ export const CodeEnvironment: React.FC = () => {
   const [mounted, setMounted] = useState(false);
   const noticeTimerRef = useRef<number | null>(null);
   const initializedForOpenRef = useRef(false);
-  // Debounced streaming of drafts into the context (canvas live preview).
-  const pendingSyncRef = useRef<Map<string, string>>(new Map());
-  const syncTimerRef = useRef<number | null>(null);
+  // Debounced streaming of drafts into the context (canvas live preview) —
+  // the ONE shared pending-batch mechanic (BuilderContext's visual-edit
+  // commit uses the same hook). Flushing on unmount keeps closing the
+  // environment lossless: the preview keeps showing (and publishing commits)
+  // exactly what was typed.
+  const {
+    schedule: scheduleDraftSync,
+    flushNow: flushDraftSync,
+    pendingRef: pendingSyncRef,
+  } = useDebouncedFlush<string>(
+    400,
+    (pending) => {
+      pending.forEach((content, path) => setCodeDraftFile(path, content));
+    },
+    { flushOnUnmount: true }
+  );
   // Paths THIS editor session has typed into. External draft changes (visual
   // code edits, session-restored drafts) only sync into untouched paths so we
   // never fight the merchant's keystrokes.
   const locallyTouchedRef = useRef<Set<string>>(new Set());
-
-  const flushDraftSync = useCallback(() => {
-    if (syncTimerRef.current) {
-      window.clearTimeout(syncTimerRef.current);
-      syncTimerRef.current = null;
-    }
-    if (pendingSyncRef.current.size === 0) return;
-    pendingSyncRef.current.forEach((content, path) => setCodeDraftFile(path, content));
-    pendingSyncRef.current.clear();
-  }, [setCodeDraftFile]);
-
-  // Flush on unmount so closing the environment never drops pending edits —
-  // the preview keeps showing (and publishing commits) exactly what was typed.
-  useEffect(() => {
-    return () => flushDraftSync();
-  }, [flushDraftSync]);
 
   // Mirror external draft changes for paths we never typed in — otherwise the
   // editor buffer holds stale content and "حفظ" reverts newer visual edits.
@@ -386,14 +384,9 @@ export const CodeEnvironment: React.FC = () => {
       locallyTouchedRef.current.add(activePath);
       setDrafts((prev) => ({ ...prev, [activePath]: value }));
       // Stream into the context (debounced) → canvas preview updates live.
-      pendingSyncRef.current.set(activePath, value);
-      if (syncTimerRef.current) window.clearTimeout(syncTimerRef.current);
-      syncTimerRef.current = window.setTimeout(() => {
-        syncTimerRef.current = null;
-        flushDraftSync();
-      }, 400);
+      scheduleDraftSync(activePath, value);
     },
-    [activePath, flushDraftSync]
+    [activePath, scheduleDraftSync]
   );
 
   const applyDrafts = useCallback((): boolean => {
@@ -463,13 +456,13 @@ export const CodeEnvironment: React.FC = () => {
         if (!ok) return;
       }
       setDrafts((prev) => ({ ...prev, [activePath]: preset.css }));
-      pendingSyncRef.current.set(activePath, preset.css);
+      scheduleDraftSync(activePath, preset.css);
       // Flush immediately so the merchant SEES the dramatic change at once —
       // no 400ms wait for the first impressions of the live-preview pipeline.
       flushDraftSync();
       flash('ok', `تم تطبيق قالب «${preset.name}» — المعاينة بتعرضه فورًا.`);
     },
-    [activeFile, activePath, drafts, website, flash, flushDraftSync]
+    [activeFile, activePath, drafts, website, flash, flushDraftSync, scheduleDraftSync]
   );
 
   // Start a brand-new site from scratch: clears all components and CSS from
