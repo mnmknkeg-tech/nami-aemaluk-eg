@@ -488,6 +488,9 @@ func (h *BuilderHandler) RegisterMerchantMCPRoutes(r fiber.Router, cfg *config.C
 	r.Get("/shops/me/mcp/token", append(merchantAuth, h.MerchantMCPTokenStatus)...)
 	r.Post("/shops/me/mcp/token", append(merchantAuth, h.MerchantMCPCreateToken)...)
 	r.Delete("/shops/me/mcp/token", append(merchantAuth, h.MerchantMCPRevokeToken)...)
+	r.Get("/shops/me/mcp/connections", append(merchantAuth, h.MerchantMCPConnections)...)
+	r.Post("/shops/me/mcp/connections", append(merchantAuth, h.MerchantMCPCreateConnection)...)
+	r.Delete("/shops/me/mcp/connections/:connectionId", append(merchantAuth, h.MerchantMCPRevokeConnection)...)
 
 	r.Post("/mcp", h.MerchantMCPHTTP)
 	r.Post("/mcp/:token", h.MerchantMCPHTTP)
@@ -527,8 +530,8 @@ func (h *BuilderHandler) MerchantMCPHTTP(c *fiber.Ctx) error {
 			"success": false, "error": "mcp_token_missing",
 		})
 	}
-	shopID, err := h.service.ResolveMerchantMCPShop(c.UserContext(), raw)
-	if err != nil || shopID == "" {
+	credential, err := h.service.ResolveMerchantMCPCredential(c.UserContext(), raw)
+	if err != nil || credential.ShopID == "" {
 		return c.Status(fiber.StatusUnauthorized).JSON(fiber.Map{
 			"success": false, "error": "mcp_token_invalid",
 		})
@@ -540,7 +543,7 @@ func (h *BuilderHandler) MerchantMCPHTTP(c *fiber.Ctx) error {
 			"error": fiber.Map{"code": -32700, "message": "invalid JSON-RPC body"},
 		})
 	}
-	status, body := merchantMCPProtocol(req.Method, req.ID, req.Params, h.merchantDispatch(c.UserContext(), shopID))
+	status, body := merchantMCPProtocol(req.Method, req.ID, req.Params, h.merchantDispatchForCredential(c.UserContext(), credential))
 	if body == nil {
 		return c.SendStatus(status)
 	}
