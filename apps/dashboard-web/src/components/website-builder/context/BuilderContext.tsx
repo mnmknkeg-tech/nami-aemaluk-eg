@@ -550,6 +550,17 @@ export const BuilderProvider: React.FC<{
       // Draft overlay → canvas preview updates instantly; commit follows.
       setCodeDraftFile(path, result.code);
       scheduleCodeCommit(path, result.code);
+      // Re-anchor the selection with the element's NEW position in the patched
+      // code: a style edit followed by delete used to hit "الكود اتغيّر بعد
+      // التحديد" because the first op invalidated the captured path.
+      if (result.nextRef && codeSelection && Array.isArray(codeSelection.path)) {
+        setCodeSelection({
+          ...codeSelection,
+          path: result.nextRef.path,
+          tagChain: result.nextRef.tagChain,
+          fingerprint: result.nextRef.fingerprint ?? codeSelection.fingerprint,
+        });
+      }
       pushCodeEditNotice(
         'ok',
         targetNodeId
@@ -557,7 +568,14 @@ export const BuilderProvider: React.FC<{
           : 'تم التعديل ✅ بيتسجل في كود الصفحة وبيتحفظ تلقائيًا'
       );
     },
-    [activePage, previewWebsite, setCodeDraftFile, scheduleCodeCommit, pushCodeEditNotice]
+    [
+      activePage,
+      previewWebsite,
+      codeSelection,
+      setCodeDraftFile,
+      scheduleCodeCommit,
+      pushCodeEditNotice,
+    ]
   );
 
   const { setSelectedNodeId: setNodeSelection } = componentOps;

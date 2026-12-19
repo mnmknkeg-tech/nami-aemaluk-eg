@@ -36,12 +36,30 @@
 
 // ── Types ───────────────────────────────────────────────────────────────────
 
+/** Stable identity of an element, independent of sibling indices: the path
+    walk can go stale when page scripts mutate the live preview DOM (sliders,
+    counters inject nodes) — the fingerprint re-finds the element in code. */
+export interface CodeElementFingerprint {
+  /** Uppercase tag. */
+  tag: string;
+  /** The id attribute, '' when the element has none. */
+  id: string;
+  /** Sorted class list, [] when the element has none. */
+  classes: string[];
+  /** Whitespace-collapsed textContent snapshot (120 chars max). */
+  text: string;
+  /** Index of the element among same-tag+same-class elements at capture. */
+  matchOrdinal: number;
+}
+
 /** Where an element lives in the document: index walk + tag chain. */
 export interface CodeElementRef {
   /** Element index at each descent step, starting from <body>. */
   path: number[];
   /** Uppercase tag of every walked node, starting with "BODY". */
   tagChain: string[];
+  /** Captured identity enabling drift self-heal (optional for old refs). */
+  fingerprint?: CodeElementFingerprint;
 }
 
 /** Element snapshot the bridge reports when the merchant selects something. */
@@ -81,6 +99,10 @@ export type CodeEditOp =
 export interface CodeEditResult {
   code: string;
   error?: string;
+  /** The patched element's NEW ref in the resulting code — callers re-anchor
+      their selection with it so the next op (e.g. delete after a style edit)
+      never hits the stale-path error. Absent for remove/insert-section. */
+  nextRef?: CodeElementRef;
 }
 
 // ── Parsing / locating (pure; DOMParser never executes anything) ───────────
@@ -177,10 +199,134 @@ export function walkCodeTree(
   return node;
 }
 
+// ── Drift self-heal (pure; works on real Elements and plain test trees) ────
+
+function classListsEqual(a: string[], b: string[]): boolean {
+  if (a.length !== b.length) return false;
+  for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) return false;
+  return true;
+}
+
+/** Sorted class list of a tree node; DOM Elements expose classList, plain
+    test trees expose className. Both end up normalized the same way. */
+function nodeClassList(node: CodeTreeNode): string[] {
+  const probe = node as unknown as { classList?: ArrayLike<string>; className?: string };
+  if (probe.classList && typeof probe.classList.length === 'number') {
+    const out: string[] = [];
+    for (let i = 0; i < probe.classList.length; i++) out.push(String(probe.classList[i]));
+    return out.sort();
+  }
+  if (typeof probe.className === 'string' && probe.className.trim()) {
+    return probe.className.trim().split(/\s+/).sort();
+  }
+  return [];
+}
+
+function nodeText(node: CodeTreeNode): string {
+  const text = (node as unknown as { textContent?: string }).textContent;
+  return String(text ?? '')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+/** 2 = exact text match, 1 = the captured (possibly truncated) snapshot is a
+    prefix of the node's text, 0 = different text, 1 = no text captured. */
+function fingerprintTextScore(node: CodeTreeNode, fpText: string): number {
+  if (!fpText) return 1;
+  const nodeSide = nodeText(node);
+  if (!nodeSide) return 0;
+  if (nodeSide === fpText) return 2;
+  return nodeSide.slice(0, fpText.length) === fpText ? 1 : 0;
+}
+
+/**
+ * Re-find an element by its captured identity when the structural walk went
+ * stale. Deterministic and conservative: an id match wins outright; otherwise
+ * candidates are same-tag same-classes elements ranked by text affinity, and
+ * identical-text groups (product-card grids) resolve by the captured ordinal.
+ * Returns null when the result would be a guess — the caller then keeps the
+ * strict locator's drift error instead of patching a wrong element.
+ */
+export function locateByFingerprint(
+  root: CodeTreeNode,
+  fp: CodeElementFingerprint
+): CodeTreeNode | null {
+  const wantedTag = String(fp?.tag || '').toUpperCase();
+  if (!wantedTag || wantedTag === 'BODY') return null;
+  const wantedId = String(fp?.id || '').trim();
+  const wantedClasses = Array.isArray(fp?.classes) ? [...fp.classes].sort() : [];
+  const candidates: CodeTreeNode[] = [];
+  (function walk(node: CodeTreeNode) {
+    const children = node.children;
+    for (let i = 0; i < children.length; i++) {
+      const child = children[i];
+      if (String(child.tagName).toUpperCase() === wantedTag) {
+        const id = String((child as unknown as { id?: string }).id || '').trim();
+        if (wantedId ? id === wantedId : true) {
+          if (wantedId || classListsEqual(nodeClassList(child), wantedClasses)) {
+            candidates.push(child);
+          }
+        }
+      }
+      walk(child);
+    }
+  })(root);
+  if (candidates.length === 0) return null;
+  if (wantedId) return candidates[0];
+  let bestScore = -1;
+  let ties: CodeTreeNode[] = [];
+  for (const candidate of candidates) {
+    const score = fingerprintTextScore(candidate, String(fp?.text || ''));
+    if (score > bestScore) {
+      bestScore = score;
+      ties = [candidate];
+    } else if (score === bestScore) {
+      ties.push(candidate);
+    }
+  }
+  if (ties.length === 1) return ties[0];
+  const ordinal = Number.isInteger(fp?.matchOrdinal) && fp.matchOrdinal >= 0 ? fp.matchOrdinal : -1;
+  if (ordinal >= 0 && ordinal < ties.length) return ties[ordinal];
+  return null;
+}
+
+/**
+ * Compute an element's ref (index path + tag chain) inside a tree by identity.
+ * Pure over the CodeTreeNode abstraction: real Elements (children =
+ * element-only HTMLCollection) and plain test objects behave identically.
+ */
+export function refOfNode(root: CodeTreeNode, target: CodeTreeNode): CodeElementRef | null {
+  if (root === target) return { path: [], tagChain: ['BODY'] };
+  const path: number[] = [];
+  const chain: string[] = ['BODY'];
+  const found = (function seek(node: CodeTreeNode): boolean {
+    const children = node.children;
+    for (let i = 0; i < children.length; i++) {
+      const child = children[i];
+      path.push(i);
+      chain.push(String(child.tagName));
+      if (child === target || seek(child)) return true;
+      path.pop();
+      chain.pop();
+    }
+    return false;
+  })(root);
+  if (!found) return null;
+  return { path: [...path], tagChain: [...chain] };
+}
+
 function locateByRef(parsed: ParsedCode, ref: CodeElementRef): Element | string | null {
   const located = walkCodeTree(parsed.body as unknown as CodeTreeNode, ref.path, ref.tagChain);
-  if (typeof located === 'string') return located;
-  return located as unknown as Element;
+  if (typeof located !== 'string') return located as unknown as Element;
+  // Drift self-heal: page scripts mutate the live preview DOM (sliders clone
+  // slides, counters inject nodes), so a freshly captured path can point at
+  // the wrong structure by the time the op lands. The fingerprint re-finds
+  // the element in code; when it cannot, the strict error stands unchanged.
+  const healed = ref.fingerprint
+    ? locateByFingerprint(parsed.body as unknown as CodeTreeNode, ref.fingerprint)
+    : null;
+  if (healed) return healed as unknown as Element;
+  return located;
 }
 
 const GENERATED_SCOPE_RE = /\bdata-ray-generated\b|\bid="ray-checkout"/;
@@ -316,7 +462,14 @@ export function applyCodeEditOp(code: string, op: CodeEditOp): CodeEditResult {
     default:
       return { code: source, error: 'نوع التعديل غير معروف' };
   }
-  return { code: serializeParsed(parsed) };
+  // Re-anchor: report where the patched element now lives so the caller's
+  // selection stays valid for the next op (style edit, then delete, …).
+  const nextRef =
+    op.kind !== 'remove'
+      ? (refOfNode(parsed.body as unknown as CodeTreeNode, target as unknown as CodeTreeNode) ??
+        undefined)
+      : undefined;
+  return { code: serializeParsed(parsed), nextRef };
 }
 
 function applyInsertSection(
@@ -391,6 +544,41 @@ export const RAY_CODE_EDITOR_BRIDGE_JS = String.raw`
     chain.unshift('BODY');
     return chain;
   }
+  function sortedClasses(el) {
+    var out = [];
+    try {
+      if (el.classList) { for (var i = 0; i < el.classList.length; i++) out.push(String(el.classList[i])); }
+    } catch (e) {}
+    out.sort();
+    return out;
+  }
+  function classListEquals(el, sorted) {
+    var own = sortedClasses(el);
+    if (own.length !== sorted.length) return false;
+    for (var i = 0; i < own.length; i++) if (own[i] !== sorted[i]) return false;
+    return true;
+  }
+  /* Stable identity used to re-find the element in code when scripts mutated
+     the DOM after selection (sliders/counters) — the index path alone goes
+     stale and used to make delete fail with "الكود اتغيّر بعد التحديد". */
+  function fingerprintOf(el) {
+    var classes = sortedClasses(el);
+    var ordinal = 0;
+    try {
+      var sameTag = document.getElementsByTagName(el.tagName);
+      for (var i = 0; i < sameTag.length; i++) {
+        if (sameTag[i] === el) break;
+        if (classListEquals(sameTag[i], classes)) ordinal++;
+      }
+    } catch (e) {}
+    return {
+      tag: el.tagName,
+      id: String(el.id || ''),
+      classes: classes,
+      text: String(el.textContent || '').replace(/\s+/g, ' ').trim().slice(0, 120),
+      matchOrdinal: ordinal
+    };
+  }
   function byPath(path) {
     var n = document.body;
     for (var i = 0; i < path.length; i++) {
@@ -413,6 +601,7 @@ export const RAY_CODE_EDITOR_BRIDGE_JS = String.raw`
     return {
       path: pathOf(el),
       tagChain: chainOf(el),
+      fingerprint: fingerprintOf(el),
       text: String(el.textContent || '').trim().slice(0, 600),
       html: String(el.innerHTML || '').slice(0, 4000),
       childElements: el.children.length,
@@ -456,6 +645,7 @@ export const RAY_CODE_EDITOR_BRIDGE_JS = String.raw`
           op: {
             kind: hasChildren ? 'html' : 'text',
             path: path, tagChain: chain,
+            fingerprint: fingerprintOf(el),
             text: hasChildren ? null : String(el.textContent || ''),
             html: hasChildren ? String(el.innerHTML || '') : null
           }

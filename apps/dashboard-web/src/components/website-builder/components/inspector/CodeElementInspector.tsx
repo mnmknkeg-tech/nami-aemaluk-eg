@@ -127,7 +127,11 @@ export const CodeElementInspector: React.FC = () => {
 
   if (!selection) return null;
   const tagName = selection.tagChain[selection.tagChain.length - 1] || 'عنصر';
-  const ref = { path: selection.path, tagChain: selection.tagChain };
+  const ref = {
+    path: selection.path,
+    tagChain: selection.tagChain,
+    fingerprint: selection.fingerprint,
+  };
   const canEditText = selection.childElements === 0;
 
   /** Write a style patch straight into the page code (canvas = published). */
