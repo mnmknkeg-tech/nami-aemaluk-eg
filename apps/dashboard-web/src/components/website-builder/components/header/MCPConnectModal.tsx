@@ -14,6 +14,7 @@ import {
   revokeMCPToken,
   MCPTokenCreated,
 } from '../../services/mcpConnectService';
+import { confirmDialog } from '../confirm/confirmStore';
 import { useModalDismiss } from '../../context/hooks/useModalDismiss';
 
 interface MCPConnectModalProps {
@@ -100,9 +101,12 @@ export const MCPConnectModal: React.FC<MCPConnectModalProps> = ({ isOpen, onClos
 
   const handleRevoke = async () => {
     if (
-      !window.confirm(
-        'متأكد من إلغاء مفتاح الاتصال؟ كل الشاتات الموصولة بموقعك ستتوقف فورًا، وستحتاج مفتاحًا جديدًا للربط من جديد.'
-      )
+      !(await confirmDialog({
+        title: 'إلغاء مفتاح الاتصال',
+        message: 'كل الشاتات الموصولة بموقعك ستتوقف فورًا، وستحتاج مفتاحًا جديدًا للربط من جديد.',
+        confirmLabel: 'إلغاء المفتاح',
+        danger: true,
+      }))
     ) {
       return;
     }

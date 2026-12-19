@@ -13,6 +13,7 @@ import {
   Type,
 } from 'lucide-react';
 import { useBuilder } from '../../context/BuilderContext';
+import { confirmDialog } from '../confirm/confirmStore';
 import { uploadMediaFile } from '../../../../lib/api/upload';
 import { CODE_SECTION_BLOCKS, type CodeSectionBlock } from '@ray-eg/shared/builder';
 
@@ -541,8 +542,16 @@ export const CodeElementInspector: React.FC = () => {
         <div className="p-3">
           <button
             type="button"
-            onClick={() => {
-              if (!window.confirm('مسح العنصر ده من كود الصفحة؟')) return;
+            onClick={async () => {
+              if (
+                !(await confirmDialog({
+                  title: 'مسح العنصر',
+                  message: 'هيتمسح من كود الصفحة الحالية. غلطت؟ زر التراجع (Undo) بيرجّعه.',
+                  confirmLabel: 'مسح',
+                  danger: true,
+                }))
+              )
+                return;
               applyCodeSiteEdit({ kind: 'remove', ...ref });
               selectCodeElement(null);
             }}

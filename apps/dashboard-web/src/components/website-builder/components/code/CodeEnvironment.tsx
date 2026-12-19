@@ -44,6 +44,7 @@ import { javascript as javascriptLang } from '@codemirror/lang-javascript';
 import { json as jsonLang } from '@codemirror/lang-json';
 import { oneDark } from '@codemirror/theme-one-dark';
 import { useBuilder } from '../../context/BuilderContext';
+import { confirmDialog } from '../confirm/confirmStore';
 import { useDebouncedFlush } from '../../context/hooks/useDebouncedFlush';
 import { CodeDiagnostics } from './CodeDiagnostics';
 import {
@@ -441,7 +442,7 @@ export const CodeEnvironment: React.FC = () => {
   // draft (with confirmation if there's existing content) and streams it into
   // the context — the canvas updates live within the 400ms debounce.
   const handleApplyPreset = useCallback(
-    (preset: CssPreset) => {
+    async (preset: CssPreset) => {
       if (!activeFile || activeFile.language !== 'css') {
         flash('error', 'القوالب الجاهزة بتشتغل مع ملفات CSS فقط.');
         return;
@@ -450,9 +451,12 @@ export const CodeEnvironment: React.FC = () => {
       // the saved copy silently reverted them.
       const existing = drafts[activePath] ?? readWebsiteFile(previewWebsite, activePath) ?? '';
       if (existing.trim() && existing.trim() !== preset.css.trim()) {
-        const ok = window.confirm(
-          `استبدال محتوى «${activeFile.label}» بالقالب «${preset.name}»؟ المحتوى الحالي هيتمسح من المسودة (مش من المنشور).`
-        );
+        const ok = await confirmDialog({
+          title: `استبدال بالقالب «${preset.name}»`,
+          message: `محتوى «${activeFile.label}» الحالي هيتمسح من المسودة (مش من المنشور).`,
+          confirmLabel: 'استبدال',
+          danger: true,
+        });
         if (!ok) return;
       }
       setDrafts((prev) => ({ ...prev, [activePath]: preset.css }));
@@ -470,12 +474,14 @@ export const CodeEnvironment: React.FC = () => {
   // via CSS. The published version is untouched (this only edits the draft).
   // Preserves shop identity (id, tenant, domain, activity) and theme so the
   // merchant doesn't lose their account or domain — only the page content.
-  const handleStartFromScratch = useCallback(() => {
-    const ok = window.confirm(
-      'بدء موقع من الصفر؟ كل الأقسام والمكوّنات والكود في المسودة الحالية هيتمسحوا. ' +
-        'النسخة المنشورة على الإنترنت مش هتتأثر — بس الكانفاس هيفضي وتبدأ تاني. ' +
-        'تقدر تراجع (Undo) لو غلطت.'
-    );
+  const handleStartFromScratch = useCallback(async () => {
+    const ok = await confirmDialog({
+      title: 'بدء موقع من الصفر؟',
+      message:
+        'كل الأقسام والمكوّنات والكود في المسودة الحالية هيتمسحوا. النسخة المنشورة على الإنترنت مش هتتأثر — بس الكانفاس هيفضي وتبدأ تاني. تقدر تراجع (Undo) لو غلطت.',
+      confirmLabel: 'ابدأ من الصفر',
+      danger: true,
+    });
     if (!ok) return;
     const now = new Date().toISOString();
     const blankPage: BuilderPage = {
@@ -518,9 +524,17 @@ export const CodeEnvironment: React.FC = () => {
   }, [previewWebsite, drafts, recordHistory, setCodeDraftFile, flash]);
 
   const handleDeleteFile = useCallback(
-    (file: WebsiteFileEntry) => {
+    async (file: WebsiteFileEntry) => {
       if (!file.deletable) return;
-      if (!window.confirm(`مسح كود "${file.label}" نهائيًا؟`)) return;
+      if (
+        !(await confirmDialog({
+          title: `مسح كود "${file.label}"`,
+          message: 'المسح نهائي من المسودة — النسخة المنشورة مش هتتأثر لحد ما تنشر تاني.',
+          confirmLabel: 'مسح',
+          danger: true,
+        }))
+      )
+        return;
       // Delete against the draft-composited state: deleting from the saved
       // copy resurrected the deleted code from a pending visual-edit draft.
       const result = writeWebsiteFile(previewWebsite, file.path, '');

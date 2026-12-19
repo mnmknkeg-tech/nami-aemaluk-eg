@@ -15,6 +15,7 @@ import {
 } from '../../types/builder';
 import { createUniqueBuilderId } from '../builderUtils';
 import { applyNavigationPlacement, buildAddedPageWebsite } from './addPageOperations';
+import { confirmDialog } from '../../components/confirm/confirmStore';
 
 export interface UseBuilderPageOperationsProps {
   website: Website;
@@ -518,17 +519,17 @@ export const useBuilderPageOperations = ({
   );
 
   const deletePage = useCallback(
-    (pageId: string) => {
+    async (pageId: string) => {
       const currentWebsite = websiteRef?.current ?? website;
       const referenceCount = getPageDestinationReferenceCount(currentWebsite, pageId);
-      if (
-        referenceCount > 0 &&
-        typeof window !== 'undefined' &&
-        !window.confirm(
-          `هذه الصفحة مرتبطة بـ ${referenceCount} رابط أو زر. حذفها سيزيل وجهات الربط المتأثرة ويترك عناصرها دون وجهة. هل تريد المتابعة؟`
-        )
-      ) {
-        return;
+      if (referenceCount > 0) {
+        const proceed = await confirmDialog({
+          title: 'حذف صفحة مرتبطة',
+          message: `هذه الصفحة مرتبطة بـ ${referenceCount} رابط أو زر. حذفها سيزيل وجهات الربط المتأثرة ويترك عناصرها دون وجهة. هل تريد المتابعة؟`,
+          confirmLabel: 'احذف الصفحة',
+          danger: true,
+        });
+        if (!proceed) return;
       }
       const newWebsite = removePageAndOrphans(currentWebsite, pageId);
       if (newWebsite === currentWebsite) return;

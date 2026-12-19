@@ -9,6 +9,7 @@ import {
   normalizeWebsiteTree,
   validateWebsiteForSave,
 } from '@ray-eg/shared/builder';
+import { confirmDialog } from '../../components/confirm/confirmStore';
 
 type WebsiteUpdate = Website | WebsiteReducer;
 type AutosaveStatus = 'saved' | 'saving' | 'unsaved' | 'error';
@@ -309,12 +310,14 @@ export const useBuilderHistory = (
                   ]);
                   return false;
                 }
-                const keepLocal =
-                  Number.isSafeInteger(latestVersion) &&
-                  typeof window !== 'undefined' &&
-                  window.confirm(
-                    `توجد نسخة أحدث على الخادم (الإصدار ${latestVersion}). تغييراتك المحلية محفوظة. هل تريد اعتماد تغييراتك المحلية فوق نسخة الخادم؟ اختر إلغاء للاحتفاظ بنسخة الخادم وإبقاء نسختك المحلية للاستعادة لاحقًا.`
-                  );
+                const keepLocal = Number.isSafeInteger(latestVersion)
+                  ? await confirmDialog({
+                      title: 'تعارض إصدارات الحفظ',
+                      message: `توجد نسخة أحدث على الخادم (الإصدار ${latestVersion}). تغييراتك المحلية محفوظة. هل تريد اعتماد تغييراتك المحلية فوق نسخة الخادم؟ اختر إلغاء للاحتفاظ بنسخة الخادم وإبقاء نسختك المحلية للاستعادة لاحقًا.`,
+                      confirmLabel: 'اعتماد نسختي',
+                      danger: true,
+                    })
+                  : false;
                 if (keepLocal) {
                   const resolved = await apiRequest<any>(`/builder/${builderShopId}/config`, {
                     method: 'PUT',
@@ -361,7 +364,14 @@ export const useBuilderHistory = (
       };
       return enqueueSerialSave(saveQueueRef, perform);
     },
-    [builderShopId, draftVersionRef, editingModeRef, websiteRef, websiteRevisionRef, adoptServerWebsite]
+    [
+      builderShopId,
+      draftVersionRef,
+      editingModeRef,
+      websiteRef,
+      websiteRevisionRef,
+      adoptServerWebsite,
+    ]
   );
 
   /** Debounced autosave — returns cleanup fn, call from useEffect after hydration. */

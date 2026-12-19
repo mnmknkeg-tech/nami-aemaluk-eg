@@ -4,6 +4,7 @@ import { HIDE_UNPUBLISHED } from '@/config/sidebar';
 import { TopBar } from './components/header/TopBar';
 import { EditingModeSelector } from './components/header/EditingModeSelector';
 import { PublishModal } from './components/header/PublishModal';
+import { ConfirmHost } from './components/confirm/ConfirmHost';
 import { LeftSidebar } from './components/sidebar/LeftSidebar';
 import { CanvasArea } from './components/canvas/CanvasArea';
 import { RightInspector } from './components/inspector/RightInspector';
@@ -91,6 +92,7 @@ const BuilderWorkspace: React.FC<{ fullScreen?: boolean }> = ({ fullScreen = fal
 
       {/* Modals, Drawers & Overlays */}
       <PublishModal />
+      <ConfirmHost />
       {!HIDE_UNPUBLISHED && <DeveloperModeDrawer />}
 
       {/* Mobile bottom tab bar — only visible on small screens (hidden on lg+) */}

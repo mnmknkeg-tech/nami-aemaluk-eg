@@ -10,6 +10,7 @@ import {
   persistTemplateCandidateBeforeCommit,
 } from '../builderUtils';
 import { loadFullWebsiteTemplate, loadThemePreset } from '../../data/registry';
+import { confirmDialog } from '../../components/confirm/confirmStore';
 
 export interface WebsiteSwitcherDeps {
   builderShopId: string;
@@ -101,14 +102,14 @@ export const useWebsiteSwitcher = ({
           return true;
         }
         const hasUnsavedChanges = autosaveStatus !== 'saved';
-        if (
-          (hasWebsiteContentToReplace(websiteRef.current) || hasUnsavedChanges) &&
-          typeof window !== 'undefined' &&
-          !window.confirm(
-            `تطبيق قالب "${entry.displayName}" سيستبدل صفحات ومكونات ومحتوى مسودة موقعك الحالية.${hasUnsavedChanges ? ' لديك أيضًا تغييرات غير محفوظة ستُستبدل.' : ''} سيُحفظ التغيير كمسودة فقط ولن يُنشر. يمكنك التراجع عنه من سجل التراجع بعد التطبيق. هل تريد المتابعة؟`
-          )
-        ) {
-          return false;
+        if (hasWebsiteContentToReplace(websiteRef.current) || hasUnsavedChanges) {
+          const proceed = await confirmDialog({
+            title: `تطبيق قالب "${entry.displayName}"`,
+            message: `سيستبدل صفحات ومكونات ومحتوى مسودة موقعك الحالية.${hasUnsavedChanges ? ' لديك أيضًا تغييرات غير محفوظة ستُستبدل.' : ''} سيُحفظ التغيير كمسودة فقط ولن يُنشر. يمكنك التراجع عنه من سجل التراجع بعد التطبيق. هل تريد المتابعة؟`,
+            confirmLabel: 'تطبيق القالب',
+            danger: true,
+          });
+          if (!proceed) return false;
         }
 
         const startingRevision = websiteRevisionRef.current;
