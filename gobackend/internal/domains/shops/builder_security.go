@@ -209,39 +209,6 @@ func draftVersionMatches(serverVersion, clientVersion int64) bool {
 	return serverVersion == clientVersion
 }
 
-// rejectStaleReplay blocks draft saves whose content is byte-identical to an
-// older version while differing from the current draft — the signature of a
-// stale editor replaying old state with a fresh version stamp. A legitimate
-// unchanged save matches the CURRENT draft (not an older version) and passes.
-func rejectStaleReplay(ctx context.Context, tx pgx.Tx, shopID string, currentVersion int64, checksum string) error {
-	rows, err := tx.Query(ctx,
-		`SELECT version_number FROM builder_versions
-		 WHERE shop_id = $1 AND version_number < $2 AND checksum = $3
-		 ORDER BY version_number DESC LIMIT 1`,
-		shopID, currentVersion, checksum)
-	if err != nil {
-		return err
-	}
-	defer rows.Close()
-	var olderVersion int64
-	found := false
-	for rows.Next() {
-		if err := rows.Scan(&olderVersion); err != nil {
-			return err
-		}
-		found = true
-	}
-	if err := rows.Err(); err != nil {
-		return err
-	}
-	if found {
-		return errors.Conflict("stale_replay_rejected",
-			fmt.Sprintf("النسخة المرسلة مطابقة لإصدار أقدم (%d) والمسودة الحالية أحدث منها — المحرر يحمل نسخة قديمة؛ حدّث صفحة المحرر ثم أعد التطبيق.", olderVersion))
-	}
-	return nil
-}
-
-
 // ---------------------------------------------------------------------------
 // builder_config merge — onboarding data protection
 //
@@ -341,13 +308,15 @@ func (s *BuilderService) SaveDraftVersion(
 		return nil, currentVersion, checksum, errors.Conflict("version_conflict",
 			fmt.Sprintf("المسودة الحالية إصدارها (%d)، بينما يستند التعديل إلى الإصدار (%d).", currentVersion, clientVersion))
 	}
-	// Defense in depth: a client that lost track of the server state (a stale
-	// editor tab re-syncing only the version number) can submit a byte-identical
-	// copy of an OLDER version stamped with the current version number. That
-	// silently reverts newer work (MCP edits, another device). Reject it.
-	if err := rejectStaleReplay(ctx, tx, shopID, currentVersion, checksum); err != nil {
-		return nil, currentVersion, checksum, err
-	}
+	// NOTE: a former rejectStaleReplay guard (payload byte-identical to an
+	// older version → 409) was removed: publishing inserts a version carrying
+	// the CURRENT draft's exact bytes under a higher version number, so after
+	// any publish every unchanged save — and every save that reverted to
+	// earlier content by deleting nodes — matched an older checksum and was
+	// rejected with 409 forever, with no escape for the merchant. The exact
+	// version match above already blocks genuinely stale editors (their
+	// clientVersion lags the server), and an accidental overwrite stays
+	// recoverable through the version history and rollback.
 	newVersion := currentVersion + 1
 	versionID := uuid.New()
 	_, err = tx.Exec(ctx, `INSERT INTO builder_versions
