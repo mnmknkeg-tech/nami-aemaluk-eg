@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useCallback, useEffect, useState } from 'react';
-import { Copy, KeyRound, Link2, Loader2, Plus, RefreshCw, ShieldCheck, Trash2, Check } from 'lucide-react';
+import { Copy, KeyRound, Link2, Loader2, Plus, RefreshCw, ShieldCheck, Trash2 } from 'lucide-react';
 import { apiRequest } from '@/lib/auth';
 import { useToast } from '../ToastProvider';
 
