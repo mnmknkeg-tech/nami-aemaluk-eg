@@ -25,6 +25,7 @@ function toExpiry(value: unknown): number {
 export function AuthSessionKeeper() {
   useEffect(() => {
     let timer: ReturnType<typeof setTimeout> | null = null;
+    let scheduledExpiry = 0;
     let stopped = false;
 
     const clearTimer = () => {
@@ -37,10 +38,20 @@ export function AuthSessionKeeper() {
     const schedule = (rawExpiry?: unknown) => {
       clearTimer();
       const expiry = toExpiry(rawExpiry) || Date.now() + FALLBACK_ACCESS_LIFETIME_MS;
+      scheduledExpiry = expiry;
       const delay = Math.max(1_000, expiry - REFRESH_LEAD_MS - Date.now());
       timer = setTimeout(() => {
         timer = null;
-        void refreshAccessToken();
+        void refreshAccessToken().then((token) => {
+          // Retry transient network/5xx failures without signing the customer
+          // out. Definitive auth failures clear the active marker in the API.
+          if (!token && isSessionActive() && !stopped) {
+            timer = setTimeout(() => {
+              timer = null;
+              void refreshAccessToken();
+            }, 30_000);
+          }
+        });
       }, delay);
     };
 
@@ -52,8 +63,10 @@ export function AuthSessionKeeper() {
     const renewIfNeeded = () => {
       if (stopped || !isSessionActive()) return;
       // If the page slept through the refresh window, renew immediately.
-      // Otherwise the existing timer remains armed.
-      if (timer === null) {
+      if (!scheduledExpiry || Date.now() >= scheduledExpiry - REFRESH_LEAD_MS) {
+        if (timer !== null) clearTimeout(timer);
+        timer = null;
+        scheduledExpiry = 0;
         void refreshAccessToken();
       }
     };
