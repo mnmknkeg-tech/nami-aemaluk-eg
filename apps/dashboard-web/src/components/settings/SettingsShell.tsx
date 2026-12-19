@@ -16,7 +16,6 @@ import OrdersSettingsTab from './tabs/OrdersSettingsTab';
 import PosSettingsTab from './tabs/PosSettingsTab';
 import ModulesTab from './tabs/ModulesTab';
 import AppsTab from './tabs/AppsTab';
-import MerchantConnectionsTab from './tabs/MerchantConnectionsTab';
 import ReceiptThemeTab from './tabs/ReceiptThemeTab';
 import PaymentsTab from './tabs/PaymentsTab';
 import SocialMediaTab from './tabs/SocialMediaTab';
@@ -40,7 +39,6 @@ type SettingsTab =
   | 'app_settings'
   | 'modules'
   | 'apps'
-  | 'connections'
   | 'receipt_theme'
   | 'payments'
   | 'notifications'
@@ -98,7 +96,6 @@ const ALLOWED_TABS = new Set<SettingsTab>([
   'social_media',
   'modules',
   'apps',
-  'connections',
 ]);
 
 interface SettingsShellProps {
@@ -278,8 +275,6 @@ export default function SettingsShell({ shop, onSaved }: SettingsShellProps) {
         return <ModulesTab shop={shop} onSaved={onSaved} />;
       case 'apps':
         return <AppsTab shop={shop} onSaved={onSaved} />;
-      case 'connections':
-        return <MerchantConnectionsTab />;
       case 'receipt_theme':
         return <ReceiptThemeTab shop={shop} />;
       case 'payments':
