@@ -445,7 +445,9 @@ function LoyaltyProgramsContent() {
         method: 'POST',
         body: JSON.stringify({ customerId, cardId, delta }),
       });
-      const count = Number(res?.data?.stamps);
+      // apiRequest بيفك الاستجابة للـ POST: بيرجّع body.data مباشرة —
+      // فالعدد بييجي على res.stamps مش res.data.stamps.
+      const count = Number(res?.stamps ?? res?.data?.stamps);
       if (!Number.isFinite(count)) throw new Error('استجابة غير متوقعة من السيرفر');
       applyStampCount(customerId, cardId, count);
       return count;
