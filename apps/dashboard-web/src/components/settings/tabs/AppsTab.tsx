@@ -17,6 +17,7 @@ import {
   Blocks,
   Camera,
   ExternalLink,
+  Gift,
 } from 'lucide-react';
 import { useToast } from '../ToastProvider';
 import { apiRequest } from '@/lib/auth';
@@ -65,6 +66,8 @@ export default function AppsTab({ shop, onSaved }: AppsTabProps) {
         return Blocks;
       case 'madar':
         return Camera;
+      case 'loyalty':
+        return Gift;
       case 'image-editor':
         return Image;
       case 'voice-ordering':
@@ -82,6 +85,8 @@ export default function AppsTab({ shop, onSaved }: AppsTabProps) {
         return 'from-violet-50 to-indigo-100 text-violet-600';
       case 'madar':
         return 'from-orange-50 to-amber-100 text-orange-600';
+      case 'loyalty':
+        return 'from-rose-50 to-amber-100 text-rose-600';
       case 'image-editor':
         return 'from-purple-50 to-pink-100 text-purple-500';
       case 'voice-ordering':

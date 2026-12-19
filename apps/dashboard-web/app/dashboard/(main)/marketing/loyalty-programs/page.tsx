@@ -10,7 +10,7 @@
  * - GET /shops/:shopId/customers
  */
 import React, { useState, useEffect, useCallback, useMemo, Suspense } from 'react';
-import { Plus, Download, RefreshCw, CheckCircle2, Ticket } from 'lucide-react';
+import { Plus, Download, RefreshCw, CheckCircle2, Ticket, Gift, Loader2 } from 'lucide-react';
 import { apiRequest } from '@/lib/auth';
 import { useDebouncedValue } from '@/lib/useDebouncedValue';
 import { useSearchParams } from 'next/navigation';
@@ -63,6 +63,12 @@ function LoyaltyProgramsContent() {
   const [loading, setLoading] = useState(true);
   const [savingSettings, setSavingSettings] = useState(false);
   const [saveMessage, setSaveMessage] = useState('');
+
+  // بوابة سوق التطبيقات: «الولاء والنقاط» أصبح تطبيقًا — لازم يكون مثبتًا
+  // ومفعلًا حتى تظهر صفحة إدارة البرنامج. المتاجر القديمة المتصلة بالولاء
+  // ثُبّت لها التطبيق تلقائيًا (ميجريشن 000114) فلا تتأثر.
+  const [appGate, setAppGate] = useState<'checking' | 'ok' | 'locked'>('checking');
+  const [installingApp, setInstallingApp] = useState(false);
 
   // Settings State
   const [settings, setSettings] = useState<LoyaltySettings>({
@@ -260,6 +266,33 @@ function LoyaltyProgramsContent() {
   useEffect(() => {
     loadShopData();
   }, [loadShopData]);
+
+  // فحص حالة تطبيق الولاء في سوق التطبيقات — فشل الفحص يفتح الصفحة
+  // (fail-open) حتى لا يمنع خطأ مؤقت في الـ API التجار من إدارة برامجهم.
+  useEffect(() => {
+    apiRequest('/apps/me')
+      .then((rows: any[]) => {
+        const row = (Array.isArray(rows) ? rows : []).find(
+          (r) => r?.appKey === 'loyalty' && r?.status === 'INSTALLED'
+        );
+        setAppGate(row?.isActive ? 'ok' : 'locked');
+      })
+      .catch(() => setAppGate('ok'));
+  }, []);
+
+  // تثبيت تطبيق الولاء من البوابة نفسها — التثبيت يفعّل البرنامج تلقائيًا
+  // في الباكند (loyalty_settings.enabled = true) فبدون أي خطوة ثانية.
+  const handleInstallLoyaltyApp = async () => {
+    setInstallingApp(true);
+    try {
+      await apiRequest('/apps/loyalty/install', { method: 'POST' });
+      setAppGate('ok');
+    } catch (e: any) {
+      setSaveMessage(e?.message || 'تعذر تثبيت التطبيق — جرب من سوق التطبيقات');
+    } finally {
+      setInstallingApp(false);
+    }
+  };
 
   // Save Settings to Backend
   const saveSettings = async (newSettings: LoyaltySettings) => {
@@ -636,6 +669,51 @@ function LoyaltyProgramsContent() {
     return (
       <InventoryPage title="برامج الولاء والمكافآت" subtitle="نظام الولاء">
         <InvLoading />
+      </InventoryPage>
+    );
+  }
+
+  if (appGate === 'checking') {
+    return (
+      <InventoryPage title="برامج الولاء والمكافآت" subtitle="نظام الولاء">
+        <div className="py-20 flex flex-col items-center justify-center gap-4">
+          <Loader2 className="animate-spin text-cyan-500 w-10 h-10" />
+          <p className="font-semibold text-slate-500">جاري التحميل...</p>
+        </div>
+      </InventoryPage>
+    );
+  }
+
+  if (appGate === 'locked') {
+    return (
+      <InventoryPage title="برامج الولاء والمكافآت" subtitle="نظام الولاء">
+        <div className="max-w-xl mx-auto py-16 px-4 text-center">
+          <div className="w-16 h-16 mx-auto rounded-2xl bg-gradient-to-br from-rose-50 to-amber-100 flex items-center justify-center mb-5">
+            <Gift className="w-8 h-8 text-rose-600" />
+          </div>
+          <h2 className="text-xl font-bold text-slate-900 mb-3">فعّل تطبيق «الولاء والنقاط»</h2>
+          <p className="text-sm text-slate-500 leading-relaxed font-semibold mb-2">
+            نظام النقاط وبطاقات الختم أصبح تطبيقًا في سوق التطبيقات — ثبّته الآن ليُضاف فورًا في قسم
+            التسويق ويبدأ العمل مع عملائك: نقاط مع كل طلب، بطاقات ختم رقمية تظهر في تطبيق العميل،
+            ومكافآت يستبدلها العميل بنفسه.
+          </p>
+          <p className="text-xs text-slate-400 font-semibold mb-6">
+            ستجد التطبيق أيضًا في: الإعدادات ← سوق التطبيقات
+          </p>
+          <button
+            onClick={handleInstallLoyaltyApp}
+            disabled={installingApp}
+            className="inline-flex items-center justify-center gap-2 px-8 py-3.5 rounded-xl bg-[#00E5FF] text-slate-900 font-bold hover:bg-[#00B8CC] transition-all disabled:opacity-50"
+          >
+            {installingApp ? (
+              <Loader2 className="w-5 h-5 animate-spin" />
+            ) : (
+              <Download className="w-5 h-5" />
+            )}
+            {installingApp ? 'جاري التثبيت...' : 'تثبيت وتفعيل الآن'}
+          </button>
+          {saveMessage && <p className="text-xs text-red-500 font-semibold mt-4">{saveMessage}</p>}
+        </div>
       </InventoryPage>
     );
   }

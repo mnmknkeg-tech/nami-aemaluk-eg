@@ -120,6 +120,20 @@ func (r *Repository) UpsertShopApp(ctx context.Context, shopID, appID string) (*
 	return &sa, nil
 }
 
+// SetLoyaltyEnabled يربط حالة تطبيق الولاء بمفتاح البرنامج في المتجر:
+// التثبيت/التفعيل يشغل loyalty_settings.enabled والإزالة/التعطيل يوقفه —
+// بدون المساس بباقي الإعدادات (معدل الكسب، الحد الأدنى، القواعد).
+func (r *Repository) SetLoyaltyEnabled(ctx context.Context, shopID string, enabled bool) error {
+	_, err := r.pool.Exec(ctx, `
+		INSERT INTO loyalty_settings (shop_id, enabled, updated_at)
+		VALUES ($1, $2, NOW())
+		ON CONFLICT (shop_id) DO UPDATE
+			SET enabled = EXCLUDED.enabled, updated_at = NOW()`,
+		shopID, enabled,
+	)
+	return err
+}
+
 // FindShopApp returns a shop app by shop and app ID.
 func (r *Repository) FindShopApp(ctx context.Context, shopID, appID string) (*ShopApp, error) {
 	row := r.pool.QueryRow(ctx, `

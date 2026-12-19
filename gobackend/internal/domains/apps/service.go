@@ -81,6 +81,11 @@ func (s *Service) Install(ctx context.Context, shopID, appKey string) (*ShopAppR
 	sa.AppKey = app.Key
 	sa.AppName = app.Name
 	sa.AppVersion = app.Version
+	// تطبيق الولاء: التثبيت نفسه يفعّل البرنامج فورًا — «ينضاف في التسويق»
+	// من غير أي إعداد إضافي (أفضل جهد؛ فشل الإعدادات لا يفشل التثبيت).
+	if app.Key == "loyalty" {
+		_ = s.repo.SetLoyaltyEnabled(ctx, shopID, true)
+	}
 	resp := shapeShopApp(*sa)
 	return &resp, nil
 }
@@ -114,6 +119,10 @@ func (s *Service) Uninstall(ctx context.Context, shopID, appKey string) (*Instal
 
 	if err := s.repo.UninstallShopApp(ctx, existing.ID); err != nil {
 		return nil, err
+	}
+	// إزالة تطبيق الولاء توقف البرنامج (النقاط والسجلات تبقى محفوظة).
+	if app.Key == "loyalty" {
+		_ = s.repo.SetLoyaltyEnabled(ctx, shopID, false)
 	}
 	ok := true
 	return &InstallResponse{OK: true, Uninstalled: &ok}, nil
@@ -151,6 +160,10 @@ func (s *Service) SetActive(ctx context.Context, shopID, appKey string, active b
 	updated, err := s.repo.SetActive(ctx, existing.ID, active)
 	if err != nil {
 		return nil, err
+	}
+	// تفعيل/تعطيل تطبيق الولاء = تشغيل/إيقاف برنامج النقاط للمتجر.
+	if app.Key == "loyalty" {
+		_ = s.repo.SetLoyaltyEnabled(ctx, shopID, active)
 	}
 	updated.AppKey = app.Key
 	updated.AppName = app.Name
