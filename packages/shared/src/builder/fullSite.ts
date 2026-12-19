@@ -64,9 +64,29 @@ export function extractCodeTitle(code: string): string | null {
 export function unwrapFullSiteBody(code: string): string {
   let value = String(code || '');
   const bodyMatch = value.match(/<body[^>]*>([\s\S]*)<\/body>/i);
-  if (bodyMatch) value = bodyMatch[1];
-  else value = value.replace(/<!DOCTYPE[^>]*>/i, '');
+  if (bodyMatch) {
+    value = bodyMatch[1];
+  } else {
+    value = value.replace(/<!DOCTYPE[^>]*>/i, '');
+    // Document shell WITHOUT explicit <body> tags: the head content rides in
+    // the wrapper's own <head> (see merchantHeadInner) — strip the document
+    // wrappers so nothing nests inside the wrapper's body.
+    value = value.replace(/<head[^>]*>[\s\S]*?<\/head>/i, '');
+    value = value.replace(/<\/?\s*(?:html|head|body)\b[^>]*>/gi, '');
+  }
   return value.trim();
+}
+
+/**
+ * The merchant's own <head> content when the pasted code is a full document:
+ * styles, font links, meta — everything their site needs to look right. Their
+ * <title> is excluded (the wrapper already carries it via extractCodeTitle).
+ * Body-level snippets return '' and nothing is injected.
+ */
+function merchantHeadInner(code: string): string {
+  const match = String(code || '').match(/<head[^>]*>([\s\S]*?)<\/head>/i);
+  if (!match) return '';
+  return match[1].replace(/<title[^>]*>[\s\S]*?<\/title>/gi, '');
 }
 
 function escapeHtml(value: string): string {
@@ -167,12 +187,19 @@ export function buildFullSiteDocument(
     ? `<script>${RAY_CONTENT_HEIGHT_JS}${buildHeightReporterJs(options.reportHeightId, { intervalMs: 1500 })}</script>\n`
     : '';
   const injections = `\n${runtime}<script id="ray-site-runtime">${FULL_SITE_RUNTIME_JS}</script>\n${editorScript}${heightScript}`;
+  // The merchant's own head (styles/fonts/meta) RIDES IN THE WRAPPER HEAD —
+  // dropping it rendered full documents unstyled (the raw-browser look the
+  // merchant reported after their first successful visual edit moved the
+  // site into an auto-unified node). Their <title> is stripped to avoid a
+  // duplicate; ours (extractCodeTitle) already carries the same value.
+  const merchantHead = merchantHeadInner(code);
+  const merchantHeadBlock = merchantHead.trim() ? `\n  ${merchantHead.trim()}` : '';
   return `<!DOCTYPE html>
 <html lang="ar" dir="rtl">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  ${options?.transparentBody ? '<style>html,body{background:transparent;}</style>' : ''}
+  ${options?.transparentBody ? '<style>html,body{background:transparent;}</style>' : ''}${merchantHeadBlock}
   <title>${title}</title>${canonical}
 </head>
 <body>
