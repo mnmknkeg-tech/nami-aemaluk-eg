@@ -533,7 +533,10 @@ func (h *BuilderHandler) MerchantMCPHTTP(c *fiber.Ctx) error {
 		})
 	}
 	credential, err := h.service.ResolveMerchantMCPCredential(c.UserContext(), raw)
-	if err != nil || credential.ShopID == "" {
+	if err != nil {
+		return err
+	}
+	if credential.ShopID == "" {
 		return c.Status(fiber.StatusUnauthorized).JSON(fiber.Map{
 			"success": false, "error": "mcp_token_invalid",
 		})
