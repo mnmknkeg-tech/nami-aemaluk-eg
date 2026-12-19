@@ -28,8 +28,19 @@ interface MyLoyaltyCard {
   minRedeemPoints: number;
   /** أختام كروت الختم من اللوحة: cardId → عدد الأختام */
   stamps?: Record<string, number>;
+  /** كروت الختم الحقيقية كما ضبطها التاجر في اللوحة (من إعدادات الولاء). */
+  cards?: StampCardDef[];
   updatedAt: string;
 }
+
+type StampCardDef = {
+  id: string;
+  title: string;
+  totalStamps: number;
+  rewardText?: string;
+  minSpendPerStamp?: number;
+  color?: string;
+};
 
 interface LedgerEntry {
   id: string;
@@ -39,8 +50,9 @@ interface LedgerEntry {
   createdAt: string;
 }
 
-/** تعريفات كروت الختم — نفس معرفات ونسخة اللوحة (DEFAULT_CARDS) عشان
- * الأختام اللي بيحطها التاجر تظهر على البطاقة في التطبيق زي ما هي. */
+/** تعريفات كروت الختم الاحتياطية — نفس معرفات ونسخة اللوحة (DEFAULT_CARDS).
+ * الأهم: كل بطاقة متجر بتجي من /me/loyalty معايا كروت التاجر الحقيقية
+ * (card.cards) — بنستخدمها أولًا، والثابتة دي احتياط للبطاقات القديمة. */
 const STAMP_CARDS: {
   id: string;
   title: string;
@@ -214,7 +226,9 @@ function LoyaltyWallet() {
       {cards.map((card) => {
         const isOpen = expanded === card.shopId;
         const isFocused = focusShop === card.shopId;
-        const hasStampCards = STAMP_CARDS.some((def) => (card.stamps?.[def.id] || 0) > 0);
+        const stampDefs =
+          Array.isArray(card.cards) && card.cards.length > 0 ? card.cards : STAMP_CARDS;
+        const hasStampCards = stampDefs.some((def) => (card.stamps?.[def.id] || 0) > 0);
         return (
           <div
             key={card.customerId}
@@ -297,52 +311,57 @@ function LoyaltyWallet() {
             <div className="bg-white dark:bg-slate-800 border-t border-slate-100 dark:border-slate-700">
               {isOpen && hasStampCards && (
                 <div className="px-5 pt-4 space-y-3">
-                  {STAMP_CARDS.filter((def) => (card.stamps?.[def.id] || 0) > 0).map((def) => {
-                    const count = card.stamps![def.id];
-                    const done = count >= def.totalStamps;
-                    return (
-                      <div
-                        key={def.id}
-                        className="p-4 bg-slate-50 dark:bg-slate-900 rounded-xl border border-slate-100 dark:border-slate-700"
-                      >
-                        <div className="flex items-center justify-between mb-3">
-                          <div className="flex items-center gap-2">
-                            <Stamp
-                              className={`w-4 h-4 ${done ? 'text-emerald-500' : 'text-amber-500'}`}
-                            />
-                            <span className="text-sm font-black text-slate-900 dark:text-white">
-                              {def.title}
+                  {stampDefs
+                    .filter((def) => (card.stamps?.[def.id] || 0) > 0)
+                    .map((def) => {
+                      const count = card.stamps![def.id];
+                      const done = count >= def.totalStamps;
+                      return (
+                        <div
+                          key={def.id}
+                          className="p-4 bg-slate-50 dark:bg-slate-900 rounded-xl border border-slate-100 dark:border-slate-700"
+                        >
+                          <div className="flex items-center justify-between mb-3">
+                            <div className="flex items-center gap-2">
+                              <Stamp
+                                className={`w-4 h-4 ${done ? 'text-emerald-500' : 'text-amber-500'}`}
+                              />
+                              <span className="text-sm font-black text-slate-900 dark:text-white">
+                                {def.title}
+                              </span>
+                            </div>
+                            <span
+                              className={`text-[11px] font-black rounded-full px-2.5 py-1 ${done ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-900/40 dark:text-emerald-400' : 'bg-amber-100 text-amber-700 dark:bg-amber-900/40 dark:text-amber-400'}`}
+                            >
+                              {done
+                                ? 'مكتمل — استبدل مكافأتك!'
+                                : `${count.toLocaleString('ar-EG')} من ${def.totalStamps}`}
                             </span>
                           </div>
-                          <span
-                            className={`text-[11px] font-black rounded-full px-2.5 py-1 ${done ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-900/40 dark:text-emerald-400' : 'bg-amber-100 text-amber-700 dark:bg-amber-900/40 dark:text-amber-400'}`}
-                          >
-                            {done
-                              ? 'مكتمل — استبدل مكافأتك!'
-                              : `${count.toLocaleString('ar-EG')} من ${def.totalStamps}`}
-                          </span>
+                          {/* ختم به ختم — filled بحسب عدّاد التاجر من اللوحة */}
+                          <div className="flex flex-wrap gap-1.5 mb-2.5">
+                            {Array.from({ length: def.totalStamps }).map((_, i) => (
+                              <span
+                                key={i}
+                                className={`w-6 h-6 rounded-full border-2 flex items-center justify-center text-[10px] font-black ${
+                                  i < count
+                                    ? `${def.color?.startsWith('bg-') ? def.color : 'bg-amber-500'} border-transparent text-white`
+                                    : 'border-dashed border-slate-300 dark:border-slate-600 text-slate-300 dark:text-slate-600'
+                                }`}
+                              >
+                                {i < count ? '✓' : i + 1}
+                              </span>
+                            ))}
+                          </div>
+                          <div className="text-[11px] font-bold text-slate-500 dark:text-slate-400">
+                            المكافأة: {def.rewardText || 'هدية من المتجر'}
+                            {def.minSpendPerStamp
+                              ? ` • كل ختم بـ ${def.minSpendPerStamp} ج.م شراء`
+                              : ''}
+                          </div>
                         </div>
-                        {/* ختم به ختم — filled بحسب عدّاد التاجر من اللوحة */}
-                        <div className="flex flex-wrap gap-1.5 mb-2.5">
-                          {Array.from({ length: def.totalStamps }).map((_, i) => (
-                            <span
-                              key={i}
-                              className={`w-6 h-6 rounded-full border-2 flex items-center justify-center text-[10px] font-black ${
-                                i < count
-                                  ? `${def.color} border-transparent text-white`
-                                  : 'border-dashed border-slate-300 dark:border-slate-600 text-slate-300 dark:text-slate-600'
-                              }`}
-                            >
-                              {i < count ? '✓' : i + 1}
-                            </span>
-                          ))}
-                        </div>
-                        <div className="text-[11px] font-bold text-slate-500 dark:text-slate-400">
-                          المكافأة: {def.rewardText} • كل ختم بـ {def.minSpendPerStamp} ج.م شراء
-                        </div>
-                      </div>
-                    );
-                  })}
+                      );
+                    })}
                 </div>
               )}
               <button

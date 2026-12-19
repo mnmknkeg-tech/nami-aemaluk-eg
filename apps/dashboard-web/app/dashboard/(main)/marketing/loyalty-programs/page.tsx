@@ -191,6 +191,7 @@ function LoyaltyProgramsContent() {
           redeemValuePer100: Number(raw.rules?.redeemValuePer100 || 10),
           pointsExpiryMonths: Number(raw.rules?.pointsExpiryMonths || 12),
           rules: {
+            ...raw.rules,
             pointsEnabled: ptsEn,
             cardsEnabled: crdEn,
             cards:
@@ -208,7 +209,6 @@ function LoyaltyProgramsContent() {
                 : DEFAULT_REWARDS,
             earnOnReview: Number(raw.rules?.earnOnReview || 20),
             earnOnBirthday: Number(raw.rules?.earnOnBirthday || 100),
-            ...raw.rules,
           },
         });
       }
@@ -418,21 +418,45 @@ function LoyaltyProgramsContent() {
     await saveSettings(updatedSettings);
   };
 
+  // الختم الرسمي: كل إضافة/خصم يمر عبر POST /loyalty/stamps — السيرفر
+  // يكتب العدد ذريًا في القاعدة ويرجع القيمة المحفوظة فعلًا، فالختم
+  // يبقى موجودًا بعد أي ريفرش ولا يضيع مع أي حفظ إعدادات آخر.
+  const stampOnServer = async (
+    customerId: string,
+    cardId: string,
+    delta: number
+  ): Promise<number | null> => {
+    if (!shopId) return null;
+    try {
+      const res = await apiRequest(`/shops/${shopId}/loyalty/stamps`, {
+        method: 'POST',
+        body: JSON.stringify({ customerId, cardId, delta }),
+      });
+      const count = Number(res?.data?.stamps);
+      if (!Number.isFinite(count)) return null;
+      applyStampCount(customerId, cardId, count);
+      return count;
+    } catch (e: any) {
+      setSaveMessage('تعذر تسجيل الختم: ' + (e?.message || 'حدث خطأ'));
+      setTimeout(() => setSaveMessage(''), 4000);
+      return null;
+    }
+  };
+
+  const applyStampCount = (customerId: string, cardId: string, count: number) => {
+    setSettings((prev) => {
+      const currentStamps = { ...(prev.rules.customerCardStamps || {}) };
+      const custCard = { ...(currentStamps[customerId] || {}) };
+      custCard[cardId] = Math.max(0, count);
+      currentStamps[customerId] = custCard;
+      return { ...prev, rules: { ...prev.rules, customerCardStamps: currentStamps } };
+    });
+  };
+
   const handleAddStampToCustomer = async () => {
     if (!selectedCardForStamp || !stampCustomerId) return;
-    const currentStamps = { ...(settings.rules.customerCardStamps || {}) };
-    const custCard = { ...(currentStamps[stampCustomerId] || {}) };
-    const curCount = custCard[selectedCardForStamp.id] || 0;
-    const newCount = curCount + 1;
-    custCard[selectedCardForStamp.id] = newCount;
-    currentStamps[stampCustomerId] = custCard;
-
-    const updatedSettings = {
-      ...settings,
-      rules: { ...settings.rules, customerCardStamps: currentStamps },
-    };
-    setSettings(updatedSettings);
-    await saveSettings(updatedSettings);
+    const newCount = await stampOnServer(stampCustomerId, selectedCardForStamp.id, 1);
+    if (newCount === null) return;
 
     const custObj = customers.find((c) => c.id === stampCustomerId);
     if (newCount >= selectedCardForStamp.totalStamps) {
@@ -441,7 +465,7 @@ function LoyaltyProgramsContent() {
       );
     } else {
       setStampSuccessMsg(
-        `تم منح الختم بنجاح! رصيد العميل الحالي: (${newCount}/${selectedCardForStamp.totalStamps}) أختام.`
+        `تم منح الختم وتم حفظه فعلًا! رصيد العميل الحالي: (${newCount}/${selectedCardForStamp.totalStamps}) أختام.`
       );
     }
     setTimeout(() => {
@@ -453,19 +477,8 @@ function LoyaltyProgramsContent() {
   const handleQuickStamp = async (customerId: string, cardId: string) => {
     const card = cardsList.find((c) => c.id === cardId);
     if (!card) return;
-    const currentStamps = { ...(settings.rules.customerCardStamps || {}) };
-    const custCard = { ...(currentStamps[customerId] || {}) };
-    const curCount = custCard[cardId] || 0;
-    const newCount = curCount + 1;
-    custCard[cardId] = newCount;
-    currentStamps[customerId] = custCard;
-
-    const updatedSettings = {
-      ...settings,
-      rules: { ...settings.rules, customerCardStamps: currentStamps },
-    };
-    setSettings(updatedSettings);
-    await saveSettings(updatedSettings);
+    const newCount = await stampOnServer(customerId, cardId, 1);
+    if (newCount === null) return;
 
     const custObj = customers.find((c) => c.id === customerId);
     if (newCount >= card.totalStamps) {
@@ -474,28 +487,18 @@ function LoyaltyProgramsContent() {
       );
     } else {
       setSaveMessage(
-        `تم إضافة ختم للعميل ${custObj?.name || ''} على كارت ${card.title} (${newCount}/${card.totalStamps})`
+        `تم حفظ الختم فعلًا للعميل ${custObj?.name || ''} على كارت ${card.title} (${newCount}/${card.totalStamps})`
       );
     }
     setTimeout(() => setSaveMessage(''), 3500);
   };
 
   const handleQuickDeductStamp = async (customerId: string, cardId: string) => {
-    const currentStamps = { ...(settings.rules.customerCardStamps || {}) };
-    const custCard = { ...(currentStamps[customerId] || {}) };
-    const curCount = custCard[cardId] || 0;
+    const curCount = (settings.rules.customerCardStamps || {})[customerId]?.[cardId] || 0;
     if (curCount <= 0) return;
-    const newCount = curCount - 1;
-    custCard[cardId] = newCount;
-    currentStamps[customerId] = custCard;
-
-    const updatedSettings = {
-      ...settings,
-      rules: { ...settings.rules, customerCardStamps: currentStamps },
-    };
-    setSettings(updatedSettings);
-    await saveSettings(updatedSettings);
-    setSaveMessage('تم خصم ختم من الكارت');
+    const newCount = await stampOnServer(customerId, cardId, -1);
+    if (newCount === null) return;
+    setSaveMessage('تم خصم ختم من الكارت وحفظه فعلًا');
     setTimeout(() => setSaveMessage(''), 2000);
   };
 

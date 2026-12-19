@@ -458,6 +458,43 @@ func (r *Repository) SaveLoyaltySettings(ctx context.Context, s *LoyaltySettings
 	return err
 }
 
+// StampCustomerCard يسجل ختم العميل على كارت ختم داخل
+// loyalty_settings.rules.customerCardStamps — تحديث ذري على مسار jsonb
+// مباشرة في القاعدة (مش قراءة-تعديل-كتابة من التطبيق)، فالأختام الحقيقية
+// بتفضل محفوظة مهما تعددت الأجهزة أو تعارضت الحفظ مع إعدادات تانية.
+// delta موجب يضيف ختم وسالب يشيله، والعدد لا ينزل تحت الصفر.
+// بيرجع العدد الجديد بعد التحديث.
+func (r *Repository) StampCustomerCard(ctx context.Context, shopID, customerID, cardID string, delta int) (int, error) {
+	// تأكد أن صف الإعدادات موجود (متجر أول مرة يختم قبل ما يفتح الإعدادات).
+	if _, err := r.pool.Exec(ctx,
+		`INSERT INTO loyalty_settings (shop_id) VALUES ($1) ON CONFLICT (shop_id) DO NOTHING`,
+		shopID,
+	); err != nil {
+		return 0, err
+	}
+	var count int
+	err := r.pool.QueryRow(ctx, `
+		UPDATE loyalty_settings SET
+			rules = jsonb_set(
+				COALESCE(rules, '{}'::jsonb),
+				'{customerCardStamps}',
+				COALESCE(rules->'customerCardStamps', '{}'::jsonb)
+					|| jsonb_build_object($2::text,
+						COALESCE(rules->'customerCardStamps'->$2::text, '{}'::jsonb)
+							|| jsonb_build_object($3::text,
+								GREATEST(0, COALESCE((rules->'customerCardStamps'->$2::text->$3::text)::int, 0) + $4)))
+			),
+			updated_at = NOW()
+		WHERE shop_id = $1
+		RETURNING (rules->'customerCardStamps'->$2::text->$3::text)::int`,
+		shopID, customerID, cardID, delta,
+	).Scan(&count)
+	if err != nil {
+		return 0, err
+	}
+	return count, nil
+}
+
 // AddLoyaltyEntry — كل حركة نقاط تُسجّل في السجل (ممنوع تعديل الرصيد مباشرة).
 func (r *Repository) AddLoyaltyEntry(ctx context.Context, shopID, customerID string, delta int, reason, refID, staffName string) (int, error) {
 	var balance int

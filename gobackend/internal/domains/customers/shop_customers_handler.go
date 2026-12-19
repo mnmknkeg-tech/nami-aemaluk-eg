@@ -32,6 +32,7 @@ func (h *Handler) RegisterShopCustomerRoutes(app fiber.Router) {
 	loyalty.Put("/settings", middleware.RequireAuth(h.config, h.config.Auth.Issuer, h.config.Auth.Audience), h.SaveLoyaltySettingsHandler)
 	loyalty.Get("/ledger", middleware.RequireAuth(h.config, h.config.Auth.Issuer, h.config.Auth.Audience), h.ListLoyaltyLedgerHandler)
 	loyalty.Post("/adjust", middleware.RequireAuth(h.config, h.config.Auth.Issuer, h.config.Auth.Audience), h.AdjustLoyaltyHandler)
+	loyalty.Post("/stamps", middleware.RequireAuth(h.config, h.config.Auth.Issuer, h.config.Auth.Audience), h.StampCardHandler)
 
 	// Public loyalty card view for digital wallet page (unauthenticated)
 	app.Get("/public/shops/:shopId/loyalty/card-data", h.GetPublicLoyaltyCardHandler)
@@ -418,6 +419,42 @@ func (h *Handler) AdjustLoyaltyHandler(c *fiber.Ctx) error {
 		return c.Status(fiber.StatusInternalServerError).JSON(fiber.Map{"success": false, "error": "فشل تسجيل حركة النقاط"})
 	}
 	return c.JSON(fiber.Map{"success": true, "data": fiber.Map{"balance": balance}})
+}
+
+// StampCardHandler — الختم الرسمي: يكتب الأختام ذريًا في القاعدة
+// (rules.customerCardStamps) من غير المرور بحفظ الإعدادات الكامل،
+// فمفيش أي احتمال إن ختم يضيع بسبب سباق حفظ أو إعدادات قديمة.
+func (h *Handler) StampCardHandler(c *fiber.Ctx) error {
+	shopID := c.Params("shopId")
+	if !h.shopScopeOK(c, shopID) {
+		if _, ok := middleware.AuthUserFromContext(c); !ok {
+			return unauthorized(c)
+		}
+		return forbidden(c)
+	}
+	var req struct {
+		CustomerID string `json:"customerId"`
+		CardID     string `json:"cardId"`
+		Delta      int    `json:"delta"`
+	}
+	if err := c.BodyParser(&req); err != nil {
+		return c.Status(fiber.StatusBadRequest).JSON(fiber.Map{"success": false, "error": "Invalid request body"})
+	}
+	if req.CustomerID == "" || req.CardID == "" || req.Delta == 0 {
+		return c.Status(fiber.StatusBadRequest).JSON(fiber.Map{"success": false, "error": "العميل والكارت وعدد الأختام مطلوبة"})
+	}
+	if req.Delta < -50 || req.Delta > 50 {
+		return c.Status(fiber.StatusBadRequest).JSON(fiber.Map{"success": false, "error": "عدد الأختام لكل عملية محدود (±50)"})
+	}
+	count, err := h.service.repo.StampCustomerCard(c.Context(), shopID, req.CustomerID, req.CardID, req.Delta)
+	if err != nil {
+		return c.Status(fiber.StatusInternalServerError).JSON(fiber.Map{"success": false, "error": "فشل تسجيل الختم"})
+	}
+	return c.JSON(fiber.Map{"success": true, "data": fiber.Map{
+		"customerId": req.CustomerID,
+		"cardId":     req.CardID,
+		"stamps":     count,
+	}})
 }
 
 // GetPublicLoyaltyCardHandler provides read-only card & balance information for digital wallet view

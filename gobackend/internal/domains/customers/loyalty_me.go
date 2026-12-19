@@ -16,19 +16,32 @@ import (
  * (customers.user_id، أو مطابقة الهاتف/الإيميل احتياطًا).
  * ============================================================ */
 
+// MyLoyaltyCardDef — تعريف كارت الختم كما ضبطه التاجر في اللوحة
+// (rules.cards): التطبيق يعرض كروت المتجر الحقيقية بدل أي تعريفات ثابتة.
+type MyLoyaltyCardDef struct {
+	ID               string `json:"id"`
+	Title            string `json:"title"`
+	Description      string `json:"description,omitempty"`
+	TotalStamps      int    `json:"totalStamps"`
+	RewardText       string `json:"rewardText,omitempty"`
+	MinSpendPerStamp int    `json:"minSpendPerStamp,omitempty"`
+	Color            string `json:"color,omitempty"`
+}
+
 // MyLoyaltyCard — بطاقة ولاء واحدة كما تظهر في محفظة التطبيق.
 type MyLoyaltyCard struct {
-	CustomerID        string         `json:"customerId"`
-	ShopID            string         `json:"shopId"`
-	ShopName          string         `json:"shopName"`
-	ShopSlug          string         `json:"shopSlug"`
-	ShopLogo          string         `json:"shopLogo"`
-	Points            int            `json:"points"`
-	LoyaltyEnabled    bool           `json:"loyaltyEnabled"`
-	PointsPerCurrency float64        `json:"pointsPerCurrency"`
-	MinRedeemPoints   int            `json:"minRedeemPoints"`
-	Stamps            map[string]int `json:"stamps,omitempty"`
-	UpdatedAt         string         `json:"updatedAt"`
+	CustomerID        string             `json:"customerId"`
+	ShopID            string             `json:"shopId"`
+	ShopName          string             `json:"shopName"`
+	ShopSlug          string             `json:"shopSlug"`
+	ShopLogo          string             `json:"shopLogo"`
+	Points            int                `json:"points"`
+	LoyaltyEnabled    bool               `json:"loyaltyEnabled"`
+	PointsPerCurrency float64            `json:"pointsPerCurrency"`
+	MinRedeemPoints   int                `json:"minRedeemPoints"`
+	Stamps            map[string]int     `json:"stamps,omitempty"`
+	Cards             []MyLoyaltyCardDef `json:"cards,omitempty"`
+	UpdatedAt         string             `json:"updatedAt"`
 }
 
 // stampRules — شكل customerCardStamps داخل loyalty_settings.rules:
@@ -131,6 +144,16 @@ func (r *Repository) MyLoyaltyCardsFor(ctx context.Context, refs []CustomerRef) 
 						card.Stamps[cardID] = count
 					}
 				}
+			}
+		}
+		// كروت الختم الحقيقية للمتجر — العميل يشوف نفس الكروت اللي ضبطها
+		// التاجر (العنوان، عدد الأختام، الهدية) مش نسخة ثابتة.
+		var cardDefs struct {
+			Cards []MyLoyaltyCardDef `json:"cards"`
+		}
+		if len(rulesRaw) > 0 {
+			if err := json.Unmarshal(rulesRaw, &cardDefs); err == nil {
+				card.Cards = cardDefs.Cards
 			}
 		}
 		// قاعدة العرض: نعرض البطاقة فقط لو برنامج النقاط مفعّل عندها،
