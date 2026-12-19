@@ -185,19 +185,24 @@ function silentRefresh(): Promise<RefreshOutcome> {
       const body = await res.json().catch(() => null);
       const accessToken: string | null =
         body?.data?.token?.accessToken || body?.token?.accessToken || null;
-      if (!accessToken) return { token: null, definitive: false };
 
-      // SessionResponse shape: { user, authenticated, expiresAt } — the
-      // deadline sits directly under data (older token-envelope shapes kept
-      // for compatibility). Without it noteAuthSuccess never arms the
-      // proactive scheduler and every renewal after the first one falls
-      // back to reactive 401s — the "random logout" behavior.
+      // Cookie-first SessionResponse intentionally contains no token:
+      // { user, authenticated, expiresAt }. The backend has already rotated
+      // the HttpOnly cookies on this successful response, so absence of a
+      // JS-readable token is NOT a refresh failure.
       const expiresAt =
         body?.data?.token?.expiresAt ||
         body?.token?.expiresAt ||
         body?.data?.expiresAt ||
         body?.expiresAt ||
         null;
+      const cookieSessionRenewed =
+        body?.data?.authenticated === true ||
+        body?.authenticated === true ||
+        Boolean(expiresAt);
+      if (!accessToken && !cookieSessionRenewed) {
+        return { token: null, definitive: false };
+      }
       noteAuthSuccess(expiresAt);
       // Cookies are now the source of truth — retire the one-way bridge
       // token that /auth/callback may have planted in localStorage.
@@ -208,7 +213,7 @@ function silentRefresh(): Promise<RefreshOutcome> {
         writeUserJSON(JSON.stringify(user));
         window.dispatchEvent(new Event('ray-user-refreshed'));
       }
-      return { token: accessToken, definitive: false };
+      return { token: accessToken || 'cookie-session-active', definitive: false };
     } catch {
       // Network-level failure: state unknown, never definitive.
       return { token: null, definitive: false };

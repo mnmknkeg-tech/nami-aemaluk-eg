@@ -156,6 +156,13 @@ func New(cfg *config.Config) (*App, error) {
 	}
 
 	redisClient := redis.New(cfg.Redis, log)
+	// Refresh-session state must be shared and durable across backend replicas.
+	// Falling back to process memory in production causes random logouts after
+	// restarts and makes sessions inconsistent behind a load balancer.
+	if cfg.IsProduction() && !redisClient.IsHealthy(context.Background()) {
+		_ = redisClient.Close()
+		return nil, fmt.Errorf("redis is required and must be healthy in production; refusing to start with in-memory session storage")
+	}
 
 	metrics, err := telemetry.Register(cfg.App.Name)
 	if err != nil {
