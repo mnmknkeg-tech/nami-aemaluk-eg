@@ -463,6 +463,44 @@ export function buildFullSiteStylesheet(website: Website): string {
   return [themeVars, customCss].filter((part) => part.trim()).join('\n\n');
 }
 
+/**
+ * True when the site carries merchant-authored code ANYWHERE: component
+ * custom code (any snippet field), code stored in props.html/customHtml, or
+ * page-level head/body code. The editor must declare full_code to the server
+ * whenever this is true, so the declared mode always matches the payload —
+ * INCLUDING after deletions: a full-code site whose code node was deleted can
+ * still carry code in other fields, and declaring visual then made the
+ * server's mode policy reject every save (تعذّر الحفظ).
+ */
+export function websiteHasAnyCodeContent(website: Website): boolean {
+  if (!website) return false;
+  for (const node of Object.values(website.components || {})) {
+    if (!node) continue;
+    const cc = node.customCode as Record<string, unknown> | undefined;
+    if (cc) {
+      if (cc.fullSite) return true;
+      for (const field of ['tsxSnippet', 'tsx', 'jsSnippet', 'js', 'cssSnippet', 'css']) {
+        const value = cc[field];
+        if (typeof value === 'string' && value.trim()) return true;
+      }
+    }
+    const html = (node.props as Record<string, unknown> | undefined)?.html;
+    const legacyHtml = (node.props as Record<string, unknown> | undefined)?.customHtml;
+    if (
+      (typeof html === 'string' && html.trim()) ||
+      (typeof legacyHtml === 'string' && legacyHtml.trim())
+    ) {
+      return true;
+    }
+  }
+  const pages = Array.isArray(website.pages) ? website.pages : [];
+  for (const page of pages) {
+    if (String(page?.customHeadCode || '').trim()) return true;
+    if (String(page?.customBodyCode || '').trim()) return true;
+  }
+  return false;
+}
+
 // ── Virtual file system ─────────────────────────────────────────────────────
 
 const COMPONENTS_GROUP = 'المكوّنات';

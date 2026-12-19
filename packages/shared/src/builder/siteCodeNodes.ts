@@ -24,7 +24,7 @@ const RECOVERED_ROOT_STYLES = {
   minHeight: '100vh',
 } as const;
 
-function buildRecoveredRoot(page: BuilderPage, components: Record<string, ComponentNode>) {
+export function buildRecoveredRoot(page: BuilderPage, components: Record<string, ComponentNode>) {
   const safePageId = String(page.id || 'unknown').replace(/[^a-zA-Z0-9_-]/g, '_');
   const baseRootId = `recovered_root_${safePageId}`;
   let rootId = baseRootId;

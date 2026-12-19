@@ -156,13 +156,20 @@ describe('shared website tree normalization and diagnostics', () => {
     expect(normalized.components.products_two.parentId).toBeNull();
   });
 
-  it('does not invent a root when rootNodeId is missing and reports the invalid root', () => {
+  // Deliberate behavior change: normalize used to leave a missing root
+  // untouched ("does not invent a root") — but the server rejects any payload
+  // whose page points at a missing root, so that policy bricked every save
+  // after a deletion. normalize now re-anchors the page on a recovered root;
+  // diagnostics still report the original breakage.
+  it('re-anchors a page whose rootNodeId is missing on a recovered root', () => {
     const input = website({ root: node('root', 'container', null) }, 'missing');
     expect(inspectWebsiteTree(input).missingRootNodeIds).toEqual([
       { pageId: 'page_home', rootNodeId: 'missing' },
     ]);
-    expect(normalizeWebsiteTree(input).pages[0].rootNodeId).toBe('missing');
-    expect(normalizeWebsiteTree(input).components.root.parentId).toBeNull();
+    const healed = normalizeWebsiteTree(input);
+    expect(healed.pages[0].rootNodeId).toMatch(/^recovered_root_/);
+    expect(healed.components[healed.pages[0].rootNodeId]).toBeDefined();
+    expect(healed.components.root.parentId).toBeNull();
   });
 
   it('reports missing mobile styles and strips non-serializable responsive values', () => {
@@ -214,7 +221,6 @@ it('anchors absolute children to their immediate parent in each viewport', () =>
   ).toBe('relative');
   expect(normalized.components.root.styles.mobile.position).toBe('static');
 });
-
 
 describe('website tree parent-link diagnostics', () => {
   it('reports a child edge whose child has no matching parentId', () => {

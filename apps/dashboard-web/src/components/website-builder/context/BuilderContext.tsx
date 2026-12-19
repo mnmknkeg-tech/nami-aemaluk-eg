@@ -51,10 +51,10 @@ import {
   nodeFilePath,
   normalizeWebsiteCodePages,
   readWebsiteFile,
-  resolveNodeCode,
+  websiteHasAnyCodeContent,
+  writeWebsiteFile,
   type CodeEditOp,
   type CodeSelectionInfo,
-  writeWebsiteFile,
 } from '@ray-eg/shared/builder';
 
 // Types
@@ -176,19 +176,16 @@ export const BuilderProvider: React.FC<{
     setWebsiteState(next);
   }, []);
 
-  // After merging a full-site code page into the tree, the tree carries the
-  // merchant's raw scripts inside a fullSite node. The server validates the
-  // payload against the declared mode — visual mode would reject every save.
-  // While such nodes exist the effective mode upgrades to full_code
-  // automatically (full_code allows everything visual allows, and more).
-  const hasFullSiteCodeNodes = useMemo(
-    () =>
-      Object.values(website.components || {}).some(
-        (node) => !!node?.customCode?.fullSite && Boolean(resolveNodeCode(node, 'html').trim())
-      ),
-    [website.components]
-  );
-  const effectiveEditingMode: EditingModeId = hasFullSiteCodeNodes ? 'full_code' : editingMode;
+  // The tree carries the merchant's raw scripts inside fullSite code nodes,
+  // and merchant-authored code can also live in plain widgets' snippet fields,
+  // props.html, or page-level head/body code. The server validates the payload
+  // against the declared mode — visual mode would reject every save. The
+  // effective mode upgrades to full_code automatically whenever the payload
+  // carries ANY code, so the declaration always matches what is being saved
+  // (keying on fullSite nodes alone downgraded the mode after deletions and
+  // bricked saving).
+  const hasAnyCodeContent = useMemo(() => websiteHasAnyCodeContent(website), [website]);
+  const effectiveEditingMode: EditingModeId = hasAnyCodeContent ? 'full_code' : editingMode;
   const editingModeRef = useRef<EditingModeId>(effectiveEditingMode);
   useEffect(() => {
     editingModeRef.current = effectiveEditingMode;

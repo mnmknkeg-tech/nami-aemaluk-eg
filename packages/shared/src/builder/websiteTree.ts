@@ -1,4 +1,5 @@
-import type { ComponentNode, Website } from './types';
+import type { BuilderPage, ComponentNode, Website } from './types';
+import { buildRecoveredRoot } from './siteCodeNodes';
 
 export interface TreeParentConflict {
   pageId: string;
@@ -280,7 +281,8 @@ export function inspectWebsiteTree(input: unknown): WebsiteTreeReport {
   report.unreachableNodeIds.sort((a, b) => a.nodeId.localeCompare(b.nodeId));
   report.parentLinkConflicts = dedupeRecords(
     report.parentLinkConflicts,
-    (x) => `${x.pageId}:${x.nodeId}:${x.kind}:${x.declaredParentId || ''}:${x.actualParentIds.join(',')}`
+    (x) =>
+      `${x.pageId}:${x.nodeId}:${x.kind}:${x.declaredParentId || ''}:${x.actualParentIds.join(',')}`
   );
   report.duplicateChildren = dedupeRecords(
     report.duplicateChildren,
@@ -463,7 +465,17 @@ export function normalizeWebsiteTree<T extends Website>(website: T): T {
 
   for (const page of pages) {
     let rootId = page?.rootNodeId;
-    if (typeof rootId !== 'string' || !components[rootId]) continue;
+    if (typeof rootId !== 'string' || !components[rootId]) {
+      // Deletion or corruption left the page pointing at a missing root (or
+      // carrying no root at all). Such a page cannot render, save or publish —
+      // the server rejects the WHOLE payload (invalid_website_tree / rootNodeId
+      // غير موجود) and every retry fails until the draft is repaired. Re-anchor
+      // the page on a recovered root so the merchant's next save heals the
+      // draft instead of staying bricked.
+      rootId = buildRecoveredRoot(page as BuilderPage, components);
+      page.rootNodeId = rootId;
+      pageRootIds.add(rootId);
+    }
     let clonedRoot = false;
     if (visitedRoots.has(rootId)) {
       const clonedRootId = cloneSubtreeForPage(rootId, String(page.id || '(unknown-page)'));

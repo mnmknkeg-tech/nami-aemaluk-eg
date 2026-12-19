@@ -630,6 +630,23 @@ func customCodeUnchanged(incoming map[string]any, old any) bool {
 	return true
 }
 
+// propsHTMLUnchanged reports whether the incoming props.html is byte-identical
+// to the stored component's props.html (same round-trip rule as
+// customCodeUnchanged, for the mirrored field).
+func propsHTMLUnchanged(incoming map[string]any, old any) bool {
+	oldNode, ok := old.(map[string]any)
+	if !ok {
+		return false
+	}
+	oldProps, ok := oldNode["props"].(map[string]any)
+	if !ok {
+		return false
+	}
+	inHTML, _ := incoming["html"].(string)
+	oldHTML, _ := oldProps["html"].(string)
+	return inHTML == oldHTML
+}
+
 func validateWebsiteTreeByMode(
 	website map[string]any,
 	mode EditingMode,
@@ -685,7 +702,12 @@ func validateWebsiteTreeByMode(
 			}
 		}
 		if props, ok := node["props"].(map[string]any); ok {
-			if html, ok := props["html"].(string); ok && html != "" {
+			// props.html mirrors customCode.tsxSnippet (the node-code sync
+			// convention), so it needs the same round-trip passthrough: a
+			// full-code site whose declared mode later downgrades (e.g. after
+			// the code node is deleted) must not fail every save on content an
+			// earlier mode already accepted. Changed html still re-validates.
+			if html, ok := props["html"].(string); ok && html != "" && !propsHTMLUnchanged(props, oldComponents[cid]) {
 				if err := dangerousHTMLError(html, mode); err != nil {
 					return errors.Validation("props_html_"+cid, err.Error())
 				}
