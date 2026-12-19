@@ -32,6 +32,7 @@ import {
   Bell,
   Share2,
   BarChart3,
+  Plug,
 } from 'lucide-react';
 import { useSettingsModal, parseSettingsHref } from '@/hooks/useSettingsModal';
 import { useToast } from './ToastProvider';
@@ -48,6 +49,7 @@ import OrdersSettingsTab from './tabs/OrdersSettingsTab';
 import PosSettingsTab from './tabs/PosSettingsTab';
 import ModulesTab from './tabs/ModulesTab';
 import AppsTab from './tabs/AppsTab';
+import MerchantConnectionsTab from './tabs/MerchantConnectionsTab';
 import ReceiptThemeTab from './tabs/ReceiptThemeTab';
 import PaymentsTab from './tabs/PaymentsTab';
 import SocialMediaTab from './tabs/SocialMediaTab';
@@ -89,6 +91,7 @@ const SETTINGS_CATEGORIES = [
       { id: 'app_settings', label: 'إعدادات التطبيق', icon: Smartphone },
       { id: 'modules', label: 'إدارة الوحدات', icon: LayoutGrid },
       { id: 'apps', label: 'التطبيقات والربط', icon: Puzzle },
+      { id: 'connections', label: 'اتصالات الذكاء الاصطناعي', icon: Plug },
     ],
   },
   {
@@ -423,6 +426,8 @@ export default function SettingsModal() {
         return <ModulesTab {...commonProps} />;
       case 'apps':
         return <AppsTab {...commonProps} />;
+      case 'connections':
+        return <MerchantConnectionsTab />;
       case 'receipt_theme':
         return <ReceiptThemeTab shop={shop} />;
       case 'payments':
