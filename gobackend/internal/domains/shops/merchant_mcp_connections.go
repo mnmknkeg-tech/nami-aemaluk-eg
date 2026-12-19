@@ -164,7 +164,7 @@ func (h *BuilderHandler) MerchantMCPCreateConnection(c *fiber.Ctx) error {
 	item, raw, err := h.service.CreateMerchantMCPConnection(c.UserContext(), shopID, body.Label, body.Scopes, body.ExpiresAt, body.MaxRequests)
 	if err != nil { return err }
 	return c.Status(fiber.StatusCreated).JSON(fiber.Map{"success": true, "data": fiber.Map{
-		"connection": item, "token": raw, "mcpUrl": mcpConnectURL(c, raw),
+		"connection": item, "token": raw, "mcpUrl": c.BaseURL() + "/api/v1/mcp",
 	}})
 }
 
