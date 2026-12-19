@@ -252,6 +252,12 @@ let lastRefreshAt = 0;
 let lastFreshAccessToken: string | null = null;
 /** Fires ray-session-expired at most once per dead session. */
 let sessionExpiredDispatched = false;
+let lastRefreshDefinitive = false;
+const DEFINITIVE_REFRESH_CODES = new Set([
+  'invalid_refresh_token',
+  'session_expired',
+  'missing_refresh_token',
+]);
 /** Paths that must never trigger a refresh retry (they manage auth themselves). */
 const AUTH_PATHS = ['/auth/refresh', '/auth/login', '/auth/signup', '/auth/logout'];
 
@@ -274,6 +280,7 @@ export async function refreshAccessToken(): Promise<string | null> {
   }
 
   refreshInFlight = (async () => {
+    lastRefreshDefinitive = false;
     try {
       const res = await fetchWithTimeout(apiPath('/auth/refresh'), {
         method: 'POST',
@@ -281,7 +288,23 @@ export async function refreshAccessToken(): Promise<string | null> {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({}),
       });
-      if (!res.ok) return null;
+      if (!res.ok) {
+        const errorBody = await res.json().catch(() => null);
+        const code = String(
+          errorBody?.error ||
+          errorBody?.code ||
+          errorBody?.data?.error ||
+          errorBody?.data?.code ||
+          ''
+        );
+        lastRefreshDefinitive = DEFINITIVE_REFRESH_CODES.has(code);
+        if (lastRefreshDefinitive) {
+          retireStoredToken();
+          localStorage.removeItem(SESSION_ACTIVE_KEY);
+          dispatchSessionExpiredOnce();
+        }
+        return null;
+      }
       const body = await res.json().catch(() => null);
       const accessToken =
         body?.data?.token?.accessToken ||
@@ -336,10 +359,13 @@ function isRefreshableAuthFailure(status: number, path: string): boolean {
 
 async function tryRefresh(): Promise<string | null> {
   const token = await refreshAccessToken();
-  if (!token) {
-    // Session is gone (cookie expired/logged out elsewhere) — stop sending
-    // the dead token and announce the expiry once.
-    clearStoredAuthToken();
+  if (!token && lastRefreshDefinitive) {
+    // Only a definitive server rejection ends the local session. Network,
+    // timeout and 5xx failures are transient and must not log the customer out.
+    retireStoredToken();
+    if (typeof window !== 'undefined') {
+      localStorage.removeItem(SESSION_ACTIVE_KEY);
+    }
     dispatchSessionExpiredOnce();
   }
   return token;
