@@ -13,6 +13,7 @@ import {
   ChevronUp,
   ChevronDown,
   Copy,
+  Link2,
 } from 'lucide-react';
 import { useBuilder } from '../../context/BuilderContext';
 import { Page } from '../../types/builder';
@@ -33,6 +34,29 @@ export const PagesPanel: React.FC = () => {
 
   const [isAddModalOpen, setIsAddModalOpen] = useState(false);
   const [settingsPage, setSettingsPage] = useState<Page | null>(null);
+  const [copiedPageId, setCopiedPageId] = useState<string | null>(null);
+
+  // The published URL of a builder page — every page is a real URL on the
+  // storefront (/{slug}/{pageSlug}); the home page owns the bare domain.
+  // Sites authored as full-site code link these from inside their own menu
+  // (the published document also exposes them as window.__RAY_PAGES__).
+  const pagePublishUrl = (p: Page) => {
+    const domain = (website as unknown as { domain?: string }).domain;
+    if (!domain) return `/${p.slug}`;
+    return `https://${domain}/${p.metadata.isHomePage ? '' : p.slug}`.replace(/\/$/, '');
+  };
+
+  const copyPublishUrl = (p: Page) => {
+    const url = pagePublishUrl(p);
+    try {
+      navigator.clipboard?.writeText(url).then(() => {
+        setCopiedPageId(p.id);
+        setTimeout(() => setCopiedPageId((current) => (current === p.id ? null : current)), 1600);
+      });
+    } catch {
+      // clipboard unavailable — the URL is still visible in the tooltip
+    }
+  };
 
   const getPlacementBadge = (p: Page) => {
     if (p.metadata.isHomePage) {
@@ -100,6 +124,13 @@ export const PagesPanel: React.FC = () => {
           <Plus className="w-3.5 h-3.5" />
           <span>صفحة جديدة</span>
         </button>
+      </div>
+
+      {/* Publish links — pages are real URLs; copy + link them anywhere */}
+      <div className="rounded-xl border border-blue-100 bg-blue-50/60 px-2.5 py-2 text-[10px] leading-relaxed text-blue-900">
+        كل صفحة رابط منشور حقيقي — انسخ الرابط واربطه بأي زر في موقعك. ولو موقعك مبني بالكود الكامل،
+        الروابط كمان جاهزة جوه الكود عبر{' '}
+        <span className="font-mono font-bold">window.__RAY_PAGES__</span>.
       </div>
 
       {/* Quick 1-Click Standalone Page Presets */}
@@ -174,6 +205,22 @@ export const PagesPanel: React.FC = () => {
                     <ChevronDown className="w-3 h-3" />
                   </button>
                 </div>
+
+                {/* Copy publish link */}
+                <button
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    copyPublishUrl(p);
+                  }}
+                  title={`نسخ رابط النشر: ${pagePublishUrl(p)}`}
+                  className="p-1.5 hover:bg-blue-50 text-slate-400 hover:text-blue-600 rounded-lg transition-colors cursor-pointer"
+                >
+                  {copiedPageId === p.id ? (
+                    <span className="text-[9px] font-bold text-emerald-600 px-0.5">تم النسخ ✓</span>
+                  ) : (
+                    <Link2 className="w-3.5 h-3.5" />
+                  )}
+                </button>
 
                 {/* Duplicate page */}
                 <button

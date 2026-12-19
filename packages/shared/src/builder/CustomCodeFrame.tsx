@@ -2,7 +2,7 @@
 
 import React, { useEffect, useRef, useState } from 'react';
 import type { ComponentNode, SiteShopContext } from './types';
-import { buildFullSiteDocument } from './fullSite';
+import { buildFullSiteDocument, type FullSitePageRef } from './fullSite';
 import { resolveNodeCode } from './codeFiles';
 import { buildHeightReporterJs, RAY_CONTENT_HEIGHT_JS } from './fullSiteRuntime';
 
@@ -103,7 +103,10 @@ export const CustomCodeFrame: React.FC<{
   node: ComponentNode;
   /** Published-site shop profile — powers the runtime inside full-site nodes. */
   shop?: SiteShopContext | null;
-}> = ({ node, shop }) => {
+  /** Site-wide stylesheet + builder pages for full-site documents. */
+  siteCss?: string;
+  pages?: FullSitePageRef[];
+}> = ({ node, shop, siteCss, pages }) => {
   const [iframeHeight, setIframeHeight] = useState<number>(180);
   const iframeRef = useRef<HTMLIFrameElement>(null);
 
@@ -166,7 +169,7 @@ export const CustomCodeFrame: React.FC<{
                   },
                 }
               : undefined,
-            { reportHeightId: node.id }
+            { reportHeightId: node.id, siteCss, pages }
           )}
         />
       </div>

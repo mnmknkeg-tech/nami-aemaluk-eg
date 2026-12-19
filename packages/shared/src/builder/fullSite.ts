@@ -97,6 +97,15 @@ function escapeHtml(value: string): string {
     .replace(/"/g, '&quot;');
 }
 
+/** A builder page as merchant code sees it (window.__RAY_PAGES__). */
+export interface FullSitePageRef {
+  name: string;
+  slug: string;
+  /** Published URL — '/' for the home page, '/{slug}' for the rest. */
+  url: string;
+  isHome: boolean;
+}
+
 /** Shop profile passed to the standalone document's runtime. */
 export interface FullSiteShopData {
   id?: string;
@@ -172,6 +181,15 @@ export function buildFullSiteDocument(
      * paints it however it wants — this style loads first).
      */
     transparentBody?: boolean;
+    /**
+     * The site-wide stylesheet (theme variables + the merchant's global
+     * customCss) — full-site code stores its styles THERE, not inside the
+     * code, so a document without it renders raw (the unstyled-page report).
+     * Callers build it with buildFullSiteStylesheet(website).
+     */
+    siteCss?: string;
+    /** Builder pages, exposed to merchant code as window.__RAY_PAGES__. */
+    pages?: FullSitePageRef[];
   }
 ): string {
   const body = unwrapFullSiteBody(code);
@@ -194,12 +212,24 @@ export function buildFullSiteDocument(
   // duplicate; ours (extractCodeTitle) already carries the same value.
   const merchantHead = merchantHeadInner(code);
   const merchantHeadBlock = merchantHead.trim() ? `\n  ${merchantHead.trim()}` : '';
+  // The site-wide stylesheet RIDES IN THE WRAPPER HEAD (escaped against
+  // </style> breakout; the merchant's own @import/@font-face stay intact —
+  // never pushed through the rule-scoping parser, which drops them).
+  const siteCss = String(options?.siteCss || '').replace(/<\/style/gi, '<\\/style');
+  const siteCssBlock = siteCss.trim()
+    ? `\n  <style id="ray-site-css">\n${siteCss}\n  </style>`
+    : '';
+  // Builder pages become plain data the merchant's code can link to.
+  const pagesJson = JSON.stringify(options?.pages || []).replace(/</g, '\\u003c');
+  const pagesBlock = options?.pages?.length
+    ? `\n  <script id="ray-pages-data">window.__RAY_PAGES__ = ${pagesJson};</script>`
+    : '';
   return `<!DOCTYPE html>
 <html lang="ar" dir="rtl">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  ${options?.transparentBody ? '<style>html,body{background:transparent;}</style>' : ''}${merchantHeadBlock}
+  ${options?.transparentBody ? '<style>html,body{background:transparent;}</style>' : ''}${merchantHeadBlock}${siteCssBlock}${pagesBlock}
   <title>${title}</title>${canonical}
 </head>
 <body>

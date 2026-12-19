@@ -450,6 +450,19 @@ export function buildWebsiteStylesheet(website: Website): string {
   return parts.join('\n\n');
 }
 
+/**
+ * The stylesheet for FULL-SITE documents: theme variables + the merchant's
+ * global customCss VERBATIM. Deliberately NOT buildWebsiteStylesheet's scoped
+ * output — full-site code owns the entire page, and the rule-scoping parser
+ * drops @import/@charset (their font links) and rewrites authored rules. Only
+ * a minimal </style> escape is applied at injection time.
+ */
+export function buildFullSiteStylesheet(website: Website): string {
+  const themeVars = buildThemeVariablesCss(website.theme);
+  const customCss = String(website.settings?.branding?.customCss || '');
+  return [themeVars, customCss].filter((part) => part.trim()).join('\n\n');
+}
+
 // ── Virtual file system ─────────────────────────────────────────────────────
 
 const COMPONENTS_GROUP = 'المكوّنات';

@@ -3,11 +3,13 @@ import { ComponentNode } from '../../types/builder';
 import { useBuilder } from '../../context/BuilderContext';
 import {
   buildFullSiteDocument,
+  buildFullSiteStylesheet,
   buildHeightReporterJs,
   RAY_CONTENT_HEIGHT_JS,
   RAY_BRIDGE_SOURCE,
   RAY_EDITOR_SOURCE,
   resolveNodeCode,
+  type FullSitePageRef,
 } from '@ray-eg/shared/builder';
 
 interface CustomCodeRendererProps {
@@ -163,13 +165,26 @@ export const CustomCodeRenderer: React.FC<CustomCodeRendererProps> = ({
   // through the same live bridge document: click = select, double-click =
   // inline edit, inspector style ops write into the code itself. The inert
   // sandbox remains for the interactive published-style preview.
+  // The canvas full-site document carries the same stylesheet + pages data as
+  // the published /app route — what you edit is what everyone renders.
+  const siteCss = websiteCtx ? buildFullSiteStylesheet(websiteCtx) : '';
+  const pageRefs: FullSitePageRef[] | undefined = websiteCtx?.pages?.length
+    ? websiteCtx.pages.map((p) => ({
+        name: p.name || p.slug || p.id,
+        slug: p.slug || p.id,
+        url: p.metadata?.isHomePage ? '/' : `/${p.slug || p.id}`,
+        isHome: Boolean(p.metadata?.isHomePage),
+      }))
+    : undefined;
   const liveDocOptions = isInteractivePreview
-    ? { reportHeightId: node.id, transparentBody: !isFullSiteNode }
+    ? { reportHeightId: node.id, transparentBody: !isFullSiteNode, siteCss, pages: pageRefs }
     : {
         editor: true,
         editorNodeId: node.id,
         reportHeightId: node.id,
         transparentBody: !isFullSiteNode,
+        siteCss,
+        pages: pageRefs,
       };
 
   if (isFullSiteNode || !isInteractivePreview) {

@@ -17,7 +17,7 @@ import {
   normalizeWebsiteTree,
   splitHeadCode,
   readPageInjectionCode,
-  isFullSiteCode,
+  resolvePageFullSiteCode,
 } from '@ray-eg/shared/builder';
 import { SiteCartBridge } from '@/merchant-site/components/SiteCartBridge';
 import { serializeJsonLd } from '@/lib/jsonld';
@@ -286,12 +286,19 @@ export default async function PublishedSitePage({ params }: Props) {
     // injection below keeps <style> alive but never executes <script>, so an
     // interactive full-code site would render dead. Hand every site URL to
     // the dedicated /app route, which serves the code standalone, no chrome.
-    if (isFullSiteCode(readPageInjectionCode(website, homePage.id, 'body'))) {
-      redirect(getPublishedSitePath(site.shop.slug, '/app'));
-    }
     const requestedPage = resolvePageFromPath(website, path?.[0]);
     if (path?.[0] && !requestedPage) notFound();
     const effectivePage = requestedPage || homePage;
+    // Full-site code — page-level (legacy) OR the auto-unified full-site
+    // node (empty customBodyCode) — must be served as a real document via
+    // /app, for ANY page (not only home): the code page may live anywhere.
+    if (resolvePageFullSiteCode(website, effectivePage).trim()) {
+      const appSuffix =
+        requestedPage && !requestedPage.metadata?.isHomePage
+          ? `/app?p=${encodeURIComponent(effectivePage.slug || effectivePage.id)}`
+          : '/app';
+      redirect(getPublishedSitePath(site.shop.slug, appSuffix));
+    }
     // Merchant head-code remainder (pixels/scripts/links that are not <meta>)
     // plus the end-of-body code, authored in the builder code environment —
     // taken from the page being rendered, not always the home page.

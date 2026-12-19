@@ -1,11 +1,12 @@
 import { api } from '@/lib/api';
 import {
   buildFullSiteDocument,
-  isFullSiteCode,
+  buildFullSiteStylesheet,
   normalizeWebsiteTree,
-  readPageInjectionCode,
   resolveHomePage,
+  resolvePageFullSiteCode,
   type FullSiteData,
+  type FullSitePageRef,
   type FullSiteProductData,
   type Website,
 } from '@ray-eg/shared/builder';
@@ -82,8 +83,11 @@ async function loadSiteData(slug: string, website: Website | undefined): Promise
  * dashboard's shop/products data and the runtime that connects the merchant's
  * menu and checkout to the dashboard (products + real guest orders).
  */
-export async function GET(_request: Request, { params }: { params: Promise<{ slug: string }> }) {
+export async function GET(request: Request, { params }: { params: Promise<{ slug: string }> }) {
   const { slug } = await params;
+  // A full-site code page may live on ANY builder page (not only home) —
+  // the storefront redirect passes it here as ?p={pageSlug}.
+  const requestedPageSlug = new URL(request.url).searchParams.get('p');
   let shopName = '';
   let website: Website | undefined;
   try {
@@ -102,14 +106,33 @@ export async function GET(_request: Request, { params }: { params: Promise<{ slu
 
   const homePage = resolveHomePage(website || ({} as Website));
   if (!homePage) return new Response('Not Found', { status: 404 });
+  const targetPage = requestedPageSlug
+    ? (website?.pages || []).find((p) => (p.slug || p.id) === requestedPageSlug) || homePage
+    : homePage;
 
-  const code = readPageInjectionCode(website!, homePage.id, 'body');
-  if (!isFullSiteCode(code)) return new Response('Not Found', { status: 404 });
+  // The page's full-site code, wherever it lives: page-level body copy
+  // (legacy) or the auto-unified full-site node (empty customBodyCode).
+  // Reading only the body copy 404'd every unified site.
+  const code = resolvePageFullSiteCode(website!, targetPage);
+  if (!code.trim()) return new Response('Not Found', { status: 404 });
 
   const siteData = await loadSiteData(slug, website);
   if (!siteData.shop?.name) siteData.shop = { ...(siteData.shop || {}), name: shopName };
 
-  const html = buildFullSiteDocument(code, shopName, getMerchantStorefrontUrl(slug), siteData);
+  // Builder pages ride as window.__RAY_PAGES__ (merchant code can link them);
+  // the site-wide stylesheet rides as ray-site-css — full-site code stores its
+  // styles in settings.branding.customCss, not inside the code, so without it
+  // the published document renders raw.
+  const pages: FullSitePageRef[] = (website?.pages || []).map((p) => ({
+    name: p.name || p.slug || p.id,
+    slug: p.slug || p.id,
+    url: p.metadata?.isHomePage ? '/' : `/${p.slug || p.id}`,
+    isHome: Boolean(p.metadata?.isHomePage),
+  }));
+  const html = buildFullSiteDocument(code, shopName, getMerchantStorefrontUrl(slug), siteData, {
+    siteCss: buildFullSiteStylesheet(website!),
+    pages,
+  });
   return new Response(html, {
     headers: {
       'Content-Type': 'text/html; charset=utf-8',

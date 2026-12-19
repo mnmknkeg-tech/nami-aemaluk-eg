@@ -43,11 +43,25 @@ function buildRecoveredRoot(page: BuilderPage, components: Record<string, Compon
   return rootId;
 }
 
+/**
+ * The page's full-site code, wherever it currently lives — page-level body
+ * copy (legacy, heuristic-gated) or the auto-unified full-site node (flag
+ * is authoritative: merchant code can be body-level without <style>/<head>,
+ * failing the size+script+style heuristic while the node flag stays true).
+ * Empty string when the page has no full-site code. This is THE resolver the
+ * published /app route and the storefront redirect must use, or a unified
+ * site (empty customBodyCode) 404s / renders blank.
+ */
+export function resolvePageFullSiteCode(website: Website, page: BuilderPage): string {
+  const body = pageBodyCode(page);
+  if (body.trim()) return isFullSiteCode(body) ? body : '';
+  const node = findPageFullSiteNode(website, page);
+  if (!node) return '';
+  return String(node.props?.html || node.customCode?.tsxSnippet || '');
+}
+
 /** Depth-first search for the page's full-site code node (null when none). */
-export function findPageFullSiteNode(
-  website: Website,
-  page: BuilderPage
-): ComponentNode | null {
+export function findPageFullSiteNode(website: Website, page: BuilderPage): ComponentNode | null {
   const root = website.components?.[page.rootNodeId];
   if (!root) return null;
   const stack = [root];
