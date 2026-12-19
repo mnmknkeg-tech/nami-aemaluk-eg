@@ -53,14 +53,10 @@ func (s *BuilderService) UpsertMerchantMCPToken(ctx context.Context, shopID, lab
 	if label == "" {
 		label = "اتصال الشات"
 	}
-	_, err := s.repo.pool.Exec(ctx,
-		`UPDATE merchant_mcp_tokens SET revoked_at = now() WHERE shop_id = $1 AND revoked_at IS NULL`,
-		shopID)
-	if err != nil {
-		return "", "", err
-	}
+	// Keep other named connections active; the legacy builder control creates
+	// an additional compatibility connection instead of rotating every key.
 	raw, hash, hint := generateMerchantMCPToken()
-	_, err = s.repo.pool.Exec(ctx,
+	_, err := s.repo.pool.Exec(ctx,
 		`INSERT INTO merchant_mcp_tokens (shop_id, token_hash, token_hint, label) VALUES ($1, $2, $3, $4)`,
 		shopID, hash, hint, label)
 	if err != nil {
@@ -69,10 +65,16 @@ func (s *BuilderService) UpsertMerchantMCPToken(ctx context.Context, shopID, lab
 	return raw, hint, nil
 }
 
-// RevokeMerchantMCPTokens disables every active key of the shop.
+// RevokeMerchantMCPTokens disables the most recently created active key for legacy callers.
 func (s *BuilderService) RevokeMerchantMCPTokens(ctx context.Context, shopID string) error {
+	// The legacy builder control revokes only the latest active connection.
 	_, err := s.repo.pool.Exec(ctx,
-		`UPDATE merchant_mcp_tokens SET revoked_at = now() WHERE shop_id = $1 AND revoked_at IS NULL`,
+		`UPDATE merchant_mcp_tokens SET revoked_at = now(), updated_at = now()
+		 WHERE id = (
+		   SELECT id FROM merchant_mcp_tokens
+		   WHERE shop_id = $1 AND revoked_at IS NULL
+		   ORDER BY created_at DESC LIMIT 1
+		 )`,
 		shopID)
 	return err
 }
@@ -488,6 +490,9 @@ func (h *BuilderHandler) RegisterMerchantMCPRoutes(r fiber.Router, cfg *config.C
 	r.Get("/shops/me/mcp/token", append(merchantAuth, h.MerchantMCPTokenStatus)...)
 	r.Post("/shops/me/mcp/token", append(merchantAuth, h.MerchantMCPCreateToken)...)
 	r.Delete("/shops/me/mcp/token", append(merchantAuth, h.MerchantMCPRevokeToken)...)
+	r.Get("/shops/me/mcp/connections", append(merchantAuth, h.MerchantMCPConnections)...)
+	r.Post("/shops/me/mcp/connections", append(merchantAuth, h.MerchantMCPCreateConnection)...)
+	r.Delete("/shops/me/mcp/connections/:connectionId", append(merchantAuth, h.MerchantMCPRevokeConnection)...)
 
 	r.Post("/mcp", h.MerchantMCPHTTP)
 	r.Post("/mcp/:token", h.MerchantMCPHTTP)
@@ -527,8 +532,11 @@ func (h *BuilderHandler) MerchantMCPHTTP(c *fiber.Ctx) error {
 			"success": false, "error": "mcp_token_missing",
 		})
 	}
-	shopID, err := h.service.ResolveMerchantMCPShop(c.UserContext(), raw)
-	if err != nil || shopID == "" {
+	credential, err := h.service.ResolveMerchantMCPCredential(c.UserContext(), raw)
+	if err != nil {
+		return err
+	}
+	if credential.ShopID == "" {
 		return c.Status(fiber.StatusUnauthorized).JSON(fiber.Map{
 			"success": false, "error": "mcp_token_invalid",
 		})
@@ -540,7 +548,7 @@ func (h *BuilderHandler) MerchantMCPHTTP(c *fiber.Ctx) error {
 			"error": fiber.Map{"code": -32700, "message": "invalid JSON-RPC body"},
 		})
 	}
-	status, body := merchantMCPProtocol(req.Method, req.ID, req.Params, h.merchantDispatch(c.UserContext(), shopID))
+	status, body := merchantMCPProtocol(req.Method, req.ID, req.Params, h.merchantDispatchForCredential(c.UserContext(), credential))
 	if body == nil {
 		return c.SendStatus(status)
 	}
