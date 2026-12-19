@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { createPortal } from 'react-dom';
+import { useModalDismiss } from '../../context/hooks/useModalDismiss';
 import {
   X,
   Plus,
@@ -125,6 +126,8 @@ const PreviewNodeRenderer: React.FC<{
 };
 
 export const LiveTemplatePreviewModal: React.FC<Props> = ({ template, onClose, onInsert }) => {
+  const { containerRef: livePreviewRef, backdropProps: livePreviewBackdropProps } =
+    useModalDismiss<HTMLDivElement>(true, onClose);
   const [viewport, setViewport] = useState<ViewportBreakpoint>('desktop');
   const [justInserted, setJustInserted] = useState(false);
 
@@ -146,12 +149,22 @@ export const LiveTemplatePreviewModal: React.FC<Props> = ({ template, onClose, o
   };
 
   const modalContent = (
-    <div className="fixed inset-0 z-[9999] bg-slate-950/80 backdrop-blur-md flex items-center justify-center p-3 sm:p-6 animate-in fade-in duration-200">
-      <div className="bg-white w-full max-w-6xl h-[90vh] rounded-2xl shadow-2xl flex flex-col overflow-hidden border border-slate-200">
+    <div
+      {...livePreviewBackdropProps}
+      className="fixed inset-0 z-[9999] bg-slate-950/80 backdrop-blur-md flex items-center justify-center p-3 sm:p-6 animate-in fade-in duration-200"
+    >
+      <div
+        ref={livePreviewRef}
+        role="dialog"
+        aria-modal="true"
+        aria-label="معاينة القالب"
+        className="bg-white w-full max-w-6xl h-[90vh] rounded-2xl shadow-2xl flex flex-col overflow-hidden border border-slate-200"
+      >
         {/* Top Modal Header */}
         <div className="px-5 py-3.5 sm:px-6 sm:py-4 border-b border-slate-200 flex items-center justify-between bg-slate-50/90 shrink-0">
           <div className="flex items-center gap-3">
             <button
+              aria-label="إغلاق"
               onClick={onClose}
               className="p-2 rounded-xl text-slate-400 hover:text-slate-700 hover:bg-slate-200 transition-colors cursor-pointer"
             >

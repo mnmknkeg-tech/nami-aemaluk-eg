@@ -272,6 +272,21 @@ export const BuilderProvider: React.FC<{
   const undo = useCallback(() => _undoRaw(setWebsite), [_undoRaw, setWebsite]);
   const redo = useCallback(() => _redoRaw(setWebsite), [_redoRaw, setWebsite]);
 
+  // Never let closing the tab silently drop unsaved work: the autosave
+  // debounces ~1.5s, so a quick close inside that window would lose the
+  // latest edits. Warn unless everything is already saved.
+  useEffect(() => {
+    if (readOnlyPreview) return;
+    const onBeforeUnload = (event: BeforeUnloadEvent) => {
+      if (autosaveStatus !== 'saved') {
+        event.preventDefault();
+        event.returnValue = '';
+      }
+    };
+    window.addEventListener('beforeunload', onBeforeUnload);
+    return () => window.removeEventListener('beforeunload', onBeforeUnload);
+  }, [autosaveStatus, readOnlyPreview]);
+
   useEffect(() => {
     const handleHistoryShortcut = (event: KeyboardEvent) => {
       const target = event.target as HTMLElement | null;
@@ -642,6 +657,27 @@ export const BuilderProvider: React.FC<{
       onExit?.();
     })();
   }, [flushCodeSiteEdits, recordHistory, saveDraftWithWebsite, onExit]);
+
+  // Ctrl/Cmd+S: save like a proper editor — flush pending visual edits, then
+  // persist the draft. Deliberately works while typing; the browser's own
+  // save dialog is never what a merchant wants here.
+  useEffect(() => {
+    const onSaveShortcut = (event: KeyboardEvent) => {
+      if (!(event.metaKey || event.ctrlKey) || event.key.toLowerCase() !== 's') return;
+      event.preventDefault();
+      flushCodeSiteEdits();
+      void (async () => {
+        try {
+          await saveDraftWithWebsite(true);
+          pushCodeEditNotice('ok', 'تم حفظ التعديلات ✓');
+        } catch {
+          pushCodeEditNotice('error', 'تعذّر حفظ التعديلات — أعد المحاولة.');
+        }
+      })();
+    };
+    window.addEventListener('keydown', onSaveShortcut);
+    return () => window.removeEventListener('keydown', onSaveShortcut);
+  }, [flushCodeSiteEdits, saveDraftWithWebsite, pushCodeEditNotice]);
 
   // ── Effects ──────────────────────────────────────────────────────────────
 

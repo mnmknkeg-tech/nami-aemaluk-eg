@@ -31,6 +31,7 @@ import {
 import { MCPConnectModal } from './MCPConnectModal';
 import { HIDE_UNPUBLISHED } from '@/config/sidebar';
 import { useBuilder } from '../../context/BuilderContext';
+import { useClickAway } from '../../context/hooks/useClickAway';
 
 /** Small always-visible badge: does the live site match this draft? */
 const PublishStateBadge: React.FC<{ onOpenPublish: () => void }> = ({ onOpenPublish }) => {
@@ -39,7 +40,7 @@ const PublishStateBadge: React.FC<{ onOpenPublish: () => void }> = ({ onOpenPubl
     return (
       <span
         title="جاري فحص حالة النشر"
-        className="hidden xl:flex items-center gap-1 px-2 py-1 rounded-full bg-slate-50 border border-slate-200 text-[11px] font-semibold text-slate-500"
+        className="hidden lg:flex items-center gap-1 px-2 py-1 rounded-full bg-slate-50 border border-slate-200 text-[11px] font-semibold text-slate-500"
       >
         <Loader2 className="w-3 h-3 animate-spin" />
         <span>جاري الفحص...</span>
@@ -52,7 +53,7 @@ const PublishStateBadge: React.FC<{ onOpenPublish: () => void }> = ({ onOpenPubl
         type="button"
         onClick={onOpenPublish}
         title="موقعك غير منشور بعد — اضغط للنشر"
-        className="hidden xl:flex items-center gap-1 px-2 py-1 rounded-full bg-amber-50 border border-amber-300 text-[11px] font-bold text-amber-800 hover:bg-amber-100 transition-colors cursor-pointer"
+        className="hidden lg:flex items-center gap-1 px-2 py-1 rounded-full bg-amber-50 border border-amber-300 text-[11px] font-bold text-amber-800 hover:bg-amber-100 transition-colors cursor-pointer"
       >
         <CircleDashed className="w-3 h-3" />
         <span>لم يُنشر بعد</span>
@@ -65,7 +66,7 @@ const PublishStateBadge: React.FC<{ onOpenPublish: () => void }> = ({ onOpenPubl
         type="button"
         onClick={onOpenPublish}
         title="لديك تعديلات محفوظة في المسودة لم تُنشر بعد — اضغط للنشر"
-        className="hidden xl:flex items-center gap-1 px-2 py-1 rounded-full bg-amber-50 border border-amber-300 text-[11px] font-bold text-amber-800 hover:bg-amber-100 transition-colors cursor-pointer"
+        className="hidden lg:flex items-center gap-1 px-2 py-1 rounded-full bg-amber-50 border border-amber-300 text-[11px] font-bold text-amber-800 hover:bg-amber-100 transition-colors cursor-pointer"
       >
         <AlertTriangle className="w-3 h-3" />
         <span>تعديلات غير منشورة</span>
@@ -76,7 +77,7 @@ const PublishStateBadge: React.FC<{ onOpenPublish: () => void }> = ({ onOpenPubl
     return (
       <span
         title="ما تراه في المحرر مطابق تمامًا للموقع المنشور"
-        className="hidden xl:flex items-center gap-1 px-2 py-1 rounded-full bg-emerald-50 border border-emerald-300 text-[11px] font-bold text-emerald-700"
+        className="hidden lg:flex items-center gap-1 px-2 py-1 rounded-full bg-emerald-50 border border-emerald-300 text-[11px] font-bold text-emerald-700"
       >
         <CheckCircle2 className="w-3 h-3" />
         <span>منشور ومحدّث</span>
@@ -118,6 +119,7 @@ export const TopBar: React.FC = () => {
     toggleFocusMode,
     publishedSiteUrl,
     publishState,
+    pushCodeEditNotice,
   } = useBuilder();
 
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
@@ -125,6 +127,19 @@ export const TopBar: React.FC = () => {
   const [isMoreToolsOpen, setIsMoreToolsOpen] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
   const [isMCPModalOpen, setIsMCPModalOpen] = useState(false);
+
+  // Popovers close on any outside press / Escape — ONE shared mechanic.
+  const pageDropdownRef = useClickAway<HTMLDivElement>(isPageDropdownOpen, () =>
+    setIsPageDropdownOpen(false)
+  );
+  const moreToolsRef = useClickAway<HTMLDivElement>(isMoreToolsOpen, () =>
+    setIsMoreToolsOpen(false)
+  );
+  const mobileMenuRef = useClickAway<HTMLDivElement>(
+    isMobileMenuOpen,
+    () => setIsMobileMenuOpen(false),
+    { ignoreSelector: '[data-mobile-menu-trigger]' }
+  );
 
   const handleOpenStandalonePreview = () => {
     if (typeof window === 'undefined' || !liveWebsiteUrl) return;
@@ -150,15 +165,19 @@ export const TopBar: React.FC = () => {
       const opened = window.open(previewUrl.toString(), '_blank');
       if (!opened) {
         window.localStorage.removeItem(storageKey);
-        window.alert('المتصفح منع فتح المعاينة. اسمح بالنوافذ المنبثقة ثم حاول مرة أخرى.');
+        pushCodeEditNotice(
+          'error',
+          'المتصفح منع فتح المعاينة — اسمح بالنوافذ المنبثقة ثم حاول مرة أخرى.'
+        );
       } else {
         opened.opener = null;
       }
     } catch (error) {
       window.localStorage.removeItem(storageKey);
       console.error('[builder] unable to create standalone preview snapshot', error);
-      window.alert(
-        'تعذّر تجهيز المعاينة. احفظ بعض التعديلات أو قلّل حجم محتوى الصفحة ثم حاول مرة أخرى.'
+      pushCodeEditNotice(
+        'error',
+        'تعذّر تجهيز المعاينة — احفظ بعض التعديلات أو قلّل حجم محتوى الصفحة ثم حاول مرة أخرى.'
       );
     }
   };
@@ -167,6 +186,9 @@ export const TopBar: React.FC = () => {
     setIsSaving(true);
     try {
       await saveDraft(true);
+      pushCodeEditNotice('ok', 'تم حفظ التعديلات ✓');
+    } catch {
+      pushCodeEditNotice('error', 'تعذّر حفظ التعديلات — أعد المحاولة.');
     } finally {
       setTimeout(() => setIsSaving(false), 500);
     }
@@ -192,7 +214,7 @@ export const TopBar: React.FC = () => {
         <div className="h-5 w-px bg-slate-200 hidden sm:block" />
 
         {/* Page Switcher Dropdown */}
-        <div className="relative">
+        <div className="relative" ref={pageDropdownRef}>
           <button
             id="page_switcher_btn"
             onClick={() => setIsPageDropdownOpen(!isPageDropdownOpen)}
@@ -349,7 +371,7 @@ export const TopBar: React.FC = () => {
       {/* RIGHT SECTION: Save, Live Site, Publish & More Menu */}
       <div className="flex items-center gap-1 sm:gap-1.5 shrink-0">
         {/* Autosave Status Pill */}
-        <div className="hidden lg:flex items-center gap-1 px-2 py-1 bg-slate-50 border border-slate-200 rounded-full text-[11px] font-medium text-slate-600">
+        <div className="hidden md:flex items-center gap-1 px-2 py-1 bg-slate-50 border border-slate-200 rounded-full text-[11px] font-medium text-slate-600">
           {autosaveStatus === 'saved' && (
             <>
               <CheckCircle2 className="w-3.5 h-3.5 text-emerald-500" />
@@ -456,7 +478,7 @@ export const TopBar: React.FC = () => {
 
         {/* More Tools Dropdown (Advanced Developer & Utility Tools) — LOCAL-ONLY in production */}
         {!HIDE_UNPUBLISHED && (
-          <div className="relative">
+          <div className="relative" ref={moreToolsRef}>
             <button
               onClick={() => setIsMoreToolsOpen(!isMoreToolsOpen)}
               title="أدوات وميزات متقدمة"
@@ -526,6 +548,7 @@ export const TopBar: React.FC = () => {
         {/* Mobile Hamburger Menu */}
         <button
           onClick={() => setIsMobileMenuOpen(!isMobileMenuOpen)}
+          data-mobile-menu-trigger="true"
           className="sm:hidden p-1.5 rounded-lg bg-slate-100 text-slate-700 hover:bg-slate-200 cursor-pointer"
           title="المزيد من الأدوات"
         >
@@ -536,6 +559,7 @@ export const TopBar: React.FC = () => {
       {/* Mobile Extra Menu Drawer */}
       {isMobileMenuOpen && (
         <div
+          ref={mobileMenuRef}
           onClick={() => setIsMobileMenuOpen(false)}
           className="sm:hidden absolute top-14 left-0 right-0 bg-white border-b border-slate-200 p-3 shadow-xl z-50 flex flex-col gap-2 animate-in slide-in-from-top-2 duration-150"
         >
@@ -627,7 +651,6 @@ export const TopBar: React.FC = () => {
               <Cable className="w-4 h-4 text-indigo-600" />
               <span>وصّل الشات (MCP)</span>
             </button>
-
           </div>
         </div>
       )}

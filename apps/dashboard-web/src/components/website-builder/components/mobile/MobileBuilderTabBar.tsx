@@ -1,5 +1,15 @@
 import React from 'react';
-import { LayoutGrid, FileText, Sparkles, Play, Layers, Palette, Settings } from 'lucide-react';
+import {
+  LayoutGrid,
+  FileText,
+  Sparkles,
+  Play,
+  Layers,
+  Palette,
+  Settings,
+  Undo2,
+  Redo2,
+} from 'lucide-react';
 import { HIDE_UNPUBLISHED } from '@/config/sidebar';
 import { useBuilder } from '../../context/BuilderContext';
 
@@ -13,6 +23,10 @@ export const MobileBuilderTabBar: React.FC = () => {
     setIsMobileInspectorOpen,
     selectedNode,
     openStandalonePreview,
+    canUndo,
+    canRedo,
+    undo,
+    redo,
     isFocusMode,
   } = useBuilder();
 
@@ -78,6 +92,33 @@ export const MobileBuilderTabBar: React.FC = () => {
         <Palette className="w-4 h-4" />
         <span className="text-[10px] font-bold">المظهر</span>
       </button>
+
+      {/* Undo / Redo — mobile parity with the desktop header */}
+      <div className="flex flex-col items-center justify-center gap-0.5 py-1 px-1">
+        <div className="flex items-center">
+          <button
+            type="button"
+            onClick={undo}
+            disabled={!canUndo}
+            aria-label="تراجع"
+            title="تراجع"
+            className="p-1.5 rounded-lg text-slate-600 hover:text-slate-900 active:scale-95 disabled:opacity-30 transition-all cursor-pointer"
+          >
+            <Undo2 className="w-4 h-4" />
+          </button>
+          <button
+            type="button"
+            onClick={redo}
+            disabled={!canRedo}
+            aria-label="إعادة"
+            title="إعادة"
+            className="p-1.5 rounded-lg text-slate-600 hover:text-slate-900 active:scale-95 disabled:opacity-30 transition-all cursor-pointer"
+          >
+            <Redo2 className="w-4 h-4" />
+          </button>
+        </div>
+        <span className="text-[10px] font-bold text-slate-600">تراجع</span>
+      </div>
 
       {/* 4. Settings */}
       <button

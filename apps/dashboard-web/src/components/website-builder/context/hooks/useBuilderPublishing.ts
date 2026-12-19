@@ -1,5 +1,5 @@
 import { useState, useCallback, useEffect, useRef } from 'react';
-import { PublishingPipelineStatus, VersionHistoryItem, Website } from '../../types/builder';
+import { PublishingPipelineStatus, Website } from '../../types/builder';
 import { apiRequest, clearApiCache } from '../../../../lib/api/client';
 import { validateWebsiteForPublishing } from './publishValidation';
 import { inspectWebsiteTree, normalizeWebsiteTree } from '@ray-eg/shared/builder';
@@ -60,35 +60,12 @@ export const useBuilderPublishing = (
   draftVersionRef: { current: number },
   autosaveStatus?: string
 ) => {
-  const [versions, setVersions] = useState<VersionHistoryItem[]>([]);
   const [publishState, setPublishState] = useState<BuilderPublishState>({
     status: 'checking',
     publishedSnapshot: null,
     lastPublishedAt: null,
   });
   const publishStateSlugRef = useRef('');
-
-  useEffect(() => {
-    if (typeof window === 'undefined') return;
-    const shopId = builderShopIdRef.current;
-    if (!shopId) return;
-    try {
-      const saved = JSON.parse(localStorage.getItem(`ray_builder_versions_${shopId}`) || '[]');
-      if (Array.isArray(saved)) setVersions(saved);
-    } catch {
-      setVersions([]);
-    }
-  }, [builderShopIdRef]);
-
-  useEffect(() => {
-    const shopId = builderShopIdRef.current;
-    if (typeof window === 'undefined' || !shopId) return;
-    try {
-      localStorage.setItem(`ray_builder_versions_${shopId}`, JSON.stringify(versions));
-    } catch {
-      // Version history is non-critical when browser storage is unavailable.
-    }
-  }, [versions, builderShopIdRef]);
 
   const [publishingStatus, setPublishingStatus] = useState<PublishingPipelineStatus>({
     status: 'idle',
@@ -184,37 +161,6 @@ export const useBuilderPublishing = (
       };
     });
   }, [autosaveStatus, websiteRef]);
-
-  // Version Snapshots
-  const createVersionSnapshot = useCallback(
-    (label: string, description: string) => {
-      const newVersion: VersionHistoryItem = {
-        id: `ver_${Date.now()}`,
-        versionNumber:
-          versions.reduce((max, version) => Math.max(max, version.versionNumber), 0) + 1,
-        label,
-        description,
-        timestamp: new Date().toISOString(),
-        author: 'المدير التنفيذي',
-        websiteSnapshot: JSON.parse(JSON.stringify(websiteRef.current)),
-      };
-      setVersions((prev) => [newVersion, ...prev]);
-      setHistoryLog((prev) => [
-        `إنشاء نقطة استعادة (نسخة v${newVersion.versionNumber}): ${label}`,
-        ...prev,
-      ]);
-    },
-    [versions.length, websiteRef, setHistoryLog]
-  );
-
-  const restoreVersion = useCallback(
-    (versionId: string) => {
-      const targetVer = versions.find((v) => v.id === versionId);
-      if (!targetVer) return;
-      recordHistory(`استعادة النسخة (v${targetVer.versionNumber})`, targetVer.websiteSnapshot);
-    },
-    [versions, recordHistory]
-  );
 
   // Publishing Pipeline Workflow
   const runPublishPipeline = useCallback(async () => {
@@ -337,9 +283,6 @@ export const useBuilderPublishing = (
   ]);
 
   return {
-    versions,
-    createVersionSnapshot,
-    restoreVersion,
     publishingStatus,
     runPublishPipeline,
     publishedSiteUrl: publicSiteUrl(),

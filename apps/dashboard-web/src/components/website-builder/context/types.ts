@@ -7,7 +7,6 @@ import {
   StyleProperties,
   CustomCodeScope,
   Tenant,
-  VersionHistoryItem,
   ViewportBreakpoint,
   Website,
   CartItem,
@@ -195,11 +194,6 @@ export interface BuilderContextType {
   localDraftRecoveryAvailable: boolean;
   restoreLocalDraft: () => void;
   dismissLocalDraftRecovery: () => void;
-
-  // Version Snapshots
-  versions: VersionHistoryItem[];
-  createVersionSnapshot: (label: string, description: string) => void;
-  restoreVersion: (versionId: string) => void;
 
   // Publishing Pipeline
   publishingStatus: PublishingPipelineStatus;

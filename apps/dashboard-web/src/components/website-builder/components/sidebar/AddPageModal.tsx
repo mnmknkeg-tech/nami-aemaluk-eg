@@ -22,6 +22,7 @@ import {
   BadgeDollarSign,
 } from 'lucide-react';
 import { useBuilder } from '../../context/BuilderContext';
+import { useModalDismiss } from '../../context/hooks/useModalDismiss';
 import { PagePlacementMode, AddPageOptions } from '../../types/builder';
 import {
   PLACEMENT_OPTIONS,
@@ -67,6 +68,9 @@ const STEP_LABELS = ['الاسم والقالب', 'موضع الظهور', 'مر
 
 export const AddPageModal: React.FC<AddPageModalProps> = ({ isOpen, onClose }) => {
   const { addPage, getHeaderDropdownNavItems } = useBuilder();
+
+  const { containerRef: addPageDialogRef, backdropProps: addPageBackdropProps } =
+    useModalDismiss<HTMLDivElement>(isOpen, onClose);
   const availableDropdowns = getHeaderDropdownNavItems();
 
   const [step, setStep] = useState(1);
@@ -133,10 +137,15 @@ export const AddPageModal: React.FC<AddPageModalProps> = ({ isOpen, onClose }) =
   return createPortal(
     <div
       id="add_page_modal_overlay"
+      {...addPageBackdropProps}
       className="fixed inset-0 z-[9999] flex items-center justify-center bg-slate-900/60 backdrop-blur-xs p-4 overflow-y-auto animate-in fade-in duration-150"
     >
       <div
         id="add_page_modal_card"
+        ref={addPageDialogRef}
+        role="dialog"
+        aria-modal="true"
+        aria-label="إضافة صفحة جديدة"
         className="bg-white rounded-2xl shadow-2xl border border-slate-200 w-full max-w-2xl overflow-hidden flex flex-col my-auto max-h-[90vh]"
       >
         {/* Modal Header + Step Indicator */}

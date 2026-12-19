@@ -8,7 +8,13 @@
 
 import React, { useEffect, useState } from 'react';
 import { X, Cable, Loader2, Copy, Check, ShieldAlert, RefreshCw, Sparkles } from 'lucide-react';
-import { getMCPTokenStatus, createMCPToken, revokeMCPToken, MCPTokenCreated } from '../../services/mcpConnectService';
+import {
+  getMCPTokenStatus,
+  createMCPToken,
+  revokeMCPToken,
+  MCPTokenCreated,
+} from '../../services/mcpConnectService';
+import { useModalDismiss } from '../../context/hooks/useModalDismiss';
 
 interface MCPConnectModalProps {
   isOpen: boolean;
@@ -56,6 +62,8 @@ const CopyRow: React.FC<{ value: string; label?: string }> = ({ value, label }) 
 };
 
 export const MCPConnectModal: React.FC<MCPConnectModalProps> = ({ isOpen, onClose }) => {
+  const { containerRef: mcpDialogRef, backdropProps: mcpBackdropProps } =
+    useModalDismiss<HTMLDivElement>(isOpen, onClose);
   const [checking, setChecking] = useState(true);
   const [creating, setCreating] = useState(false);
   const [revoking, setRevoking] = useState(false);
@@ -91,7 +99,11 @@ export const MCPConnectModal: React.FC<MCPConnectModalProps> = ({ isOpen, onClos
   };
 
   const handleRevoke = async () => {
-    if (!window.confirm('متأكد من إلغاء مفتاح الاتصال؟ كل الشاتات الموصولة بموقعك ستتوقف فورًا، وستحتاج مفتاحًا جديدًا للربط من جديد.')) {
+    if (
+      !window.confirm(
+        'متأكد من إلغاء مفتاح الاتصال؟ كل الشاتات الموصولة بموقعك ستتوقف فورًا، وستحتاج مفتاحًا جديدًا للربط من جديد.'
+      )
+    ) {
       return;
     }
     setRevoking(true);
@@ -109,12 +121,25 @@ export const MCPConnectModal: React.FC<MCPConnectModalProps> = ({ isOpen, onClos
 
   const mcpUrl = created?.mcpUrl || '';
   const desktopSnippet = mcpUrl
-    ? JSON.stringify({ mcpServers: { 'my-site': { command: 'npx', args: ['-y', 'mcp-remote', mcpUrl] } } }, null, 2)
+    ? JSON.stringify(
+        { mcpServers: { 'my-site': { command: 'npx', args: ['-y', 'mcp-remote', mcpUrl] } } },
+        null,
+        2
+      )
     : '';
 
   return (
-    <div className="fixed inset-0 z-[9991] flex items-center justify-center bg-slate-900/60 backdrop-blur-xs p-4 animate-in fade-in duration-200">
-      <div className="bg-white rounded-2xl shadow-2xl border border-slate-200 w-full max-w-2xl overflow-hidden flex flex-col max-h-[90vh]">
+    <div
+      {...mcpBackdropProps}
+      className="fixed inset-0 z-[9991] flex items-center justify-center bg-slate-900/60 backdrop-blur-xs p-4 animate-in fade-in duration-200"
+    >
+      <div
+        ref={mcpDialogRef}
+        role="dialog"
+        aria-modal="true"
+        aria-label="الاتصال بأدوات المطور"
+        className="bg-white rounded-2xl shadow-2xl border border-slate-200 w-full max-w-2xl overflow-hidden flex flex-col max-h-[90vh]"
+      >
         {/* Header */}
         <div className="px-4 sm:px-6 py-3.5 border-b border-slate-100 flex items-center justify-between bg-slate-50/50 shrink-0">
           <div className="flex items-center gap-2.5 min-w-0">
@@ -122,8 +147,12 @@ export const MCPConnectModal: React.FC<MCPConnectModalProps> = ({ isOpen, onClos
               <Cable className="w-4.5 h-4.5" />
             </div>
             <div className="min-w-0">
-              <h2 className="text-sm sm:text-base font-extrabold text-slate-900 truncate">وصّل موقعك بأي شات ذكي (MCP)</h2>
-              <p className="text-[11px] text-slate-500 truncate">كل منصات الذكاء الكبيرة تفتح منتجاتها هكذا — الآن منصتك كذلك</p>
+              <h2 className="text-sm sm:text-base font-extrabold text-slate-900 truncate">
+                وصّل موقعك بأي شات ذكي (MCP)
+              </h2>
+              <p className="text-[11px] text-slate-500 truncate">
+                كل منصات الذكاء الكبيرة تفتح منتجاتها هكذا — الآن منصتك كذلك
+              </p>
             </div>
           </div>
           <button
@@ -139,8 +168,8 @@ export const MCPConnectModal: React.FC<MCPConnectModalProps> = ({ isOpen, onClos
         {/* Body */}
         <div className="p-4 sm:p-6 overflow-y-auto space-y-4">
           <p className="text-xs sm:text-[13px] leading-relaxed text-slate-700">
-            اربط موقعك بـ <b>Claude</b> أو <b>Cursor</b> أو أي مساعد يدعم MCP — وبعدها قل للشات مباشرة:
-            «غيّر الألوان»، «ضيف قسم عروض»، «انشر الموقع» … وهو ينفذ فعلًا على موقعك أنت.
+            اربط موقعك بـ <b>Claude</b> أو <b>Cursor</b> أو أي مساعد يدعم MCP — وبعدها قل للشات
+            مباشرة: «غيّر الألوان»، «ضيف قسم عروض»، «انشر الموقع» … وهو ينفذ فعلًا على موقعك أنت.
           </p>
 
           {checking && (
@@ -161,10 +190,14 @@ export const MCPConnectModal: React.FC<MCPConnectModalProps> = ({ isOpen, onClos
           {!checking && !created && activeHint && (
             <div className="p-3 rounded-xl bg-emerald-50 border border-emerald-200 space-y-2">
               <p className="text-xs font-bold text-emerald-800">
-                لديك مفتاح اتصال نشط ينتهي بـ <code dir="ltr" className="font-mono">{activeHint}</code>
+                لديك مفتاح اتصال نشط ينتهي بـ{' '}
+                <code dir="ltr" className="font-mono">
+                  {activeHint}
+                </code>
               </p>
               <p className="text-[11px] text-emerald-700">
-                لأمانك لا نظهر المفتاح كاملًا مرة أخرى — اضغط «إنشاء مفتاح جديد» لو فقدته، وسيتوقف القديم عن العمل فورًا.
+                لأمانك لا نظهر المفتاح كاملًا مرة أخرى — اضغط «إنشاء مفتاح جديد» لو فقدته، وسيتوقف
+                القديم عن العمل فورًا.
               </p>
             </div>
           )}
@@ -179,9 +212,17 @@ export const MCPConnectModal: React.FC<MCPConnectModalProps> = ({ isOpen, onClos
               <CopyRow label="إعداد Claude Desktop / Cursor (mcp.json)" value={desktopSnippet} />
               <div className="p-3 rounded-xl bg-slate-50 border border-slate-200 text-[11px] leading-relaxed text-slate-700 space-y-1">
                 <p className="font-bold text-slate-900">طريقة التوصيل بالخطوات:</p>
-                <p>1) في شات z.ai (الطريقة الأسهل): افتح المحادثة والصق رابط MCP واكتب «اتصل بموقعي دي» — وابدأ اطلب تعديلاتك بالعربي.</p>
-                <p>2) في Claude على الويب: الإعدادات ← Connectors ← Add custom connector ← الصق الرابط.</p>
-                <p>3) في Claude Desktop / Cursor: ضع الإعداد أعلاه في ملف mcp.json ثم أعد التشغيل.</p>
+                <p>
+                  1) في شات z.ai (الطريقة الأسهل): افتح المحادثة والصق رابط MCP واكتب «اتصل بموقعي
+                  دي» — وابدأ اطلب تعديلاتك بالعربي.
+                </p>
+                <p>
+                  2) في Claude على الويب: الإعدادات ← Connectors ← Add custom connector ← الصق
+                  الرابط.
+                </p>
+                <p>
+                  3) في Claude Desktop / Cursor: ضع الإعداد أعلاه في ملف mcp.json ثم أعد التشغيل.
+                </p>
                 <p>4) جرّب في الشات: «اعرض لي موقعي» ثم «غيّر اللون الأساسي وانشر».</p>
               </div>
             </div>
@@ -191,7 +232,9 @@ export const MCPConnectModal: React.FC<MCPConnectModalProps> = ({ isOpen, onClos
           {!checking && !created && !activeHint && !error && (
             <div className="p-4 rounded-xl bg-slate-50 border border-slate-200 text-center space-y-2">
               <Sparkles className="w-5 h-5 text-indigo-500 mx-auto" />
-              <p className="text-xs text-slate-600">لا يوجد مفتاح اتصال بعد — أنشئ واحدًا ووصّل الشات خلال دقيقة.</p>
+              <p className="text-xs text-slate-600">
+                لا يوجد مفتاح اتصال بعد — أنشئ واحدًا ووصّل الشات خلال دقيقة.
+              </p>
             </div>
           )}
 
@@ -204,7 +247,11 @@ export const MCPConnectModal: React.FC<MCPConnectModalProps> = ({ isOpen, onClos
                 disabled={creating}
                 className="flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-bold bg-slate-900 hover:bg-black text-white shadow-sm transition-all cursor-pointer disabled:opacity-60"
               >
-                {creating ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Cable className="w-3.5 h-3.5 text-emerald-400" />}
+                {creating ? (
+                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                ) : (
+                  <Cable className="w-3.5 h-3.5 text-emerald-400" />
+                )}
                 <span>{activeHint ? 'إنشاء مفتاح جديد' : 'إنشاء مفتاح الاتصال'}</span>
               </button>
               {activeHint && (
@@ -214,7 +261,11 @@ export const MCPConnectModal: React.FC<MCPConnectModalProps> = ({ isOpen, onClos
                   disabled={revoking}
                   className="flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-bold bg-white border border-slate-200 hover:bg-slate-50 text-slate-700 transition-all cursor-pointer disabled:opacity-60"
                 >
-                  {revoking ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <RefreshCw className="w-3.5 h-3.5 text-red-500" />}
+                  {revoking ? (
+                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                  ) : (
+                    <RefreshCw className="w-3.5 h-3.5 text-red-500" />
+                  )}
                   <span>إلغاء المفتاح الحالي</span>
                 </button>
               )}
@@ -222,8 +273,8 @@ export const MCPConnectModal: React.FC<MCPConnectModalProps> = ({ isOpen, onClos
           )}
 
           <p className="text-[10px] text-slate-400 leading-relaxed">
-            الأمان: المفتاح يتيح للشات قراءة موقعك وتعديله ونشره فقط — لا يشمل الطلبات أو العملاء أو البيانات المالية،
-            ويمكنك إلغاؤه في أي لحظة من هنا.
+            الأمان: المفتاح يتيح للشات قراءة موقعك وتعديله ونشره فقط — لا يشمل الطلبات أو العملاء أو
+            البيانات المالية، ويمكنك إلغاؤه في أي لحظة من هنا.
           </p>
         </div>
       </div>

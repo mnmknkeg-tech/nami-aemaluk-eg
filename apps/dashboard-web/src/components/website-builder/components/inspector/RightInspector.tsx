@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { Sparkles, Paintbrush, Layers, ChevronLeft, ChevronRight, X, Check } from 'lucide-react';
 import { useBuilder } from '../../context/BuilderContext';
+import { useModalDismiss } from '../../context/hooks/useModalDismiss';
 import {
   LayoutSection,
   TypographySection,
@@ -23,6 +24,10 @@ export const RightInspector: React.FC = () => {
     setIsMobileInspectorOpen,
     activeInspectorTab,
   } = useBuilder();
+
+  // Mobile sheet: Escape closes + background scroll locked (desktop aside untouched).
+  const { containerRef: sheetRef, backdropProps: sheetBackdropProps } =
+    useModalDismiss<HTMLDivElement>(isMobileInspectorOpen, () => setIsMobileInspectorOpen(false));
 
   const [isInspectorOpen, setIsInspectorOpen] = useState(true);
   const [inspectorMode, setInspectorMode] = useState<'integrated' | 'style'>('integrated');
@@ -210,12 +215,18 @@ export const RightInspector: React.FC = () => {
         <div className="lg:hidden fixed inset-0 z-50 flex flex-col justify-end" dir="rtl">
           {/* Backdrop */}
           <div
+            {...sheetBackdropProps}
             className="fixed inset-0 bg-black/50 backdrop-blur-xs animate-in fade-in duration-200"
-            onClick={() => setIsMobileInspectorOpen(false)}
           />
 
           {/* Sheet Body */}
-          <div className="relative w-full max-h-[82vh] bg-white rounded-t-3xl shadow-2xl flex flex-col z-50 animate-in slide-in-from-bottom duration-300 border-t border-slate-200">
+          <div
+            ref={sheetRef}
+            role="dialog"
+            aria-modal="true"
+            aria-label="تعديل العنصر"
+            className="relative w-full max-h-[82vh] bg-white rounded-t-3xl shadow-2xl flex flex-col z-50 animate-in slide-in-from-bottom duration-300 border-t border-slate-200"
+          >
             {/* Drag Handle */}
             <div className="w-12 h-1 bg-slate-300 rounded-full mx-auto my-2.5 shrink-0" />
 
@@ -245,6 +256,7 @@ export const RightInspector: React.FC = () => {
                 <button
                   type="button"
                   onClick={() => setIsMobileInspectorOpen(false)}
+                  aria-label="إغلاق"
                   className="p-1 rounded-lg text-slate-400 hover:text-slate-800 hover:bg-slate-100 cursor-pointer"
                 >
                   <X className="w-5 h-5" />
