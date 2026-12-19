@@ -26,3 +26,41 @@ func TestNormalizeMerchantMCPScopesRejectsUnknown(t *testing.T) {
 		t.Fatal("unknown scope must be rejected")
 	}
 }
+
+func TestAuthorizeMerchantMCPToolRequiresReadScope(t *testing.T) {
+	if err := authorizeMerchantMCPTool("get_site", nil, map[string]bool{}); err == nil {
+		t.Fatal("read operation must require site.read")
+	}
+	if err := authorizeMerchantMCPTool("get_site", nil, map[string]bool{"site.read": true}); err != nil {
+		t.Fatalf("read scope should permit get_site: %v", err)
+	}
+}
+
+func TestAuthorizeMerchantMCPToolSeparatesWriteAndPublish(t *testing.T) {
+	writeOnly := map[string]bool{"site.read": true, "site.write": true}
+	if err := authorizeMerchantMCPTool("save_site", json.RawMessage(`{"config":{}}`), writeOnly); err != nil {
+		t.Fatalf("write scope should permit draft save: %v", err)
+	}
+	if err := authorizeMerchantMCPTool("publish_site", nil, writeOnly); err == nil {
+		t.Fatal("write-only connection must not publish")
+	}
+	if err := authorizeMerchantMCPTool("save_site", json.RawMessage(`{"config":{},"publish":true}`), writeOnly); err == nil {
+		t.Fatal("write-only connection must not publish through save_site")
+	}
+}
+
+func TestAuthorizeMerchantMCPToolRequiresCodeScope(t *testing.T) {
+	args := json.RawMessage(`{"config":{},"mode":"full_code"}`)
+	if err := authorizeMerchantMCPTool("save_site", args, map[string]bool{"site.write": true}); err == nil {
+		t.Fatal("full_code mode must require site.code.write")
+	}
+	if err := authorizeMerchantMCPTool("save_site", args, map[string]bool{"site.write": true, "site.code.write": true}); err != nil {
+		t.Fatalf("site.code.write should permit full_code mode: %v", err)
+	}
+}
+
+func TestAuthorizeMerchantMCPToolRejectsUnknownTool(t *testing.T) {
+	if err := authorizeMerchantMCPTool("delete_shop", nil, map[string]bool{"site.read": true}); err == nil {
+		t.Fatal("unknown tools must be rejected")
+	}
+}
