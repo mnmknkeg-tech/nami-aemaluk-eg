@@ -53,12 +53,8 @@ func (s *BuilderService) UpsertMerchantMCPToken(ctx context.Context, shopID, lab
 	if label == "" {
 		label = "اتصال الشات"
 	}
-	_, err := s.repo.pool.Exec(ctx,
-		`UPDATE merchant_mcp_tokens SET revoked_at = now() WHERE shop_id = $1 AND revoked_at IS NULL`,
-		shopID)
-	if err != nil {
-		return "", "", err
-	}
+	// Keep other named connections active; the legacy builder control creates
+	// an additional compatibility connection instead of rotating every key.
 	raw, hash, hint := generateMerchantMCPToken()
 	_, err = s.repo.pool.Exec(ctx,
 		`INSERT INTO merchant_mcp_tokens (shop_id, token_hash, token_hint, label) VALUES ($1, $2, $3, $4)`,
@@ -71,8 +67,14 @@ func (s *BuilderService) UpsertMerchantMCPToken(ctx context.Context, shopID, lab
 
 // RevokeMerchantMCPTokens disables every active key of the shop.
 func (s *BuilderService) RevokeMerchantMCPTokens(ctx context.Context, shopID string) error {
+	// The legacy builder control revokes only the latest active connection.
 	_, err := s.repo.pool.Exec(ctx,
-		`UPDATE merchant_mcp_tokens SET revoked_at = now() WHERE shop_id = $1 AND revoked_at IS NULL`,
+		`UPDATE merchant_mcp_tokens SET revoked_at = now(), updated_at = now()
+		 WHERE id = (
+		   SELECT id FROM merchant_mcp_tokens
+		   WHERE shop_id = $1 AND revoked_at IS NULL
+		   ORDER BY created_at DESC LIMIT 1
+		 )`,
 		shopID)
 	return err
 }
