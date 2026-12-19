@@ -1,6 +1,7 @@
 package shops
 
 import (
+	"encoding/json"
 	"reflect"
 	"testing"
 )
