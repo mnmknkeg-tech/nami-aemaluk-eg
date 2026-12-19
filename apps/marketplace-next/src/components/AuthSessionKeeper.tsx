@@ -33,6 +33,7 @@ export function AuthSessionKeeper() {
         clearTimeout(timer);
         timer = null;
       }
+      scheduledExpiry = 0;
     };
 
     const schedule = (rawExpiry?: unknown) => {
