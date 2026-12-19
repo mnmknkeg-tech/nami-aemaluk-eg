@@ -66,7 +66,7 @@ function LoyaltyProgramsContent() {
 
   // بوابة سوق التطبيقات: «الولاء والنقاط» أصبح تطبيقًا — لازم يكون مثبتًا
   // ومفعلًا حتى تظهر صفحة إدارة البرنامج. المتاجر القديمة المتصلة بالولاء
-  // ثُبّت لها التطبيق تلقائيًا (ميجريشن 000114) فلا تتأثر.
+  // ثُبّت لها التطبيق تلقائيًا (ميجريشن 000118) فلا تتأثر.
   const [appGate, setAppGate] = useState<'checking' | 'ok' | 'locked'>('checking');
   const [installingApp, setInstallingApp] = useState(false);
 
