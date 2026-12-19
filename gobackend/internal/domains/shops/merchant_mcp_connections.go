@@ -177,24 +177,45 @@ func (h *BuilderHandler) MerchantMCPRevokeConnection(c *fiber.Ctx) error {
 	return c.JSON(fiber.Map{"success": true, "message": "تم إلغاء الاتصال"})
 }
 
+func authorizeMerchantMCPTool(name string, args json.RawMessage, scopes map[string]bool) error {
+	required := "site.read"
+	switch name {
+	case "save_site":
+		required = "site.write"
+	case "publish_site":
+		required = "site.publish"
+	case "site_overview", "get_site", "list_versions":
+	default:
+		return fiber.NewError(fiber.StatusBadRequest, "أداة غير معروفة: "+name)
+	}
+	if !scopes[required] {
+		return errors.Forbidden("insufficient_permissions", "الاتصال لا يملك الصلاحية المطلوبة: "+required)
+	}
+	if name == "save_site" {
+		var input struct {
+			Publish bool `json:"publish"`
+			Mode string `json:"mode"`
+		}
+		if len(args) > 0 {
+			if err := json.Unmarshal(args, &input); err != nil {
+				return fiber.NewError(fiber.StatusBadRequest, "معاملات الحفظ غير صالحة")
+			}
+		}
+		if input.Publish && !scopes["site.publish"] {
+			return errors.Forbidden("insufficient_permissions", "النشر يحتاج صلاحية site.publish")
+		}
+		if strings.EqualFold(strings.TrimSpace(input.Mode), string(ModeFullCode)) && !scopes["site.code.write"] {
+			return errors.Forbidden("insufficient_permissions", "تعديل الكود الكامل يحتاج صلاحية site.code.write")
+		}
+	}
+	return nil
+}
+
 func (h *BuilderHandler) merchantDispatchForCredential(ctx context.Context, credential merchantMCPCredential) mcpDispatchFunc {
 	base := h.merchantDispatch(ctx, credential.ShopID)
 	return func(name string, args json.RawMessage) (any, error) {
-		required := "site.read"
-		switch name {
-		case "save_site": required = "site.write"
-		case "publish_site": required = "site.publish"
-		case "site_overview", "get_site", "list_versions":
-		default: return nil, fiber.NewError(fiber.StatusBadRequest, "أداة غير معروفة: "+name)
-		}
-		if !credential.Scopes[required] { return nil, errors.Forbidden("insufficient_permissions", "الاتصال لا يملك الصلاحية المطلوبة: "+required) }
-		if name == "save_site" {
-			var input struct { Publish bool `json:"publish"`; Mode string `json:"mode"` }
-			if err := json.Unmarshal(args, &input); err != nil { return nil, fiber.NewError(fiber.StatusBadRequest, "معاملات الحفظ غير صالحة") }
-			if input.Publish && !credential.Scopes["site.publish"] { return nil, errors.Forbidden("insufficient_permissions", "النشر يحتاج صلاحية site.publish") }
-			if strings.EqualFold(strings.TrimSpace(input.Mode), string(ModeFullCode)) && !credential.Scopes["site.code.write"] {
-				return nil, errors.Forbidden("insufficient_permissions", "تعديل الكود الكامل يحتاج صلاحية site.code.write")
-			}
+		if err := authorizeMerchantMCPTool(name, args, credential.Scopes); err != nil {
+			return nil, err
 		}
 		return base(name, args)
 	}
