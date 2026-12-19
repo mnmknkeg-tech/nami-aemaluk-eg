@@ -23,6 +23,21 @@ func NormalizePhone(phone string) string {
 	return phoneDigitsRe.ReplaceAllString(strings.TrimSpace(phone), "")
 }
 
+// CanonicalPhone — صيغة موحدة للمطابقة بين مصدرين مختلفين (حساب التطبيق
+// وسجل العميل في اللوحة): أرقام فقط، والموبايل المصري (11 رقم يبدأ بـ01)
+// يتخزن بصيغته الدولية 20xxxxxxxxxx. بديهيًا "01067461059" و"+20 106 746
+// 1059" هما نفس الرقم — من غير التوحيد ده سجل العميل اللي بيكتبه التاجر
+// من اللوحة مايتلحقش بحساب العميل في التطبيق والبطاقة تطلع فاضية.
+// الأرقام الأخرى (أرضي، دولية تانية) بتعد زي ما هي.
+func CanonicalPhone(phone string) string {
+	d := NormalizePhone(phone)
+	if len(d) == 11 && strings.HasPrefix(d, "01") {
+		// 01067461059 → نشيل الصفر الأول ثم نضيف كود مصر: 20 + 1067461059.
+		return "20" + d[1:]
+	}
+	return d
+}
+
 func mustJSON(v any) string {
 	b, err := json.Marshal(v)
 	if err != nil {

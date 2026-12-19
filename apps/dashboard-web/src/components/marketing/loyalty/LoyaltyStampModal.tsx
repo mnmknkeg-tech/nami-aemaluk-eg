@@ -1,12 +1,16 @@
 'use client';
 
 import React from 'react';
-import { X, Check, CheckCircle2, Ticket } from 'lucide-react';
+import { X, Check, CheckCircle2, Loader2, Ticket } from 'lucide-react';
 import type { CustomerItem, LoyaltyCard, LoyaltySettings } from './types';
 
 export interface LoyaltyStampModalProps {
   setStampModalOpen: React.Dispatch<React.SetStateAction<boolean>>;
   stampSuccessMsg: string;
+  /** فشل تسجيل الختم — يظهر جوه المودال فورًا بدل رسالة ورائه. */
+  stampError?: string;
+  /** طلب الختم شغّال حاليًا — الزر في حالة تحميل ويمنع التكرار. */
+  stampPending?: boolean;
   selectedCardForStamp: LoyaltyCard | null;
   cardsList: any;
   setSelectedCardForStamp: React.Dispatch<React.SetStateAction<LoyaltyCard | null>>;
@@ -20,6 +24,8 @@ export interface LoyaltyStampModalProps {
 const LoyaltyStampModal: React.FC<LoyaltyStampModalProps> = ({
   setStampModalOpen,
   stampSuccessMsg,
+  stampError = '',
+  stampPending = false,
   selectedCardForStamp,
   cardsList,
   setSelectedCardForStamp,
@@ -51,6 +57,13 @@ const LoyaltyStampModal: React.FC<LoyaltyStampModalProps> = ({
           </button>
         </div>
 
+        {stampError && !stampSuccessMsg && (
+          <div className="p-3.5 bg-red-50 border border-red-200 text-red-800 text-xs rounded-xl font-bold flex items-start gap-2 animate-in fade-in">
+            <X size={16} className="text-red-600 shrink-0 mt-0.5" />
+            <span>{stampError}</span>
+          </div>
+        )}
+
         {stampSuccessMsg && (
           <div className="p-3.5 bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs rounded-xl font-bold flex items-center gap-2 animate-in fade-in">
             <CheckCircle2 size={16} className="text-emerald-600 shrink-0" />
@@ -63,6 +76,7 @@ const LoyaltyStampModal: React.FC<LoyaltyStampModalProps> = ({
             <label className="block text-xs font-bold text-slate-700 mb-1">اختر الكارت</label>
             <select
               value={selectedCardForStamp.id}
+              disabled={stampPending}
               onChange={(e) => {
                 const found = cardsList.find((c) => c.id === e.target.value);
                 if (found) setSelectedCardForStamp(found);
@@ -81,6 +95,7 @@ const LoyaltyStampModal: React.FC<LoyaltyStampModalProps> = ({
             <label className="block text-xs font-bold text-slate-700 mb-1">اختر العميل</label>
             <select
               value={stampCustomerId}
+              disabled={stampPending}
               onChange={(e) => setStampCustomerId(e.target.value)}
               className="w-full h-10 px-3 border border-slate-200 rounded-xl text-xs font-bold focus:outline-none focus:ring-2 focus:ring-indigo-500"
             >
@@ -115,12 +130,21 @@ const LoyaltyStampModal: React.FC<LoyaltyStampModalProps> = ({
           </button>
           <button
             type="button"
-            disabled={!stampCustomerId}
+            disabled={!stampCustomerId || stampPending}
             onClick={handleAddStampToCustomer}
-            className="px-5 py-2 rounded-xl bg-indigo-600 text-white text-xs font-black hover:bg-indigo-700 transition-colors disabled:opacity-50 flex items-center gap-1.5"
+            className="px-5 py-2 rounded-xl bg-indigo-600 text-white text-xs font-black hover:bg-indigo-700 transition-colors disabled:opacity-60 disabled:cursor-not-allowed flex items-center gap-1.5"
           >
-            <Check size={14} />
-            تأكيد ومنح الختم الآن
+            {stampPending ? (
+              <>
+                <Loader2 size={14} className="animate-spin" />
+                جارٍ الحفظ في السيرفر...
+              </>
+            ) : (
+              <>
+                <Check size={14} />
+                تأكيد ومنح الختم الآن
+              </>
+            )}
           </button>
         </div>
       </div>

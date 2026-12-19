@@ -228,7 +228,9 @@ function LoyaltyWallet() {
         const isFocused = focusShop === card.shopId;
         const stampDefs =
           Array.isArray(card.cards) && card.cards.length > 0 ? card.cards : STAMP_CARDS;
-        const hasStampCards = stampDefs.some((def) => (card.stamps?.[def.id] || 0) > 0);
+        // الكروت بتاعة المتجر تظهر دايمًا لما تكون مسجلة — حتى بصفر أختام
+        // (زي أي تطبيق ولاء: بتشوف الكارت والتقدم فيه من أول لحظة).
+        const hasStampCards = stampDefs.length > 0;
         return (
           <div
             key={card.customerId}
@@ -312,9 +314,9 @@ function LoyaltyWallet() {
               {isOpen && hasStampCards && (
                 <div className="px-5 pt-4 space-y-3">
                   {stampDefs
-                    .filter((def) => (card.stamps?.[def.id] || 0) > 0)
+                    .filter((def) => (def.totalStamps || 0) > 0)
                     .map((def) => {
-                      const count = card.stamps![def.id];
+                      const count = card.stamps?.[def.id] || 0;
                       const done = count >= def.totalStamps;
                       return (
                         <div

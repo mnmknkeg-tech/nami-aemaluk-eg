@@ -71,11 +71,15 @@ func (r *Repository) AuthUserContact(ctx context.Context, userID string) (string
 // user_id أو بمطابقة الهاتف (أرقام فقط) أو الإيميل — فيشتغل مع السجلات
 // القديمة اللي اتعملت قبل ميزة الربط.
 func (r *Repository) CustomerRefsForUser(ctx context.Context, userID, phone, email string) ([]CustomerRef, error) {
-	normalized := NormalizePhone(phone)
+	normalized := CanonicalPhone(phone)
 	rows, err := r.pool.Query(ctx, `
 		SELECT id, shop_id FROM customers
 		WHERE (user_id IS NOT NULL AND user_id <> '' AND user_id = $1)
-		   OR ($2 <> '' AND regexp_replace(phone, '[^0-9]', '', 'g') = $2)
+		   OR ($2 <> '' AND (CASE
+				WHEN length(regexp_replace(phone, '[^0-9]', '', 'g')) = 11
+				 AND left(regexp_replace(phone, '[^0-9]', '', 'g'), 2) = '01'
+				THEN '20' || substring(regexp_replace(phone, '[^0-9]', '', 'g') from 2)
+				ELSE regexp_replace(phone, '[^0-9]', '', 'g') END) = $2)
 		   OR ($3 <> '' AND LOWER(email) = LOWER($3))`,
 		userID, normalized, strings.TrimSpace(email),
 	)
@@ -156,10 +160,10 @@ func (r *Repository) MyLoyaltyCardsFor(ctx context.Context, refs []CustomerRef) 
 				card.Cards = cardDefs.Cards
 			}
 		}
-		// قاعدة العرض: نعرض البطاقة فقط لو برنامج النقاط مفعّل عندها،
-		// أو لو التاجر مختّم العميل على كارت ختم — مش نشوف نقاط صفرية
-		// لمتجر كالبرنامج عنده كليًا.
-		if !card.LoyaltyEnabled && len(card.Stamps) == 0 {
+		// قاعدة العرض: نعرض البطاقة لو برنامج النقاط مفعّل، أو التاجر مختّم
+		// العميل على كارت ختم، أو المتجر عامل كروت ختم أصلًا — فبطاقة
+		// ختم جديدة (0 أختام) تظهر للعميل فورًا بدل محفظة فاضية.
+		if !card.LoyaltyEnabled && len(card.Stamps) == 0 && len(card.Cards) == 0 {
 			continue
 		}
 		cards = append(cards, card)

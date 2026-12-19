@@ -131,6 +131,8 @@ function LoyaltyProgramsContent() {
 
   // Stamp Modal
   const [stampModalOpen, setStampModalOpen] = useState(false);
+  const [stampPending, setStampPending] = useState(false);
+  const [stampError, setStampError] = useState('');
   const [selectedCardForStamp, setSelectedCardForStamp] = useState<LoyaltyCard | null>(null);
   const [stampCustomerId, setStampCustomerId] = useState('');
   const [stampSuccessMsg, setStampSuccessMsg] = useState('');
@@ -421,25 +423,40 @@ function LoyaltyProgramsContent() {
   // الختم الرسمي: كل إضافة/خصم يمر عبر POST /loyalty/stamps — السيرفر
   // يكتب العدد ذريًا في القاعدة ويرجع القيمة المحفوظة فعلًا، فالختم
   // يبقى موجودًا بعد أي ريفرش ولا يضيع مع أي حفظ إعدادات آخر.
+  // أي فشل بيظهر فورًا جوه المودال نفسه (مش وراه)، والزر بيتحول لحالة
+  // تحميل عشان الضغطة لا تبدو "متجمدة" أبدًا.
   const stampOnServer = async (
     customerId: string,
     cardId: string,
     delta: number
   ): Promise<number | null> => {
-    if (!shopId) return null;
+    setStampError('');
+    setStampPending(true);
     try {
-      const res = await apiRequest(`/shops/${shopId}/loyalty/stamps`, {
+      let sid = shopId;
+      if (!sid) {
+        // احتياط: لو معرف المتجر لسه محمّلش، اجيبه على طول بدل فشل صامت.
+        const me = await apiRequest('/shops/me');
+        sid = me?.id || '';
+        if (sid) setShopId(sid);
+      }
+      if (!sid) throw new Error('معرف المتجر غير متوفر');
+      const res = await apiRequest(`/shops/${sid}/loyalty/stamps`, {
         method: 'POST',
         body: JSON.stringify({ customerId, cardId, delta }),
       });
       const count = Number(res?.data?.stamps);
-      if (!Number.isFinite(count)) return null;
+      if (!Number.isFinite(count)) throw new Error('استجابة غير متوقعة من السيرفر');
       applyStampCount(customerId, cardId, count);
       return count;
     } catch (e: any) {
-      setSaveMessage('تعذر تسجيل الختم: ' + (e?.message || 'حدث خطأ'));
-      setTimeout(() => setSaveMessage(''), 4000);
+      const msg = 'تعذر تسجيل الختم: ' + (e?.message || 'حدث خطأ');
+      setStampError(msg);
+      setSaveMessage(msg);
+      setTimeout(() => setSaveMessage(''), 5000);
       return null;
+    } finally {
+      setStampPending(false);
     }
   };
 
@@ -770,6 +787,7 @@ function LoyaltyProgramsContent() {
                     setSelectedCardForStamp(cardsList[0]);
                     setStampCustomerId(customers[0]?.id || '');
                     setStampSuccessMsg('');
+                    setStampError('');
                     setStampModalOpen(true);
                   }
                 }}
@@ -970,6 +988,8 @@ function LoyaltyProgramsContent() {
         <LoyaltyStampModal
           setStampModalOpen={setStampModalOpen}
           stampSuccessMsg={stampSuccessMsg}
+          stampError={stampError}
+          stampPending={stampPending}
           selectedCardForStamp={selectedCardForStamp}
           cardsList={cardsList}
           setSelectedCardForStamp={setSelectedCardForStamp}
