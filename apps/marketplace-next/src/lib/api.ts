@@ -208,6 +208,7 @@ export function isSessionActive(): boolean {
 export function markSessionActive(): void {
   if (typeof window === 'undefined') return;
   localStorage.setItem(SESSION_ACTIVE_KEY, '1');
+  window.dispatchEvent(new Event('ray-market-session-start'));
 }
 
 /** Removes ONLY the legacy bridge token (session flag stays). */
@@ -224,6 +225,7 @@ export function clearStoredAuthToken() {
   retireStoredToken();
   if (typeof window === 'undefined') return;
   localStorage.removeItem(SESSION_ACTIVE_KEY);
+  window.dispatchEvent(new Event('ray-market-session-ended'));
   // /auth/logout is CSRF-exempt by design, so no X-CSRF-Token needed here.
   void fetch(apiPath('/auth/logout'), {
     method: 'POST',
@@ -286,16 +288,33 @@ export async function refreshAccessToken(): Promise<string | null> {
         body?.data?.accessToken ||
         body?.token?.accessToken ||
         null;
-      if (!accessToken) return null;
-      // Cookie-first: nothing is written to localStorage. Retire the legacy
-      // bridge token (headers fall back to the HttpOnly cookies + scope)
-      // and keep the non-secret UI session flag alive.
+      const expiresAt =
+        body?.data?.token?.expiresAt ||
+        body?.token?.expiresAt ||
+        body?.data?.expiresAt ||
+        body?.expiresAt ||
+        null;
+
+      // Cookie-first SessionResponse intentionally omits tokens from JSON.
+      // A successful authenticated response means the backend has already
+      // rotated the HttpOnly cookies; don't mistake that for refresh failure.
+      const cookieSessionRenewed =
+        body?.data?.authenticated === true ||
+        body?.authenticated === true ||
+        Boolean(expiresAt);
+      if (!accessToken && !cookieSessionRenewed) return null;
+
       retireStoredToken();
-      markSessionActive();
-      lastFreshAccessToken = accessToken;
+      localStorage.setItem(SESSION_ACTIVE_KEY, '1');
+      lastFreshAccessToken = accessToken || 'cookie-session-active';
       lastRefreshAt = Date.now();
       sessionExpiredDispatched = false;
-      return accessToken as string;
+      if (typeof window !== 'undefined') {
+        window.dispatchEvent(
+          new CustomEvent('ray-market-auth-refreshed', { detail: { expiresAt } })
+        );
+      }
+      return lastFreshAccessToken;
     } catch {
       return null;
     } finally {
