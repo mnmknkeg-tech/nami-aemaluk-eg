@@ -8,6 +8,7 @@ import { CartProvider } from '@/lib/cart';
 // الماركت وتشتغل صح على الدومينات الفرعية/المخصّصة.
 import { WishlistProvider } from '@/lib/wishlist';
 import { AppChrome } from '@/components/AppChrome';
+import { AuthSessionKeeper } from '@/components/AuthSessionKeeper';
 import { PageViewTracker } from '@/components/PageViewTracker';
 import { PwaInstallPrompt } from '@/components/PwaInstallPrompt';
 import { siteConfig } from '@/lib/config';
@@ -97,6 +98,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
       </head>
       <body suppressHydrationWarning>
         <QueryProvider>
+          <AuthSessionKeeper />
           <AppProvider>
             <CartProvider>
               <WishlistProvider>
